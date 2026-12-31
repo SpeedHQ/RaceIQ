@@ -66,8 +66,39 @@ export type ScreenStandingsRead = z.infer<typeof ScreenStandingsReadSchema>;
 export const ScreenStandingsProblemSchema = z.enum(["unsupported", "capture-failed", "window-not-found"]);
 export type ScreenStandingsProblem = z.infer<typeof ScreenStandingsProblemSchema>;
 
-export const ScreenStandingsTestRequestSchema = z.object({ gameId: ScreenStandingsGameSchema, region: NormalizedRectSchema });
-export type ScreenStandingsTestRequest = z.infer<typeof ScreenStandingsTestRequestSchema>;
+const EditLabelSchema = z.string().min(1).max(300);
+
+/** Text the desktop app draws beside the box, in the language of the dashboard. */
+export const ScreenStandingsEditLabelsSchema = z.strictObject({
+  help: EditLabelSchema,
+  test: EditLabelSchema,
+  testing: EditLabelSchema,
+  testEmpty: EditLabelSchema,
+  testError: EditLabelSchema,
+  reset: EditLabelSchema,
+  cancel: EditLabelSchema,
+  save: EditLabelSchema,
+  saveError: EditLabelSchema,
+});
+export type ScreenStandingsEditLabels = z.infer<typeof ScreenStandingsEditLabelsSchema>;
+
+export const ScreenStandingsEditRequestSchema = z.object({ gameId: ScreenStandingsGameSchema, labels: ScreenStandingsEditLabelsSchema });
+export type ScreenStandingsEditRequest = z.infer<typeof ScreenStandingsEditRequestSchema>;
+
+export const ScreenStandingsEditReportSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("open") }),
+  z.object({ state: z.literal("saved"), region: NormalizedRectSchema }),
+  z.object({ state: z.literal("cancelled") }),
+  z.object({ state: z.literal("failed"), problem: ScreenStandingsProblemSchema.exclude(["unsupported"]) }),
+]);
+export type ScreenStandingsEditReport = z.infer<typeof ScreenStandingsEditReportSchema>;
+
+/** `unsupported` means that no desktop app answered. */
+export type ScreenStandingsEditStatus =
+  | { state: "waiting" | "open" | "saved" | "cancelled" }
+  | { state: "failed"; problem: ScreenStandingsProblem };
+
+export const isScreenStandingsEditActive = ({ state }: ScreenStandingsEditStatus): boolean => state === "waiting" || state === "open";
 
 export interface ScreenStandingsConfig {
   gameId: ScreenStandingsGame | null;
@@ -75,8 +106,8 @@ export interface ScreenStandingsConfig {
   region: NormalizedRect | null;
   /** Changes when the board must be read at once. */
   readRequest: number;
-  snapshot: { requestId: string; gameId: ScreenStandingsGame } | null;
-  test: { testId: string; requestId: string; gameId: ScreenStandingsGame; region: NormalizedRect } | null;
+  /** The box to show over the game; null closes it. `region` is the saved one, null when never chosen. */
+  edit: { editId: string; gameId: ScreenStandingsGame; region: NormalizedRect | null; labels: ScreenStandingsEditLabels } | null;
 }
 
 /** A distance is never converted to seconds. */

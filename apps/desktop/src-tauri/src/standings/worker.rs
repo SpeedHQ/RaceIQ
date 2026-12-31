@@ -1,17 +1,18 @@
 //! The capture loop: does what the backend's config asks for, and nothing while it asks for nothing.
 
-use super::client::{Client, Config, Problem, SnapshotRequest, TestRequest};
+use super::client::{Client, Config, EditReport, EditRequest, Problem};
+use super::edit_window::{EditWindow, Events};
+use super::editor::{EditorEvent, Reply};
 use super::layout::{Board, Game, Region};
 use super::pixels::is_black;
-use super::read::{Read, Reader};
-use super::snapshot;
-use image::RgbImage;
+use super::platform::{Failure, Screen, Shot};
+use super::read::{Read, Reader, Row};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::{Builder, Thread};
 use std::time::{Duration, Instant};
 
-const SNAPSHOT_LIFETIME: Duration = Duration::from_secs(5 * 60);
 /// A night scene can be black for a moment; a blocked capture stays black.
 const BLACK_READS: u32 = 4;
 
@@ -33,39 +34,6 @@ impl Default for Timing {
             retry: Duration::from_secs(2),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Area {
-    Board(Region),
-    Window,
-}
-
-#[derive(Clone)]
-pub struct Shot {
-    /// Only the pixels of the requested area.
-    pub image: Arc<RgbImage>,
-    /// Size of the game window's client area.
-    pub window: (u32, u32),
-    /// When this picture was on screen.
-    pub at: Instant,
-}
-
-#[derive(Debug)]
-pub enum Failure {
-    WindowNotFound,
-    Failed(String),
-}
-
-impl From<String> for Failure {
-    fn from(reason: String) -> Self {
-        Self::Failed(reason)
-    }
-}
-
-pub trait Screen {
-    /// Finds the game window and captures one picture. No capture stays open afterwards.
-    fn shot(&mut self, game: Game, area: Area) -> Result<Shot, Failure>;
 }
 
 /// The newest config that the worker has not seen yet. `Err` closes the gate.
@@ -90,16 +58,17 @@ fn watch_config(client: &Client, inbox: &Weak<Inbox>, worker: &Thread, retry: Du
     }
 }
 
-struct Snapshot {
-    request_id: String,
-    shot: Shot,
-    kept_since: Instant,
+struct Edit {
+    game: Game,
+    window: Box<dyn EditWindow>,
+    events: Receiver<EditorEvent>,
 }
 
-pub struct Worker<S, O> {
+pub struct Worker<S, R, E> {
     client: Client,
     screen: S,
-    open_reader: O,
+    open_reader: R,
+    open_editor: E,
     reader: Option<Box<dyn Reader>>,
     timing: Timing,
     live: Option<(Game, Region)>,
@@ -112,18 +81,28 @@ pub struct Worker<S, O> {
     /// Whether another check was requested during this one.
     check_again: bool,
     black_reads: u32,
-    snapshot: Option<Snapshot>,
+    /// The newest edit that was handled, also after its window closed.
+    edit_id: Option<String>,
+    edit: Option<Edit>,
+    /// What the backend was not told yet about the newest edit.
+    edit_report: Option<EditReport>,
     problem: Option<Problem>,
     /// What the backend was last told; `None` when it may not know.
     reported: Option<Option<Problem>>,
 }
 
-impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
-    pub fn new(client: Client, screen: S, open_reader: O, timing: Timing) -> Self {
+impl<S, R, E> Worker<S, R, E>
+where
+    S: Screen,
+    R: FnMut() -> Result<Box<dyn Reader>, String>,
+    E: FnMut(EditRequest, Events) -> Result<Box<dyn EditWindow>, Failure>,
+{
+    pub fn new(client: Client, screen: S, open_reader: R, open_editor: E, timing: Timing) -> Self {
         Self {
             client,
             screen,
             open_reader,
+            open_editor,
             reader: None,
             timing,
             live: None,
@@ -134,7 +113,9 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
             is_confirming: false,
             check_again: false,
             black_reads: 0,
-            snapshot: None,
+            edit_id: None,
+            edit: None,
+            edit_report: None,
             problem: None,
             reported: None,
         }
@@ -158,9 +139,21 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
                 // A blocking call can use up the wake-up for a newer config or the stop.
                 continue;
             }
+            if let Some(event) = self
+                .edit
+                .as_ref()
+                .and_then(|edit| edit.events.try_recv().ok())
+            {
+                self.handle_edit_event(event);
+                continue;
+            }
             if self.live.is_none() {
                 std::thread::park();
-            } else if let Some(wait) = self.next_read.checked_duration_since(Instant::now()).filter(|wait| !wait.is_zero()) {
+            } else if let Some(wait) = self
+                .next_read
+                .checked_duration_since(Instant::now())
+                .filter(|wait| !wait.is_zero())
+            {
                 std::thread::park_timeout(wait);
             } else {
                 self.continue_check();
@@ -192,9 +185,6 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
     }
 
     fn apply(&mut self, config: Result<Config, String>) {
-        if self.snapshot.as_ref().is_some_and(|snapshot| snapshot.kept_since.elapsed() >= SNAPSHOT_LIFETIME) {
-            self.snapshot = None;
-        }
         let Ok(config) = config else {
             // The backend may have restarted and forgotten the problem.
             self.reported = None;
@@ -203,25 +193,17 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
         };
         let was_live = self.live.is_some();
         self.live = config.game_id.zip(config.region).filter(|_| config.capture);
-        let is_requested = self.read_request.replace(config.read_request) != Some(config.read_request);
+        let is_requested =
+            self.read_request.replace(config.read_request) != Some(config.read_request);
         if !was_live || (is_requested && !self.is_confirming) {
             self.start_check();
         } else if is_requested {
             self.check_again = true;
         }
-        let has_requests = config.snapshot.is_some() || config.test.is_some();
-        // A config from just before the upload still asks for the snapshot that was already sent.
-        if let Some(request) = config.snapshot.filter(|snapshot| !self.holds_snapshot(&snapshot.request_id)) {
-            let result = self.take_snapshot(request);
-            self.settle(result);
-        }
-        if let Some(request) = config.test.filter(|test| self.holds_snapshot(&test.request_id)) {
-            let result = self.run_test(&request);
-            self.settle(result);
-        }
+        self.update_edit(config.edit);
         if self.live.is_none() {
             self.release();
-            if !has_requests && self.problem == Some(Problem::WindowNotFound) {
+            if self.problem == Some(Problem::WindowNotFound) {
                 self.problem = None;
             }
         }
@@ -242,7 +224,7 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
 
     fn try_read_live(&mut self, game: Game, region: Region) -> Result<(), Failure> {
         self.load_reader()?;
-        let shot = self.screen.shot(game, Area::Board(region))?;
+        let shot = self.screen.shot(game, region)?;
         if is_black(&shot.image) {
             self.black_reads += 1;
             if self.black_reads >= BLACK_READS {
@@ -251,7 +233,8 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
         } else {
             self.black_reads = 0;
         }
-        let read = self.read(game, &region, &shot.image, &shot, self.sequence)?;
+        let rows = self.rows(game, &region, &shot)?;
+        let read = Read::new(game, self.sequence, shot.at.elapsed(), rows);
         self.sequence += 1;
         if !self.client.post_read(&read).unwrap_or(false) {
             self.stop_live();
@@ -259,18 +242,10 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
         Ok(())
     }
 
-    fn read(
-        &mut self,
-        game: Game,
-        region: &Region,
-        image: &RgbImage,
-        shot: &Shot,
-        sequence: u64,
-    ) -> Result<Read, Failure> {
-        let board = Board::new(game, region, shot.window, image)
+    fn rows(&mut self, game: Game, region: &Region, shot: &Shot) -> Result<Vec<Row>, Failure> {
+        let board = Board::new(game, region, shot.window, &shot.image)
             .ok_or_else(|| Failure::Failed("the board is outside the window".into()))?;
-        let rows = self.load_reader()?.rows(&board)?;
-        Ok(Read::new(game, sequence, shot.at.elapsed(), rows))
+        Ok(self.load_reader()?.rows(&board)?)
     }
 
     fn load_reader(&mut self) -> Result<&mut Box<dyn Reader>, Failure> {
@@ -281,41 +256,124 @@ impl<S: Screen, O: FnMut() -> Result<Box<dyn Reader>, String>> Worker<S, O> {
         Ok(self.reader.insert(reader))
     }
 
-    fn take_snapshot(&mut self, request: SnapshotRequest) -> Result<(), Failure> {
-        self.snapshot = None;
-        let shot = self.screen.shot(request.game_id, Area::Window)?;
+    fn update_edit(&mut self, request: Option<EditRequest>) {
+        let edit_id = request.as_ref().map(|request| request.edit_id.clone());
+        if edit_id == self.edit_id {
+            self.send_edit_report();
+            return;
+        }
+        // The old window must be gone before another one opens.
+        self.edit = None;
+        self.edit_report = None;
+        self.edit_id = edit_id;
+        let Some(request) = request else {
+            return;
+        };
+        let game = request.game_id;
+        let (sender, events) = Events::new(std::thread::current());
+        let report = match (self.open_editor)(request, sender) {
+            Ok(window) => {
+                self.edit = Some(Edit {
+                    game,
+                    window,
+                    events,
+                });
+                EditReport::Open
+            }
+            Err(failure) => {
+                if let Failure::Failed(reason) = &failure {
+                    eprintln!("RaceIQ standings: could not open the editor: {reason}");
+                }
+                EditReport::Failed {
+                    problem: failure.problem(),
+                }
+            }
+        };
+        self.report_edit(report);
+    }
+
+    fn report_edit(&mut self, report: EditReport) {
+        self.edit_report = Some(report);
+        self.send_edit_report();
+    }
+
+    /// A report that did not arrive is sent again with the next config.
+    fn send_edit_report(&mut self) {
+        let Some((report, edit_id)) = self.edit_report.as_ref().zip(self.edit_id.as_ref()) else {
+            return;
+        };
+        if let Ok(is_wanted) = self.client.put_edit(edit_id, report) {
+            self.edit_report = None;
+            if !is_wanted {
+                self.edit = None;
+            }
+        }
+    }
+
+    fn handle_edit_event(&mut self, event: EditorEvent) {
+        match event {
+            EditorEvent::Test(region) => self.test(region),
+            EditorEvent::Save(region) => self.save(region),
+            EditorEvent::Cancelled => {
+                self.edit = None;
+                self.report_edit(EditReport::Cancelled);
+            }
+        }
+    }
+
+    fn test(&mut self, region: Region) {
+        let Some(game) = self.edit.as_ref().map(|edit| edit.game) else {
+            return;
+        };
+        let reply = match self.try_test(game, region) {
+            Ok(rows) => Reply::TestRows(rows),
+            Err(failure) => {
+                eprintln!("RaceIQ standings: the test failed: {failure:?}");
+                Reply::TestFailed
+            }
+        };
+        if self.live.is_none() {
+            self.release();
+        }
+        self.reply(reply);
+    }
+
+    fn try_test(&mut self, game: Game, region: Region) -> Result<Vec<Row>, Failure> {
+        self.load_reader()?;
+        let shot = self.screen.shot(game, region)?;
         if is_black(&shot.image) {
             return Err("the captured window is black".to_owned().into());
         }
-        let png = snapshot::encode(&shot.image)?;
-        // A refused upload is the backend's to handle; the next config shows whether it still waits.
-        if self.client.put_snapshot(&request.request_id, png).is_ok() {
-            self.snapshot = Some(Snapshot { request_id: request.request_id, shot, kept_since: Instant::now() });
-        }
-        Ok(())
+        self.rows(game, &region, &shot)
     }
 
-    fn holds_snapshot(&self, request_id: &str) -> bool {
-        self.snapshot.as_ref().is_some_and(|snapshot| snapshot.request_id == request_id)
-    }
-
-    fn run_test(&mut self, request: &TestRequest) -> Result<(), Failure> {
-        let Some(shot) = self.snapshot.as_ref().map(|snapshot| snapshot.shot.clone()) else {
-            return Ok(());
+    fn save(&mut self, region: Region) {
+        let Some(edit_id) = &self.edit_id else {
+            return;
         };
-        let area = request.region.pixels(shot.window).ok_or_else(|| Failure::Failed("the board is outside the window".into()))?;
-        let image = image::imageops::crop_imm(&*shot.image, area.x, area.y, area.width, area.height).to_image();
-        let read = self.read(request.game_id, &request.region, &image, &shot, 0)?;
-        let _ = self.client.put_test(&request.test_id, &read);
-        Ok(())
+        match self.client.put_edit(edit_id, &EditReport::Saved { region }) {
+            Ok(is_wanted) => {
+                if is_wanted {
+                    self.reply(Reply::Saved);
+                }
+                self.edit = None;
+                self.edit_report = None;
+            }
+            Err(error) => {
+                eprintln!("RaceIQ standings: could not save the region: {error}");
+                self.reply(Reply::SaveFailed);
+            }
+        }
+    }
+
+    fn reply(&self, reply: Reply) {
+        if let Some(edit) = &self.edit {
+            edit.window.reply(reply);
+        }
     }
 
     fn settle(&mut self, result: Result<(), Failure>) {
-        let problem = match &result {
-            Ok(()) => None,
-            Err(Failure::WindowNotFound) => Some(Problem::WindowNotFound),
-            Err(Failure::Failed(_)) => Some(Problem::CaptureFailed),
-        };
+        let problem = result.as_ref().err().map(Failure::problem);
         if problem != self.problem {
             if let Err(Failure::Failed(reason)) = result {
                 eprintln!("RaceIQ standings: could not read the board: {reason}");

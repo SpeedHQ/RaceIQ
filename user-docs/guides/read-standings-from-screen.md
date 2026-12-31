@@ -7,6 +7,7 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 ## Before you start
 
 - Use the RaceIQ desktop app for Windows, on the PC that runs the game.
+- Run the game in borderless or windowed mode. The box for the board area can't appear over exclusive fullscreen.
 - Show the board in the game:
   - **Forza Motorsport:** show the mini leaderboard and set its interval to time, not distance.
   - **AC Evo:** open the **Realtime Leaderboard** page. Leave space to the right of the board, because penalties appear there.
@@ -14,15 +15,17 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 ## Turn it on
 
 1. Start a race, so that the board is on the screen.
-2. In RaceIQ, open **Live** and select **Standings** at the top right.
-3. Turn on **Read standings from the screen**. **Choose board area** opens with a snapshot of the game.
-4. Drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
-5. Select **Test** and compare the rows with the board. If a row is missing or wrong, move the box and test again.
-6. Select **Save**.
+2. In RaceIQ on the same PC, open **Live** and select **Standings** at the top right.
+3. Turn on **Read standings from the screen**. A box appears over the game.
+4. In the game, drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
+5. Select **Test** beside the box and compare the rows with the board. If a row is missing or wrong, move the box and test again.
+6. Select **Save**. The box closes and RaceIQ starts to read the board.
+
+To move the box later, select **Edit window**. **Cancel** closes the box and keeps the area you saved before.
 
 The same setting is in **Settings** → **Games**, under your game. On the **Live** page, a green dot on **Standings** means that RaceIQ is reading the board. An orange dot means that it needs your help: select **Standings** to see why.
 
-You can also use the keyboard: the arrow keys move the box, and Shift with the arrow keys resizes it. **Reset** returns the box to the usual place for your game. **New snapshot** takes another image.
+You can also use the keyboard: the arrow keys move the box, Shift with the arrow keys resizes it, Enter saves and Esc cancels. **Reset** returns the box to the usual place for your game.
 
 During a race, the setting shows the cars RaceIQ reads. It reads only while you drive in a race, not in menus, pauses or replays.
 
@@ -32,13 +35,17 @@ During a race, the setting shows the cars RaceIQ reads. It reads only while you 
 
 You are not using the desktop app for Windows, or you opened RaceIQ on another device. Open it on the PC that runs the game.
 
-### RaceIQ did not find the game
+### RaceIQ can't find the game window
 
-Start the game and make sure its window is not minimized. Then select **Try again**.
+Start the game and make sure its window is not minimized. Then select **Edit window** again.
+
+### The box does not appear over the game
+
+The game probably runs in exclusive fullscreen. Change it to borderless or windowed mode, then select **Edit window** again.
 
 ### RaceIQ can't read the board
 
 - Check that the board is visible and nothing covers it.
 - In Forza Motorsport, set the mini leaderboard interval to time.
 - In AC Evo, open the **Realtime Leaderboard** page.
-- If you moved the board or changed the resolution, select **Choose board area** and line up the box again.
+- If you moved the board or changed the resolution, select **Edit window** and line up the box again.

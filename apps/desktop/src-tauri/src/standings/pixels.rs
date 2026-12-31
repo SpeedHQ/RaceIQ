@@ -10,6 +10,10 @@ const REFERENCE_WHITE: f32 = 203.0 / 80.0;
 static HDR_LEVELS: LazyLock<Vec<u8>> = LazyLock::new(|| (0..=u16::MAX).map(hdr_level).collect());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only a supported system captures pictures")
+)]
 pub enum PixelFormat {
     Rgba8,
     /// Linear scRGB in half floats, where 1.0 is 80 nits.
@@ -17,7 +21,17 @@ pub enum PixelFormat {
 }
 
 /// Reads rows that start `row_pitch` bytes apart.
-pub fn to_rgb(bytes: &[u8], format: PixelFormat, width: u32, height: u32, row_pitch: usize) -> Option<RgbImage> {
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only a supported system captures pictures")
+)]
+pub fn to_rgb(
+    bytes: &[u8],
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    row_pitch: usize,
+) -> Option<RgbImage> {
     let mut rgb = Vec::with_capacity(3 * width as usize * height as usize);
     for row in bytes.chunks(row_pitch).take(height as usize) {
         match format {
@@ -29,7 +43,13 @@ pub fn to_rgb(bytes: &[u8], format: PixelFormat, width: u32, height: u32, row_pi
             PixelFormat::HdrRgba16F => {
                 let levels = &*HDR_LEVELS;
                 for pixel in row.get(..8 * width as usize)?.as_chunks::<8>().0 {
-                    rgb.extend(pixel[..6].as_chunks().0.iter().map(|&half| levels[usize::from(u16::from_le_bytes(half))]));
+                    rgb.extend(
+                        pixel[..6]
+                            .as_chunks()
+                            .0
+                            .iter()
+                            .map(|&half| levels[usize::from(u16::from_le_bytes(half))]),
+                    );
                 }
             }
         }
@@ -47,7 +67,11 @@ fn hdr_level(half: u16) -> u8 {
         return 0;
     }
     let linear = linear.min(1.0);
-    let encoded = if linear <= 0.003_130_8 { 12.92 * linear } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 };
+    let encoded = if linear <= 0.003_130_8 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    };
     (encoded * 255.0).round() as u8
 }
 

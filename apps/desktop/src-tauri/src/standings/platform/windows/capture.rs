@@ -1,10 +1,10 @@
 //! Windows Graphics Capture of the game window's client area. Nothing is injected into the game.
 
-use super::layout::{Game, PixelArea};
-use super::pixels::{to_rgb, PixelFormat};
-use super::worker::{Area, Failure, Screen, Shot};
+use crate::standings::canvas::Rect;
+use crate::standings::layout::{Game, Region};
+use crate::standings::pixels::{to_rgb, PixelFormat};
+use crate::standings::platform::Shot;
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::Interface;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -12,14 +12,16 @@ use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_
 use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
-use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+};
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, IsIconic};
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
 use windows_capture::graphics_capture_api::InternalCaptureControl;
 use windows_capture::settings::{
-    ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings,
-    SecondaryWindowSettings, Settings, UnsupportedOptionPolicy,
+    ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
+    MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings, UnsupportedOptionPolicy,
 };
 use windows_capture::window::Window;
 
@@ -29,14 +31,18 @@ pub fn lower_thread_priority() {
     let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
 }
 
-fn handle(window: Window) -> HWND {
+pub fn handle(window: Window) -> HWND {
     HWND(window.as_raw_hwnd())
 }
 
 fn matches(game: Game, window: &Window) -> bool {
     let (processes, title): (&[&str], &str) = match game {
         Game::Forza => (
-            &["forzamotorsport.exe", "forza_steamworks_release_final.exe", "forza_gaming.desktop.x64_release_final.exe"],
+            &[
+                "forzamotorsport.exe",
+                "forza_steamworks_release_final.exe",
+                "forza_gaming.desktop.x64_release_final.exe",
+            ],
             "forza motorsport",
         ),
         Game::AcEvo => (&["assettocorsaevo.exe"], "assetto corsa evo"),
@@ -45,7 +51,8 @@ fn matches(game: Game, window: &Window) -> bool {
     match window.process_name() {
         Ok(process) => {
             let process = process.to_lowercase();
-            processes.contains(&process.as_str()) || (process != "explorer.exe" && window_title() == title)
+            processes.contains(&process.as_str())
+                || (process != "explorer.exe" && window_title() == title)
         }
         // A protected game process hides its name; browsers and folders do not.
         Err(_) => window_title().contains(title),
@@ -59,18 +66,40 @@ fn client_size(window: Window) -> Option<(u32, u32)> {
     }
     let mut client = RECT::default();
     unsafe { GetClientRect(handle(window), &mut client) }.ok()?;
-    let size = (u32::try_from(client.right).ok()?, u32::try_from(client.bottom).ok()?);
+    let size = (
+        u32::try_from(client.right).ok()?,
+        u32::try_from(client.bottom).ok()?,
+    );
     (size.0 > 0 && size.1 > 0).then_some(size)
 }
 
-fn find_window(game: Game) -> Option<Window> {
+pub fn find_window(game: Game) -> Option<Window> {
     Window::enumerate()
         .ok()?
         .into_iter()
-        .filter_map(|window| client_size(window).map(|(width, height)| (window, u64::from(width) * u64::from(height))))
+        .filter_map(|window| {
+            client_size(window)
+                .map(|(width, height)| (window, u64::from(width) * u64::from(height)))
+        })
         .filter(|(window, _)| matches(game, window))
         .max_by_key(|&(_, size)| size)
         .map(|(window, _)| window)
+}
+
+/// Where the client area is on the screen, in physical pixels when the thread is aware of them.
+pub fn client_area(window: Window) -> Option<Rect> {
+    let (width, height) = client_size(window)?;
+    let mut origin = POINT::default();
+    // SAFETY: only writes `origin`; a stale window handle makes the call fail.
+    unsafe { ClientToScreen(handle(window), &mut origin) }
+        .ok()
+        .ok()?;
+    Some(Rect {
+        x: origin.x,
+        y: origin.y,
+        width: width.try_into().ok()?,
+        height: height.try_into().ok()?,
+    })
 }
 
 /// Captured frames start at the visible window frame, so the client area has an offset in them.
@@ -87,7 +116,10 @@ fn client_offset(window: Window) -> Option<(u32, u32)> {
         )
         .ok()?;
     }
-    Some(((origin.x - frame.left).max(0) as u32, (origin.y - frame.top).max(0) as u32))
+    Some((
+        (origin.x - frame.left).max(0) as u32,
+        (origin.y - frame.top).max(0) as u32,
+    ))
 }
 
 fn is_on_hdr_monitor(window: Window) -> windows::core::Result<bool> {
@@ -109,7 +141,7 @@ fn is_on_hdr_monitor(window: Window) -> windows::core::Result<bool> {
 struct FrameCopier {
     window: Window,
     format: PixelFormat,
-    area: Area,
+    region: Region,
     /// Taken by the first frame.
     reply: Option<SyncSender<Result<Shot, String>>>,
 }
@@ -119,20 +151,28 @@ impl FrameCopier {
         let at = Instant::now();
         let window = client_size(self.window).ok_or("the window closed")?;
         let offset = client_offset(self.window).ok_or("the window has no position")?;
-        let area = match self.area {
-            Area::Board(region) => region.pixels(window).ok_or("the board is outside the window")?,
-            Area::Window => PixelArea { x: 0, y: 0, width: window.0, height: window.1 },
-        };
+        let area = self
+            .region
+            .pixels(window)
+            .ok_or("the board is outside the window")?;
         let (left, top) = (offset.0 + area.x, offset.1 + area.y);
         let (right, bottom) = (left + area.width, top + area.height);
         if right > frame.width() || bottom > frame.height() {
             return Err("the window is changing size".into());
         }
-        let mut buffer = frame.buffer_crop(left, top, right, bottom).map_err(|error| error.to_string())?;
+        let mut buffer = frame
+            .buffer_crop(left, top, right, bottom)
+            .map_err(|error| error.to_string())?;
         let row_pitch = buffer.row_pitch() as usize;
-        let image = to_rgb(buffer.as_raw_buffer(), self.format, area.width, area.height, row_pitch)
-            .ok_or("the captured frame is incomplete")?;
-        Ok(Shot { image: Arc::new(image), window, at })
+        let image = to_rgb(
+            buffer.as_raw_buffer(),
+            self.format,
+            area.width,
+            area.height,
+            row_pitch,
+        )
+        .ok_or("the captured frame is incomplete")?;
+        Ok(Shot { image, window, at })
     }
 }
 
@@ -145,7 +185,11 @@ impl GraphicsCaptureApiHandler for FrameCopier {
         Ok(context.flags)
     }
 
-    fn on_frame_arrived(&mut self, frame: &mut Frame, _: InternalCaptureControl) -> Result<(), String> {
+    fn on_frame_arrived(
+        &mut self,
+        frame: &mut Frame,
+        _: InternalCaptureControl,
+    ) -> Result<(), String> {
         if let Some(reply) = self.reply.take() {
             let _ = reply.send(self.copy(frame));
         }
@@ -163,7 +207,7 @@ fn wanted_format(window: Window) -> PixelFormat {
 
 /// Opens a capture session for one picture. Windows always sends a new session the window's current
 /// content first, even when the window does not change.
-fn capture(window: Window, area: Area) -> Result<Shot, String> {
+pub fn capture(window: Window, region: Region) -> Result<Shot, String> {
     let format = wanted_format(window);
     let (reply, shot) = sync_channel(1);
     let settings = Settings::new(
@@ -177,7 +221,12 @@ fn capture(window: Window, area: Area) -> Result<Shot, String> {
             PixelFormat::Rgba8 => ColorFormat::Rgba8,
             PixelFormat::HdrRgba16F => ColorFormat::Rgba16F,
         },
-        FrameCopier { window, format, area, reply: Some(reply) },
+        FrameCopier {
+            window,
+            format,
+            region,
+            reply: Some(reply),
+        },
     )
     // Older Windows versions cannot hide the capture border.
     .unsupported_option_policy(UnsupportedOptionPolicy::Skip);
@@ -185,13 +234,4 @@ fn capture(window: Window, area: Area) -> Result<Shot, String> {
     let shot = shot.recv_timeout(FIRST_FRAME);
     session.stop().map_err(|error| error.to_string())?;
     shot.map_err(|_| "no frame arrived from the window".to_owned())?
-}
-
-pub struct GameWindow;
-
-impl Screen for GameWindow {
-    fn shot(&mut self, game: Game, area: Area) -> Result<Shot, Failure> {
-        let window = find_window(game).ok_or(Failure::WindowNotFound)?;
-        Ok(capture(window, area)?)
-    }
 }

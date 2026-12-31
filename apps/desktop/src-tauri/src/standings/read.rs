@@ -16,9 +16,20 @@ pub struct Read {
 }
 
 impl Read {
-    pub fn new(game_id: Game, sequence: u64, captured_ago: std::time::Duration, rows: Vec<Row>) -> Self {
+    pub fn new(
+        game_id: Game,
+        sequence: u64,
+        captured_ago: std::time::Duration,
+        rows: Vec<Row>,
+    ) -> Self {
         let captured_ago_ms = captured_ago.as_millis().try_into().unwrap_or(u64::MAX);
-        Self { version: 1, game_id, sequence, captured_ago_ms, rows }
+        Self {
+            version: 1,
+            game_id,
+            sequence,
+            captured_ago_ms,
+            rows,
+        }
     }
 }
 
@@ -43,7 +54,11 @@ impl Reader for Recognizer {
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String> {
         let layout = board.game.layout();
         let columns = &layout.columns;
-        let cells = |column: Column| (0..layout.rows.count).map(|row| board.cell(row, column)).collect::<Vec<Cell>>();
+        let cells = |column: Column| {
+            (0..layout.rows.count)
+                .map(|row| board.cell(row, column))
+                .collect::<Vec<Cell>>()
+        };
         let (positions, names) = (cells(columns.position), cells(columns.name));
         let player = match board.game {
             Game::Forza => colors::blue_name_row(&names),
@@ -68,13 +83,19 @@ impl Reader for Recognizer {
                         (colors::gap_color(&gap), colors::purple_name(&name), penalty)
                     }
                 };
-                let name = if board.game == Game::Forza { colors::without_crown(name) } else { name.image };
+                let name = if board.game == Game::Forza {
+                    colors::without_crown(name)
+                } else {
+                    name.image
+                };
                 Ok(Row {
                     position: self.read(&position.image, CellText::Number)?,
                     name: self.read(&name, CellText::Name)?,
                     gap: self.read(&gap.image, CellText::Gap)?,
                     car_number: match columns.car_number {
-                        Some(column) => self.read(&board.cell(row, column).image, CellText::Number)?,
+                        Some(column) => {
+                            self.read(&board.cell(row, column).image, CellText::Number)?
+                        }
                         None => None,
                     },
                     gap_color,

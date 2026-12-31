@@ -54,7 +54,7 @@ function isNativeRadioClient(request: Request, pathname: string): boolean {
     && !request.headers.has("origin") && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request);
 }
 
-const STANDINGS_SHELL_REQUESTS = /^(?:GET config|POST reads|PUT problem|PUT snapshot\/[^/]+|PUT tests\/[^/]+)$/;
+const STANDINGS_SHELL_REQUESTS = /^(?:GET config|POST reads|PUT problem|PUT edit\/[^/]+)$/;
 const STANDINGS_PATH = "/api/live/screen-standings/";
 
 /** The desktop app reads the standings from the screen outside the webview, so it has no sign-in either. It sends its Origin itself. */

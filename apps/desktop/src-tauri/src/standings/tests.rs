@@ -1,10 +1,13 @@
-use super::client::Client;
+use super::client::{Client, EditRequest};
 use super::colors::{gap_color, red_box, without_crown, GapColor};
+use super::edit_window::{EditWindow, Events};
+use super::editor::{EditorEvent, Reply};
 use super::layout::{Board, Cell, Game, Region};
 use super::pixels::{to_rgb, PixelFormat};
+use super::platform::{Failure, Screen, Shot};
 use super::read::{Reader, Row};
 use super::recognize::{decode, OcrText, Recognizer, NAME_MODEL};
-use super::worker::{Area, Failure, Screen, Shot, Timing, Worker};
+use super::worker::{Timing, Worker};
 use image::{Rgb, RgbImage};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -15,12 +18,24 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Url;
 
-const WHOLE_WINDOW: Region = Region { x: 0.0, y: 0.0, width: 1.0, height: 1.0 };
+mod editor;
+
+const WHOLE_WINDOW: Region = Region {
+    x: 0.0,
+    y: 0.0,
+    width: 1.0,
+    height: 1.0,
+};
 const BLACK: Rgb<u8> = Rgb([0, 0, 0]);
 const WHITE: Rgb<u8> = Rgb([240, 240, 240]);
 const RED: Rgb<u8> = Rgb([225, 10, 20]);
 
-fn fill(image: &mut RgbImage, (left, right): (u32, u32), (top, bottom): (u32, u32), color: Rgb<u8>) {
+fn fill(
+    image: &mut RgbImage,
+    (left, right): (u32, u32),
+    (top, bottom): (u32, u32),
+    color: Rgb<u8>,
+) {
     for y in top..bottom {
         for x in left..right {
             image.put_pixel(x, y, color);
@@ -29,7 +44,10 @@ fn fill(image: &mut RgbImage, (left, right): (u32, u32), (top, bottom): (u32, u3
 }
 
 fn cell(image: RgbImage) -> Cell {
-    Cell { image, scale: (1.0, 1.0) }
+    Cell {
+        image,
+        scale: (1.0, 1.0),
+    }
 }
 
 /// `None` when the models are not downloaded.
@@ -43,7 +61,9 @@ fn models() -> Option<PathBuf> {
 }
 
 fn fixture(file: &str) -> RgbImage {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/standings").join(file);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/standings")
+        .join(file);
     image::open(path).unwrap().to_rgb8()
 }
 
@@ -77,8 +97,14 @@ fn recognizes_every_character_of_both_boards() {
             .iter()
             .map(|row| {
                 json!([
-                    text(&row.position), text(&row.name), text(&row.car_number), gap(row),
-                    row.gap_color, text(&row.penalty), row.off_lap, row.is_player,
+                    text(&row.position),
+                    text(&row.name),
+                    text(&row.car_number),
+                    gap(row),
+                    row.gap_color,
+                    text(&row.penalty),
+                    row.off_lap,
+                    row.is_player,
                 ])
             })
             .collect()
@@ -89,18 +115,63 @@ fn recognizes_every_character_of_both_boards() {
             json!(["1", "Copper Fox", null, "+26.2", null, null, null, false]),
             json!(["8", "NovaPine42", null, "+0.9", null, "+4.00", null, false]),
             json!(["9", "Test Driver", null, null, null, null, null, true]),
-            json!(["10", "slowtyre77", null, "-4.0", null, "0.009 MI", null, false]),
+            json!([
+                "10",
+                "slowtyre77",
+                null,
+                "-4.0",
+                null,
+                "0.009 MI",
+                null,
+                false
+            ]),
         ]
     );
     assert_eq!(
         read(Game::AcEvo, "ac-evo.png"),
         [
-            json!(["12", "Robin Sample", "21", "-16.6", "green", "+15.0s", true, false]),
-            json!(["2", "Alex Example", "14", "-1.9", "green", null, false, false]),
-            json!(["3", "Kim Placeholder", "3", "01:18.411", "green", null, false, false]),
+            json!([
+                "12",
+                "Robin Sample",
+                "21",
+                "-16.6",
+                "green",
+                "+15.0s",
+                true,
+                false
+            ]),
+            json!([
+                "2",
+                "Alex Example",
+                "14",
+                "-1.9",
+                "green",
+                null,
+                false,
+                false
+            ]),
+            json!([
+                "3",
+                "Kim Placeholder",
+                "3",
+                "01:18.411",
+                "green",
+                null,
+                false,
+                false
+            ]),
             json!(["4", "Test Driver", "13", "+0.0", null, null, false, true]),
             json!(["5", "Jo Fixture", "7", "+10.1", "red", "DT", false, false]),
-            json!(["13", "Max Mustermann", "2", "+13.5", "red", "+5.0s", true, false]),
+            json!([
+                "13",
+                "Max Mustermann",
+                "2",
+                "+13.5",
+                "red",
+                "+5.0s",
+                true,
+                false
+            ]),
             json!(["6", "Sam Demo", "18", "+18.2", "red", null, false, false]),
         ]
     );
@@ -129,18 +200,38 @@ fn decoding_ignores_characters_the_cell_cannot_contain_and_keeps_the_models_own_
 
 #[test]
 fn cells_scale_with_the_window() {
-    let region = Region { x: 0.1, y: 0.1, width: 476.0 / 1920.0, height: 191.0 / 1080.0 };
+    let region = Region {
+        x: 0.1,
+        y: 0.1,
+        width: 476.0 / 1920.0,
+        height: 191.0 / 1080.0,
+    };
     for window in [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)] {
         let area = region.pixels(window).unwrap();
         let mut image = RgbImage::from_pixel(area.width, area.height, WHITE);
         let scale = f64::from(window.0) / 1920.0;
         let edge = |reference: f64| (reference * scale).round() as u32;
-        fill(&mut image, (edge(243.0), edge(339.0)), (edge(119.0), edge(146.0)), RED);
-        let gap = Board::new(Game::Forza, &region, window, &image).unwrap().cell(2, Game::Forza.layout().columns.gap);
+        fill(
+            &mut image,
+            (edge(243.0), edge(339.0)),
+            (edge(119.0), edge(146.0)),
+            RED,
+        );
+        let gap = Board::new(Game::Forza, &region, window, &image)
+            .unwrap()
+            .cell(2, Game::Forza.layout().columns.gap);
         let (width, height) = gap.image.dimensions();
-        assert_eq!(*gap.image.get_pixel(width / 2, height / 2), RED, "{window:?}");
+        assert_eq!(
+            *gap.image.get_pixel(width / 2, height / 2),
+            RED,
+            "{window:?}"
+        );
         assert_eq!(*gap.image.get_pixel(0, 0), WHITE, "{window:?}");
-        assert_eq!(*gap.image.get_pixel(width - 1, height - 1), WHITE, "{window:?}");
+        assert_eq!(
+            *gap.image.get_pixel(width - 1, height - 1),
+            WHITE,
+            "{window:?}"
+        );
     }
     assert_eq!(Region { x: 1.0, ..region }.pixels((1920, 1080)), None);
 }
@@ -191,7 +282,9 @@ fn a_gap_color_is_only_reported_when_one_color_dominates() {
 
 #[test]
 fn row_padding_is_not_part_of_the_picture() {
-    let bytes = [1, 2, 3, 255, 4, 5, 6, 255, 9, 9, 9, 9, 7, 8, 9, 255, 10, 11, 12, 255];
+    let bytes = [
+        1, 2, 3, 255, 4, 5, 6, 255, 9, 9, 9, 9, 7, 8, 9, 255, 10, 11, 12, 255,
+    ];
     let image = to_rgb(&bytes, PixelFormat::Rgba8, 2, 2, 12).unwrap();
     assert_eq!(image.into_raw(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 }
@@ -200,25 +293,18 @@ fn row_padding_is_not_part_of_the_picture() {
 fn hdr_white_text_is_not_clipped_together_with_darker_colors() {
     let half = |bits: u16| bits.to_le_bytes();
     // Half floats: 0x4113 is 2.54 (203 nits), 0x3c00 is 1.0 (80 nits), 0x5640 is 100.0, 0xbc00 is -1.0.
-    let pixels = [[0x4113, 0x3c00, 0x0000, 0x3c00], [0x5640, 0xbc00, 0x7e00, 0x3c00]];
-    let mut bytes: Vec<u8> = pixels.iter().flatten().flat_map(|&bits| half(bits)).collect();
+    let pixels = [
+        [0x4113, 0x3c00, 0x0000, 0x3c00],
+        [0x5640, 0xbc00, 0x7e00, 0x3c00],
+    ];
+    let mut bytes: Vec<u8> = pixels
+        .iter()
+        .flatten()
+        .flat_map(|&bits| half(bits))
+        .collect();
     bytes.extend([0xff; 8]);
     let image = to_rgb(&bytes, PixelFormat::HdrRgba16F, 2, 1, 24).unwrap();
     assert_eq!(image.into_raw(), [255, 168, 0, 255, 0, 0]);
-}
-
-#[test]
-fn a_snapshot_is_shrunk_until_the_backend_accepts_it() {
-    let mut state = 1u32;
-    let noise = RgbImage::from_fn(600, 300, |_, _| {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let [_, red, green, blue] = state.to_be_bytes();
-        Rgb([red, green, blue])
-    });
-    let png = super::snapshot::encode_within(&noise, 2560, 100_000).unwrap();
-    assert!(png.len() <= 100_000);
-    let sent = image::load_from_memory(&png).unwrap();
-    assert_eq!(sent.width(), 2 * sent.height());
 }
 
 type Requests = Arc<Mutex<Vec<(String, Value)>>>;
@@ -226,7 +312,7 @@ type Requests = Arc<Mutex<Vec<(String, Value)>>>;
 const HOLD: Duration = Duration::from_millis(30);
 
 /// A loopback backend. `answer` gets the method with the last part of the path, and all requests so
-/// far. Like the real one, it holds a config request with `after` until the config changes.
+/// far; its `status` replaces 200. Like the real one, it holds a config request with `after` until the config changes.
 struct FakeBackend {
     url: Url,
     requests: Requests,
@@ -237,18 +323,34 @@ impl FakeBackend {
         Self::holding(HOLD, answer)
     }
 
-    fn holding(hold: Duration, answer: impl Fn(&str, &[(String, Value)]) -> Value + Send + Sync + 'static) -> Self {
+    fn holding(
+        hold: Duration,
+        answer: impl Fn(&str, &[(String, Value)]) -> Value + Send + Sync + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = Url::parse(&format!("http://{}/?from=launch", listener.local_addr().unwrap())).unwrap();
+        let url = Url::parse(&format!(
+            "http://{}/?from=launch",
+            listener.local_addr().unwrap()
+        ))
+        .unwrap();
         let requests = Requests::default();
-        let (seen, answer, last_config) = (requests.clone(), Arc::new(answer), Arc::new(Mutex::new(Value::Null)));
+        let (seen, answer, last_config) = (
+            requests.clone(),
+            Arc::new(answer),
+            Arc::new(Mutex::new(Value::Null)),
+        );
         std::thread::spawn(move || {
             for stream in listener.incoming() {
-                let (seen, answer, last_config) = (seen.clone(), answer.clone(), last_config.clone());
+                let (seen, answer, last_config) =
+                    (seen.clone(), answer.clone(), last_config.clone());
                 std::thread::spawn(move || {
                     let mut stream = BufReader::new(stream.unwrap());
                     let (request, body) = receive(&mut stream);
-                    let hold = if request == "GET config" && !body.is_null() { hold } else { Duration::ZERO };
+                    let hold = if request == "GET config" && !body.is_null() {
+                        hold
+                    } else {
+                        Duration::ZERO
+                    };
                     seen.lock().unwrap().push((request.clone(), body));
                     let deadline = Instant::now() + hold;
                     let mut reply = answer(&request, &seen.lock().unwrap());
@@ -259,9 +361,10 @@ impl FakeBackend {
                     if request == "GET config" {
                         *last_config.lock().unwrap() = reply.clone();
                     }
+                    let status = reply["status"].as_u64().unwrap_or(200);
                     let reply = reply.to_string();
                     // The worker may have stopped while its request was held.
-                    let _ = write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+                    let _ = write!(stream.get_mut(), "HTTP/1.1 {status} Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
                 });
             }
         });
@@ -270,13 +373,21 @@ impl FakeBackend {
 
     fn bodies(&self, request: &str) -> Vec<Value> {
         let requests = self.requests.lock().unwrap();
-        requests.iter().filter(|(name, _)| name == request).map(|(_, body)| body.clone()).collect()
+        requests
+            .iter()
+            .filter(|(name, _)| name == request)
+            .map(|(_, body)| body.clone())
+            .collect()
     }
 
     fn wait_for(&self, request: &str, count: usize) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.bodies(request).len() < count {
-            assert!(Instant::now() < deadline, "no {count} x {request}: {:?}", self.requests.lock().unwrap());
+            assert!(
+                Instant::now() < deadline,
+                "no {count} x {request}: {:?}",
+                self.requests.lock().unwrap()
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -288,8 +399,14 @@ fn receive(stream: &mut impl BufRead) -> (String, Value) {
     stream.read_line(&mut line).unwrap();
     let mut parts = line.split(' ');
     let method = parts.next().unwrap();
-    let path = parts.next().unwrap().strip_prefix("/api/live/screen-standings/").unwrap();
-    let (path, after) = path.split_once("?after=").map_or((path, None), |(path, after)| (path, Some(after)));
+    let path = parts
+        .next()
+        .unwrap()
+        .strip_prefix("/api/live/screen-standings/")
+        .unwrap();
+    let (path, after) = path
+        .split_once("?after=")
+        .map_or((path, None), |(path, after)| (path, Some(after)));
     let mut length = 0;
     loop {
         let mut header = String::new();
@@ -314,7 +431,7 @@ fn receive(stream: &mut impl BufRead) -> (String, Value) {
 
 #[derive(Default)]
 struct ScreenLog {
-    shots: Vec<Area>,
+    shots: Vec<(Game, Region)>,
     taken: Vec<Instant>,
     is_missing: bool,
 }
@@ -323,20 +440,21 @@ struct ScreenLog {
 struct FakeScreen(Arc<Mutex<ScreenLog>>);
 
 impl Screen for FakeScreen {
-    fn shot(&mut self, _: Game, area: Area) -> Result<Shot, Failure> {
+    fn shot(&mut self, game: Game, region: Region) -> Result<Shot, Failure> {
         let mut log = self.0.lock().unwrap();
-        log.shots.push(area);
+        log.shots.push((game, region));
         log.taken.push(Instant::now());
         if log.is_missing {
             return Err(Failure::WindowNotFound);
         }
         let window = (192, 108);
-        let size = match area {
-            Area::Board(region) => region.pixels(window).map(|area| (area.width, area.height)).unwrap(),
-            Area::Window => window,
-        };
-        let image = Arc::new(RgbImage::from_pixel(size.0, size.1, WHITE));
-        Ok(Shot { image, window, at: Instant::now() })
+        let area = region.pixels(window).unwrap();
+        let image = RgbImage::from_pixel(area.width, area.height, WHITE);
+        Ok(Shot {
+            image,
+            window,
+            at: Instant::now(),
+        })
     }
 }
 
@@ -344,7 +462,12 @@ struct FakeReader;
 
 impl Reader for FakeReader {
     fn rows(&mut self, _: &Board) -> Result<Vec<Row>, String> {
-        let text = |text: &str| Some(OcrText { text: text.into(), confidence: 0.5 });
+        let text = |text: &str| {
+            Some(OcrText {
+                text: text.into(),
+                confidence: 0.5,
+            })
+        };
         Ok(vec![Row {
             position: text("4"),
             name: text("Test Driver"),
@@ -358,10 +481,16 @@ impl Reader for FakeReader {
     }
 }
 
-const QUICK: Timing =
-    Timing { check: Duration::from_millis(40), second_read: Duration::from_millis(5), retry: Duration::from_millis(20) };
+const QUICK: Timing = Timing {
+    check: Duration::from_millis(40),
+    second_read: Duration::from_millis(5),
+    retry: Duration::from_millis(20),
+};
 /// The next regular check never comes, so any further check was asked for.
-const ONE_CHECK: Timing = Timing { check: Duration::from_secs(3600), ..QUICK };
+const ONE_CHECK: Timing = Timing {
+    check: Duration::from_secs(3600),
+    ..QUICK
+};
 
 fn run_worker<T>(
     backend: &FakeBackend,
@@ -379,10 +508,30 @@ fn run_worker_with<T>(
     open_reader: impl FnMut() -> Result<Box<dyn Reader>, String> + Send,
     check: impl FnOnce() -> T,
 ) -> T {
-    let (client, screen) = (Client::new(&backend.url), screen.clone());
+    run_editing_worker(
+        timing,
+        backend,
+        screen,
+        open_reader,
+        &FakeEditor::default(),
+        check,
+    )
+}
+
+fn run_editing_worker<T>(
+    timing: Timing,
+    backend: &FakeBackend,
+    screen: &FakeScreen,
+    open_reader: impl FnMut() -> Result<Box<dyn Reader>, String> + Send,
+    editor: &FakeEditor,
+    check: impl FnOnce() -> T,
+) -> T {
+    let (client, screen, editor) = (Client::new(&backend.url), screen.clone(), editor.clone());
+    let open_editor = move |request, events| editor.open(request, events);
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        let worker = scope.spawn(|| Worker::new(client, screen, open_reader, timing).run(&stop));
+        let worker = scope
+            .spawn(|| Worker::new(client, screen, open_reader, open_editor, timing).run(&stop));
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(check));
         stop.store(true, Ordering::SeqCst);
         worker.thread().unpark();
@@ -394,17 +543,19 @@ fn open_fake_reader() -> Result<Box<dyn Reader>, String> {
     Ok(Box::new(FakeReader))
 }
 
-fn config(capture: bool, snapshot: Value, test: Value) -> Value {
+fn config(capture: bool, edit: Value) -> Value {
     let region = json!({ "x": 0.0, "y": 0.5, "width": 0.25, "height": 0.25 });
-    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "snapshot": snapshot, "test": test })
+    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "edit": edit })
 }
 
 #[test]
 fn nothing_is_captured_or_loaded_while_the_gate_is_closed() {
-    let backend = FakeBackend::start(|_, _| config(false, Value::Null, Value::Null));
+    let backend = FakeBackend::start(|_, _| config(false, Value::Null));
     let screen = FakeScreen::default();
     let no_reader = || -> Result<Box<dyn Reader>, String> { panic!("a model was loaded") };
-    run_worker(&backend, &screen, no_reader, || backend.wait_for("GET config", 4));
+    run_worker(&backend, &screen, no_reader, || {
+        backend.wait_for("GET config", 4)
+    });
     assert!(screen.0.lock().unwrap().shots.is_empty());
 }
 
@@ -416,7 +567,7 @@ fn open_backend() -> (FakeBackend, Arc<AtomicU64>) {
         if request == "POST reads" {
             return json!({ "capture": true });
         }
-        let mut config = config(true, Value::Null, Value::Null);
+        let mut config = config(true, Value::Null);
         config["readRequest"] = json!(current.load(Ordering::SeqCst));
         config
     });
@@ -434,16 +585,37 @@ impl FakeBackend {
 fn each_check_is_two_reads_and_then_a_pause() {
     let (backend, _) = open_backend();
     let screen = FakeScreen::default();
-    let timing = Timing { check: Duration::from_millis(400), second_read: Duration::from_millis(50), ..QUICK };
-    run_worker_with(timing, &backend, &screen, open_fake_reader, || backend.wait_for("POST reads", 4));
+    let timing = Timing {
+        check: Duration::from_millis(400),
+        second_read: Duration::from_millis(50),
+        ..QUICK
+    };
+    run_worker_with(timing, &backend, &screen, open_fake_reader, || {
+        backend.wait_for("POST reads", 4)
+    });
     let taken = screen.0.lock().unwrap().taken.clone();
-    assert!(taken[1] - taken[0] >= Duration::from_millis(45), "{taken:?}");
-    assert!(taken[2] - taken[0] >= Duration::from_millis(395), "{taken:?}");
+    assert!(
+        taken[1] - taken[0] >= Duration::from_millis(45),
+        "{taken:?}"
+    );
+    assert!(
+        taken[2] - taken[0] >= Duration::from_millis(395),
+        "{taken:?}"
+    );
     assert!(taken[2] - taken[1] > taken[1] - taken[0], "{taken:?}");
-    assert!(taken[3] - taken[2] < Duration::from_millis(395), "{taken:?}");
+    assert!(
+        taken[3] - taken[2] < Duration::from_millis(395),
+        "{taken:?}"
+    );
 
     let reads = backend.bodies("POST reads");
-    assert_eq!(reads.iter().map(|read| read["sequence"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    assert_eq!(
+        reads
+            .iter()
+            .map(|read| read["sequence"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3]
+    );
     let captured_ago = reads[1]["capturedAgoMs"].clone();
     let text = |text: &str| json!({ "text": text, "confidence": 0.5 });
     assert_eq!(
@@ -463,7 +635,7 @@ fn a_reply_that_closes_the_gate_cancels_the_second_read() {
     // The held config still says that the gate is open.
     let backend = FakeBackend::holding(Duration::from_secs(60), |request, _| match request {
         "POST reads" => json!({ "capture": false }),
-        _ => config(true, Value::Null, Value::Null),
+        _ => config(true, Value::Null),
     });
     let screen = FakeScreen::default();
     run_worker(&backend, &screen, open_fake_reader, || {
@@ -477,10 +649,17 @@ fn a_reply_that_closes_the_gate_cancels_the_second_read() {
 fn a_config_that_closes_the_gate_cancels_the_second_read() {
     let backend = FakeBackend::start(|request, seen| {
         let was_read = seen.iter().any(|(name, _)| name == "POST reads");
-        if request == "POST reads" { json!({ "capture": true }) } else { config(!was_read, Value::Null, Value::Null) }
+        if request == "POST reads" {
+            json!({ "capture": true })
+        } else {
+            config(!was_read, Value::Null)
+        }
     });
     let screen = FakeScreen::default();
-    let timing = Timing { second_read: Duration::from_millis(500), ..ONE_CHECK };
+    let timing = Timing {
+        second_read: Duration::from_millis(500),
+        ..ONE_CHECK
+    };
     run_worker_with(timing, &backend, &screen, open_fake_reader, || {
         backend.wait_for("POST reads", 1);
         std::thread::sleep(Duration::from_millis(700));
@@ -491,42 +670,69 @@ fn a_config_that_closes_the_gate_cancels_the_second_read() {
 #[test]
 fn a_read_request_starts_a_check_at_once() {
     let (backend, read_request) = open_backend();
-    run_worker_with(ONE_CHECK, &backend, &FakeScreen::default(), open_fake_reader, || {
-        backend.wait_for("POST reads", 2);
-        backend.settle();
-        assert_eq!(backend.bodies("POST reads").len(), 2);
-        read_request.store(8, Ordering::SeqCst);
-        backend.wait_for("POST reads", 4);
-        backend.settle();
-    });
+    run_worker_with(
+        ONE_CHECK,
+        &backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        || {
+            backend.wait_for("POST reads", 2);
+            backend.settle();
+            assert_eq!(backend.bodies("POST reads").len(), 2);
+            read_request.store(8, Ordering::SeqCst);
+            backend.wait_for("POST reads", 4);
+            backend.settle();
+        },
+    );
     assert_eq!(backend.bodies("POST reads").len(), 4);
     let configs = backend.bodies("GET config");
-    assert_eq!((&configs[0], &configs[1], configs.last()), (&Value::Null, &json!(7), Some(&json!(8))));
+    assert_eq!(
+        (&configs[0], &configs[1], configs.last()),
+        (&Value::Null, &json!(7), Some(&json!(8)))
+    );
 }
 
 #[test]
 fn requests_during_a_check_get_one_more_check() {
     let (backend, read_request) = open_backend();
-    let timing = Timing { second_read: Duration::from_millis(500), ..ONE_CHECK };
-    run_worker_with(timing, &backend, &FakeScreen::default(), open_fake_reader, || {
-        backend.wait_for("POST reads", 1);
-        for request in [8, 9] {
-            read_request.store(request, Ordering::SeqCst);
+    let timing = Timing {
+        second_read: Duration::from_millis(500),
+        ..ONE_CHECK
+    };
+    run_worker_with(
+        timing,
+        &backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        || {
+            backend.wait_for("POST reads", 1);
+            for request in [8, 9] {
+                read_request.store(request, Ordering::SeqCst);
+                backend.settle();
+            }
+            assert_eq!(backend.bodies("POST reads").len(), 1);
+            backend.wait_for("POST reads", 4);
             backend.settle();
-        }
-        assert_eq!(backend.bodies("POST reads").len(), 1);
-        backend.wait_for("POST reads", 4);
-        backend.settle();
-    });
+        },
+    );
     assert_eq!(backend.bodies("POST reads").len(), 4);
 }
 
 #[test]
 fn config_errors_are_retried_after_a_wait() {
     let backend = FakeBackend::start(|_, _| Value::Null);
-    let timing = Timing { retry: Duration::from_millis(50), ..QUICK };
+    let timing = Timing {
+        retry: Duration::from_millis(50),
+        ..QUICK
+    };
     let started = Instant::now();
-    run_worker_with(timing, &backend, &FakeScreen::default(), open_fake_reader, || backend.wait_for("GET config", 4));
+    run_worker_with(
+        timing,
+        &backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        || backend.wait_for("GET config", 4),
+    );
     assert!(started.elapsed() >= Duration::from_millis(150));
     assert!(backend.bodies("GET config").iter().all(Value::is_null));
 }
@@ -534,7 +740,7 @@ fn config_errors_are_retried_after_a_wait() {
 #[test]
 fn a_held_config_request_does_not_delay_the_shutdown() {
     let hold = Duration::from_secs(1);
-    let backend = FakeBackend::holding(hold, |_, _| config(false, Value::Null, Value::Null));
+    let backend = FakeBackend::holding(hold, |_, _| config(false, Value::Null));
     let stopping = run_worker(&backend, &FakeScreen::default(), open_fake_reader, || {
         backend.wait_for("GET config", 2);
         Instant::now()
@@ -545,44 +751,10 @@ fn a_held_config_request_does_not_delay_the_shutdown() {
 }
 
 #[test]
-fn a_test_reads_the_kept_snapshot_without_a_second_capture() {
-    let backend = FakeBackend::start(|_, seen| {
-        let has = |request: &str| seen.iter().any(|(name, _)| name == request);
-        let region = json!({ "x": 0.5, "y": 0.5, "width": 0.25, "height": 0.25 });
-        let request = json!({ "requestId": "s1", "gameId": "fm-2023" });
-        let test = json!({ "testId": "t1", "requestId": "s1", "gameId": "fm-2023", "region": region });
-        if !has("PUT snapshot/s1") {
-            config(false, request, Value::Null)
-        } else {
-            config(false, Value::Null, if has("PUT tests/t1") { Value::Null } else { test })
-        }
-    });
-    let screen = FakeScreen::default();
-    run_worker(&backend, &screen, open_fake_reader, || backend.wait_for("PUT tests/t1", 1));
-    let read = &backend.bodies("PUT tests/t1")[0];
-    assert_eq!(read["gameId"], "fm-2023");
-    assert_eq!(read["rows"][0]["name"]["text"], "Test Driver");
-    let log = screen.0.lock().unwrap();
-    assert_eq!(log.shots, [Area::Window]);
-}
-
-#[test]
-fn a_sent_snapshot_is_not_taken_again() {
-    let request = json!({ "requestId": "s1", "gameId": "fm-2023" });
-    let backend = FakeBackend::start(move |_, _| config(false, request.clone(), Value::Null));
-    let screen = FakeScreen::default();
-    run_worker(&backend, &screen, open_fake_reader, || {
-        backend.wait_for("PUT snapshot/s1", 1);
-        backend.settle();
-    });
-    assert_eq!(screen.0.lock().unwrap().shots, [Area::Window]);
-}
-
-#[test]
 fn a_missing_window_is_reported_until_it_returns() {
     let backend = FakeBackend::start(|request, _| match request {
         "POST reads" => json!({ "capture": true }),
-        _ => config(true, Value::Null, Value::Null),
+        _ => config(true, Value::Null),
     });
     let screen = FakeScreen::default();
     screen.0.lock().unwrap().is_missing = true;
@@ -595,24 +767,365 @@ fn a_missing_window_is_reported_until_it_returns() {
     let mut problems = backend.bodies("PUT problem");
     // The first poll runs before the first capture and may report that all is well.
     problems.dedup();
-    assert_eq!(problems[problems.len() - 2..], [json!({ "problem": "window-not-found" }), json!({ "problem": null })]);
+    assert_eq!(
+        problems[problems.len() - 2..],
+        [
+            json!({ "problem": "window-not-found" }),
+            json!({ "problem": null })
+        ]
+    );
 }
 
 #[test]
 fn a_missing_model_is_reported_and_the_worker_keeps_running() {
-    let backend = FakeBackend::start(|_, _| config(true, Value::Null, Value::Null));
+    let backend = FakeBackend::start(|_, _| config(true, Value::Null));
     let screen = FakeScreen::default();
-    run_worker(&backend, &screen, || Err("no model".into()), || {
-        backend.wait_for("PUT problem", 1);
-        backend.wait_for("GET config", 5);
-    });
-    assert_eq!(backend.bodies("PUT problem").last(), Some(&json!({ "problem": "capture-failed" })));
+    run_worker(
+        &backend,
+        &screen,
+        || Err("no model".into()),
+        || {
+            backend.wait_for("PUT problem", 1);
+            backend.wait_for("GET config", 5);
+        },
+    );
+    assert_eq!(
+        backend.bodies("PUT problem").last(),
+        Some(&json!({ "problem": "capture-failed" }))
+    );
     assert!(screen.0.lock().unwrap().shots.is_empty());
 }
 
 #[test]
 fn other_systems_report_unsupported_once() {
     let backend = FakeBackend::start(|_, _| json!({}));
-    super::report_unsupported(&Client::new(&backend.url), &AtomicBool::new(false), Duration::from_millis(5));
-    assert_eq!(backend.bodies("PUT problem"), [json!({ "problem": "unsupported" })]);
+    super::report_unsupported(
+        &Client::new(&backend.url),
+        &AtomicBool::new(false),
+        Duration::from_millis(5),
+    );
+    assert_eq!(
+        backend.bodies("PUT problem"),
+        [json!({ "problem": "unsupported" })]
+    );
+}
+
+#[derive(Default)]
+struct EditorLog {
+    /// Every opened window, with the edit's saved region.
+    opened: Vec<(String, Game, Option<Region>)>,
+    /// How many windows are open.
+    open: usize,
+    replies: Vec<Reply>,
+    /// Of the newest window.
+    events: Option<Events>,
+    failure: Option<Failure>,
+}
+
+#[derive(Clone, Default)]
+struct FakeEditor(Arc<Mutex<EditorLog>>);
+
+impl FakeEditor {
+    fn open(&self, request: EditRequest, events: Events) -> Result<Box<dyn EditWindow>, Failure> {
+        let mut log = self.0.lock().unwrap();
+        if let Some(failure) = log.failure.take() {
+            return Err(failure);
+        }
+        assert_eq!(log.open, 0, "two windows are open");
+        log.opened
+            .push((request.edit_id, request.game_id, request.region));
+        log.open += 1;
+        log.events = Some(events);
+        Ok(Box::new(FakeWindow(self.clone())))
+    }
+
+    fn send(&self, event: EditorEvent) {
+        self.0.lock().unwrap().events.as_ref().unwrap().send(event);
+    }
+
+    fn wait_until(&self, is_done: impl Fn(&EditorLog) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !is_done(&self.0.lock().unwrap()) {
+            assert!(Instant::now() < deadline, "the editor did not get there");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn opened(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap()
+            .opened
+            .iter()
+            .map(|(edit_id, ..)| edit_id.clone())
+            .collect()
+    }
+}
+
+struct FakeWindow(FakeEditor);
+
+impl EditWindow for FakeWindow {
+    fn reply(&self, reply: Reply) {
+        self.0 .0.lock().unwrap().replies.push(reply);
+    }
+}
+
+impl Drop for FakeWindow {
+    fn drop(&mut self) {
+        self.0 .0.lock().unwrap().open -= 1;
+    }
+}
+
+const EDITED: Region = Region {
+    x: 0.5,
+    y: 0.25,
+    width: 0.25,
+    height: 0.125,
+};
+
+fn labels() -> Value {
+    json!({
+        "help": "Drag the box", "test": "Test", "testing": "Reading", "testEmpty": "Nothing read",
+        "testError": "Could not read", "reset": "Reset", "cancel": "Cancel", "save": "Save", "saveError": "Not saved",
+    })
+}
+
+fn edit(edit_id: &str) -> Value {
+    json!({ "editId": edit_id, "gameId": "fm-2023", "region": null, "labels": labels() })
+}
+
+/// Serves the config that is set at the moment, and `status` for the number of a report.
+fn edit_backend(
+    first: Value,
+    status: impl Fn(usize) -> u64 + Send + Sync + 'static,
+) -> (FakeBackend, Arc<Mutex<Value>>) {
+    let current = Arc::new(Mutex::new(first));
+    let served = current.clone();
+    let backend = FakeBackend::start(move |request, seen| {
+        if request == "GET config" {
+            served.lock().unwrap().clone()
+        } else if request.starts_with("PUT edit/") {
+            json!({ "status": status(seen.iter().filter(|(name, _)| name == request).count()) })
+        } else {
+            json!({ "capture": true })
+        }
+    });
+    (backend, current)
+}
+
+fn edit_with<T>(backend: &FakeBackend, editor: &FakeEditor, check: impl FnOnce() -> T) -> T {
+    run_editing_worker(
+        QUICK,
+        backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        editor,
+        check,
+    )
+}
+
+#[test]
+fn a_saved_edit_closes_and_does_not_open_again() {
+    let mut request = edit("e1");
+    request["region"] = json!(EDITED);
+    let (backend, _) = edit_backend(config(false, request), |_| 204);
+    let editor = FakeEditor::default();
+    edit_with(&backend, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        backend.settle();
+        editor.send(EditorEvent::Save(EDITED));
+        editor.wait_until(|log| log.open == 0);
+        backend.settle();
+    });
+    let saved = json!({ "state": "saved", "region": EDITED });
+    assert_eq!(
+        backend.bodies("PUT edit/e1"),
+        [json!({ "state": "open" }), saved]
+    );
+    let log = editor.0.lock().unwrap();
+    assert_eq!(log.opened, [("e1".into(), Game::Forza, Some(EDITED))]);
+    assert_eq!(log.replies, [Reply::Saved]);
+}
+
+#[test]
+fn a_cancelled_edit_closes_and_its_report_is_sent_until_it_arrives() {
+    let (backend, _) = edit_backend(config(false, edit("e1")), |count| {
+        if count == 2 {
+            500
+        } else {
+            204
+        }
+    });
+    let editor = FakeEditor::default();
+    edit_with(&backend, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        editor.send(EditorEvent::Cancelled);
+        editor.wait_until(|log| log.open == 0);
+        backend.wait_for("PUT edit/e1", 3);
+        backend.settle();
+    });
+    let cancelled = json!({ "state": "cancelled" });
+    assert_eq!(
+        backend.bodies("PUT edit/e1"),
+        [json!({ "state": "open" }), cancelled.clone(), cancelled]
+    );
+    assert_eq!(editor.opened(), ["e1"]);
+}
+
+#[test]
+fn an_editor_that_cannot_open_reports_why() {
+    for (failure, problem) in [
+        (Failure::WindowNotFound, "window-not-found"),
+        (Failure::Failed("no window".into()), "capture-failed"),
+    ] {
+        let (backend, _) = edit_backend(config(false, edit("e1")), |_| 204);
+        let editor = FakeEditor::default();
+        editor.0.lock().unwrap().failure = Some(failure);
+        edit_with(&backend, &editor, || {
+            backend.wait_for("PUT edit/e1", 1);
+            backend.settle();
+        });
+        assert_eq!(
+            backend.bodies("PUT edit/e1"),
+            [json!({ "state": "failed", "problem": problem })]
+        );
+        assert!(editor.opened().is_empty());
+    }
+}
+
+#[test]
+fn a_new_edit_replaces_the_window_and_no_edit_closes_it() {
+    let (backend, current) = edit_backend(config(false, edit("e1")), |_| 204);
+    let editor = FakeEditor::default();
+    edit_with(&backend, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        *current.lock().unwrap() = config(false, edit("e2"));
+        backend.wait_for("PUT edit/e2", 1);
+        assert_eq!(editor.0.lock().unwrap().open, 1);
+        *current.lock().unwrap() = config(false, Value::Null);
+        editor.wait_until(|log| log.open == 0);
+    });
+    assert_eq!(editor.opened(), ["e1", "e2"]);
+    assert_eq!(
+        backend.bodies("PUT edit/e1").len() + backend.bodies("PUT edit/e2").len(),
+        2
+    );
+}
+
+#[test]
+fn a_failed_config_request_keeps_the_window_open() {
+    let (backend, current) = edit_backend(config(false, edit("e1")), |_| 204);
+    let editor = FakeEditor::default();
+    edit_with(&backend, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        *current.lock().unwrap() = json!({ "status": 500 });
+        backend.settle();
+        assert_eq!(editor.0.lock().unwrap().open, 1);
+        *current.lock().unwrap() = config(false, edit("e1"));
+        backend.settle();
+        assert_eq!(editor.0.lock().unwrap().open, 1);
+    });
+    assert_eq!(editor.opened(), ["e1"]);
+    assert_eq!(
+        editor.0.lock().unwrap().open,
+        0,
+        "stopping the worker closes the window"
+    );
+}
+
+#[test]
+fn a_save_error_keeps_the_window_open_for_another_try() {
+    let (backend, _) = edit_backend(config(false, edit("e1")), |count| {
+        if count == 2 {
+            500
+        } else {
+            204
+        }
+    });
+    let editor = FakeEditor::default();
+    edit_with(&backend, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        editor.send(EditorEvent::Save(EDITED));
+        editor.wait_until(|log| log.replies == [Reply::SaveFailed]);
+        assert_eq!(editor.0.lock().unwrap().open, 1);
+        editor.send(EditorEvent::Save(EDITED));
+        editor.wait_until(|log| log.open == 0);
+    });
+    assert_eq!(
+        editor.0.lock().unwrap().replies,
+        [Reply::SaveFailed, Reply::Saved]
+    );
+}
+
+#[test]
+fn an_edit_that_the_backend_forgot_closes() {
+    for forgotten_report in [1, 2] {
+        let status = move |count| if count == forgotten_report { 404 } else { 204 };
+        let (backend, _) = edit_backend(config(false, edit("e1")), status);
+        let editor = FakeEditor::default();
+        edit_with(&backend, &editor, || {
+            backend.wait_for("PUT edit/e1", 1);
+            if forgotten_report == 2 {
+                editor.send(EditorEvent::Save(EDITED));
+            }
+            editor.wait_until(|log| log.open == 0);
+            backend.settle();
+        });
+        assert_eq!(backend.bodies("PUT edit/e1").len(), forgotten_report);
+        assert!(editor.0.lock().unwrap().replies.is_empty());
+    }
+}
+
+#[test]
+fn a_test_shows_the_rows_of_the_edited_region_and_then_releases_the_reader() {
+    let (backend, _) = edit_backend(config(false, edit("e1")), |_| 204);
+    let (editor, screen) = (FakeEditor::default(), FakeScreen::default());
+    let loaded = AtomicU64::new(0);
+    let open_reader = || {
+        loaded.fetch_add(1, Ordering::SeqCst);
+        open_fake_reader()
+    };
+    run_editing_worker(ONE_CHECK, &backend, &screen, open_reader, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        for tests in 1..=2 {
+            editor.send(EditorEvent::Test(EDITED));
+            editor.wait_until(|log| log.replies.len() == tests);
+        }
+        screen.0.lock().unwrap().is_missing = true;
+        editor.send(EditorEvent::Test(EDITED));
+        editor.wait_until(|log| log.replies.len() == 3);
+    });
+    let log = editor.0.lock().unwrap();
+    let Reply::TestRows(rows) = &log.replies[0] else {
+        panic!("{:?}", log.replies)
+    };
+    assert_eq!(rows[0].name.as_ref().unwrap().text, "Test Driver");
+    assert_eq!(log.replies[2], Reply::TestFailed);
+    assert_eq!(loaded.load(Ordering::SeqCst), 3);
+    assert_eq!(screen.0.lock().unwrap().shots, [(Game::Forza, EDITED); 3]);
+    assert!(backend.bodies("POST reads").is_empty());
+}
+
+#[test]
+fn live_reading_goes_on_with_the_saved_region_while_editing() {
+    let (backend, _) = edit_backend(config(true, edit("e1")), |_| 204);
+    let (editor, screen) = (FakeEditor::default(), FakeScreen::default());
+    run_editing_worker(QUICK, &backend, &screen, open_fake_reader, &editor, || {
+        backend.wait_for("PUT edit/e1", 1);
+        let before = backend.bodies("POST reads").len();
+        backend.wait_for("POST reads", before + 3);
+    });
+    let saved = Region {
+        x: 0.0,
+        y: 0.5,
+        width: 0.25,
+        height: 0.25,
+    };
+    assert!(screen
+        .0
+        .lock()
+        .unwrap()
+        .shots
+        .iter()
+        .all(|&shot| shot == (Game::AcEvo, saved)));
 }

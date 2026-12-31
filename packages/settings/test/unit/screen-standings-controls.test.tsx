@@ -1,7 +1,10 @@
-import { answerRequests, fireEvent, screen, waitFor, within } from "@raceiq/test-dom";
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { DEFAULT_SCREEN_STANDINGS_SETTINGS, type ScreenStandingsGame, type ScreenStandingsSettings, type ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
-import { defaultScreenStandingsRegion } from "@raceiq/shared/telemetry/live/screen-standings-layouts";
+import { answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
+import { afterEach, expect, mock, test } from "bun:test";
+import { m } from "@raceiq/client-platform/messages";
+import { getLocale, locales, overwriteGetLocale } from "@raceiq/client-platform/runtime";
+import { DEFAULT_SCREEN_STANDINGS_SETTINGS, SCREEN_STANDINGS_GAMES, ScreenStandingsEditLabelsSchema, ScreenStandingsEditRequestSchema, type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsSettings, type ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
+import { editLabels } from "../../ui/settings/screen-standings/edit-labels";
+import { ScreenStandingsButton } from "../../ui/settings/screen-standings/ScreenStandingsButton";
 import { ScreenStandingsControls } from "../../ui/settings/screen-standings/ScreenStandingsControls";
 import { renderSettings, savedSettings } from "../support/settings-page";
 
@@ -9,6 +12,10 @@ afterEach(() => mock.restore());
 
 const API = "/api/live/screen-standings";
 const REGION = { x: 0.1, y: 0.2, width: 0.25, height: 0.18 };
+const NEW_REGION = { x: 0.3, y: 0.4, width: 0.2, height: 0.15 };
+const EDIT = `${API}/edit/box`;
+/** Longer than the time between two questions about the edit. */
+const NEXT_ANSWER = { timeout: 3_000 };
 
 function openControls(gameId: ScreenStandingsGame, status: Partial<ScreenStandingsStatus> | Response, chosen: Partial<ScreenStandingsSettings> = {}, routes: Parameters<typeof answerRequests>[0] = {}) {
   const saved = savedSettings({ screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, ...chosen } });
@@ -21,18 +28,43 @@ function openControls(gameId: ScreenStandingsGame, status: Partial<ScreenStandin
   return { user, unmount, calls, saved, toggle: screen.getByRole("switch") as HTMLButtonElement };
 }
 
+/** Answers for one edit, whose state the test changes. */
+function boardEdit() {
+  const edit: { status: ScreenStandingsEditStatus } = { status: { state: "waiting" } };
+  return {
+    edit,
+    routes: {
+      [`POST ${API}/edit`]: () => ({ editId: "box" }),
+      [`GET ${EDIT}`]: () => edit.status,
+      [`DELETE ${EDIT}`]: () => {
+        edit.status = { state: "cancelled" };
+        return new Response(null, { status: 204 });
+      },
+    },
+  };
+}
+
 const isOn = (toggle: HTMLElement) => toggle.getAttribute("aria-checked") === "true";
 const isDisabled = (toggle: HTMLElement) => toggle.hasAttribute("disabled") || toggle.getAttribute("aria-disabled") === "true" || toggle.hasAttribute("data-disabled");
 
-test("reading is off until the driver turns it on, and then asks for the board area", async () => {
-  const { user, calls, toggle, saved } = openControls("fm-2023", {}, { "ac-evo": { enabled: true, region: REGION } });
+test("turning reading on without a board area stores the setting and then starts the edit", async () => {
+  const { user, calls, toggle, saved } = openControls("fm-2023", {}, { "ac-evo": { enabled: true, region: REGION } }, boardEdit().routes);
   await waitFor(() => expect(calls.some(({ path }) => path === `${API}/status`)).toBe(true));
   expect(isOn(toggle)).toBe(false);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
   await user.click(toggle);
-  expect(await screen.findByRole("dialog")).toBeDefined();
+  await waitFor(() => expect(calls.filter(({ method }) => method !== "GET").map(({ method, path }) => `${method} ${path}`)).toEqual(["PUT /api/settings", `POST ${API}/edit`]));
   expect(saved.settings.screenStandings).toEqual({ "fm-2023": { enabled: true, region: null }, "ac-evo": { enabled: true, region: REGION } });
-  expect(calls.find(({ path }) => path === `${API}/snapshot`)?.body).toEqual({ gameId: "fm-2023" });
+  const request = ScreenStandingsEditRequestSchema.parse(calls.find(({ path }) => path === `${API}/edit`)?.body);
+  expect(request.gameId).toBe("fm-2023");
+});
+
+test("turning reading on with a saved board area starts no edit", async () => {
+  const { user, calls, toggle } = openControls("fm-2023", {}, { "fm-2023": { enabled: false, region: REGION } }, boardEdit().routes);
+  await user.click(toggle);
+  await waitFor(() => expect(isOn(toggle)).toBe(true));
+  await waitFor(() => expect(isDisabled(toggle)).toBe(false));
+  expect(calls.some(({ path }) => path === `${API}/edit`)).toBe(false);
 });
 
 test("a PC that cannot read the screen, or another device, disables the switch and says why", async () => {
@@ -88,40 +120,82 @@ test("the preview shows each accepted car with its gap and penalty", async () =>
   expect(cells(second)).toEqual(["5", "–", "–", "0.009 mi"]);
 });
 
-test("the dialog offers another try when no snapshot arrives", async () => {
-  spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new DOMException("No answer", "TimeoutError")));
-  const { user, calls } = openControls("ac-evo", {}, { "ac-evo": { enabled: true, region: null } }, { [`POST ${API}/snapshot`]: () => ({ requestId: "first" }) });
+test("the driver can cancel once the box is open, and the saved area stays", async () => {
+  const { edit, routes } = boardEdit();
+  const { user, calls, saved, toggle } = openControls("ac-evo", {}, { "ac-evo": { enabled: true, region: REGION } }, routes);
+  const message = () => screen.getByRole("status").textContent;
   await user.click(await screen.findByRole("button"));
-  const dialog = within(await screen.findByRole("dialog"));
-  const alert = within(await dialog.findByRole("alert"));
-  await user.click(alert.getByRole("button"));
-  await waitFor(() => expect(calls.filter(({ path }) => path === `${API}/snapshot`)).toHaveLength(2));
+  await waitFor(() => expect(message()).toBe(m.settings_standings_edit_waiting()));
+  expect([isDisabled(screen.getByRole("button")), isDisabled(toggle)]).toEqual([true, true]);
+  edit.status = { state: "open" };
+  await waitFor(() => expect(isDisabled(screen.getByRole("button"))).toBe(false), NEXT_ANSWER);
+  expect(message()).toBe(m.settings_standings_edit_open({ game: "Test Game" }));
+  await user.click(screen.getByRole("button"));
+  await waitFor(() => expect(isDisabled(toggle)).toBe(false));
+  expect(calls.filter(({ method }) => method === "DELETE").map(({ path }) => path)).toEqual([EDIT]);
+  expect(saved.settings.screenStandings).toMatchObject({ "ac-evo": { enabled: true, region: REGION } });
 });
 
-test("the tested area is the one that is saved, and typed numbers stay inside the image", async () => {
-  spyOn(URL, "createObjectURL").mockReturnValue("blob:snapshot");
-  spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-  const { user, calls, saved } = openControls("fm-2023", {}, { "fm-2023": { enabled: true, region: null } }, {
-    [`POST ${API}/snapshot`]: () => ({ requestId: "shot" }),
-    [`GET ${API}/snapshot/shot`]: () => new Response("png"),
-    [`POST ${API}/snapshot/shot/test`]: () => ({ testId: "try" }),
-    [`GET ${API}/tests/try`]: () => ({ version: 1, gameId: "fm-2023", sequence: 0, capturedAgoMs: 0, rows: [] }),
+test("a failed edit says why, and the driver can try again", async () => {
+  const messages = new Set<string>();
+  for (const problem of ["window-not-found", "capture-failed", "unsupported"] as const) {
+    const { edit, routes } = boardEdit();
+    edit.status = { state: "failed", problem };
+    const { user, unmount } = openControls("fm-2023", { state: "waiting-for-race" }, { "fm-2023": { enabled: true, region: REGION } }, routes);
+    await user.click(await screen.findByRole("button"));
+    messages.add((await screen.findByRole("alert")).textContent!);
+    expect(isDisabled(screen.getByRole("button"))).toBe(false);
+    unmount();
+    mock.restore();
+  }
+  expect(messages.size).toBe(3);
+});
+
+test("an edit that cannot be started shows an error until the next try works", async () => {
+  let isDown = true;
+  const { routes } = boardEdit();
+  const { user } = openControls("fm-2023", {}, { "fm-2023": { enabled: true, region: null } }, {
+    ...routes, [`POST ${API}/edit`]: () => isDown ? Response.json({}, { status: 500 }) : { editId: "box" },
   });
   await user.click(await screen.findByRole("button"));
+  await screen.findByRole("alert");
+  isDown = false;
+  await user.click(screen.getByRole("button"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("closing the Live page dialog leaves the edit open, and the area saved in the game is kept", async () => {
+  const { edit, routes } = boardEdit();
+  const saved = savedSettings({ screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, "ac-evo": { enabled: true, region: null } } });
+  const calls = answerRequests({ ...saved.routes, ...routes, [`GET ${API}/status`]: () => ({ state: "waiting-for-race", gameId: "ac-evo", latest: null }) });
+  const { user } = renderSettings(<ScreenStandingsButton gameId="ac-evo" />, saved.settings);
+  const trigger = await screen.findByRole("button");
+  const needsArea = trigger.getAttribute("aria-label");
+  await user.click(trigger);
   const dialog = within(await screen.findByRole("dialog"));
-  const image = await dialog.findByRole("img");
-  Object.defineProperties(image, { naturalWidth: { value: 1920 }, naturalHeight: { value: 1080 } });
-  fireEvent.load(image);
-  const [left, top] = await dialog.findAllByRole("textbox") as HTMLInputElement[];
-  const initial = defaultScreenStandingsRegion("fm-2023");
-  expect([left!.value, top!.value]).toEqual([String(Math.round(initial.x * 1920)), String(Math.round(initial.y * 1080))]);
-  await user.clear(left!);
-  await user.type(left!, "9999{Enter}");
-  expect(left!.value).toBe(String(1920 - 476));
-  await user.click(dialog.getByRole("button", { name: "Test" }));
-  await waitFor(() => expect(calls.some(({ path }) => path === `${API}/tests/try`)).toBe(true));
-  await user.click(dialog.getByRole("button", { name: "Save" }));
+  edit.status = { state: "open" };
+  await user.click(dialog.getByRole("button", { name: m.settings_standings_edit_window() }));
+  await dialog.findByRole("button", { name: m.common_cancel() }, NEXT_ANSWER);
+  await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  const tested = calls.find(({ path }) => path === `${API}/snapshot/shot/test`)?.body as { region: unknown };
-  expect((saved.settings.screenStandings as ScreenStandingsSettings)["fm-2023"]).toEqual({ enabled: true, region: tested.region } as never);
+
+  saved.settings.screenStandings = { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, "ac-evo": { enabled: true, region: NEW_REGION } };
+  edit.status = { state: "saved" };
+  await waitFor(() => expect(screen.getByRole("button").getAttribute("aria-label")).not.toBe(needsArea), NEXT_ANSWER);
+  expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
+  await user.click(screen.getByRole("button"));
+  await user.click(await screen.findByRole("switch"));
+  await waitFor(() => expect(saved.settings.screenStandings).toMatchObject({ "ac-evo": { enabled: false, region: NEW_REGION } }));
+});
+
+test("the text for the box fits the desktop app in every language", () => {
+  const current = getLocale();
+  try {
+    for (const locale of locales) {
+      overwriteGetLocale(() => locale);
+      for (const game of SCREEN_STANDINGS_GAMES) expect(ScreenStandingsEditLabelsSchema.safeParse(editLabels(game)).success).toBe(true);
+    }
+  } finally {
+    overwriteGetLocale(() => current);
+  }
 });

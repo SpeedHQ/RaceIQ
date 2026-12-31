@@ -18,6 +18,7 @@ tauri-plugin-notification = "2"
 cpal = "0.18.2"
 tungstenite = "0.30"
 minreq = { version = "3", default-features = false }
+image = { version = "0.25", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -25,11 +26,10 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 cpal = { version = "0.18.2", features = ["realtime"] }
 winreg = "0.55"
-image = { version = "0.25", default-features = false, features = ["png"] }
 # Loads onnxruntime.dll at run time, so a PC that cannot load it loses only the standings reader.
 # Never add api-22 or its automatic device selection: it read "-4.0" as "-40" without an error.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-21"] }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 windows-capture = "2.1.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -38,8 +38,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSControl", "NSFont", "NSImage", "NSLayoutConstraint", "NSParagraphStyle", "NSResponder", "NSTextField", "NSToolbar", "NSToolbarItem", "NSView", "NSWindow"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKNavigation", "WKWebView"] }
 
-[target.'cfg(not(windows))'.dev-dependencies]
+[dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(not(windows))'.dev-dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "copy-dylibs", "api-21"] }
 
 [profile.release]

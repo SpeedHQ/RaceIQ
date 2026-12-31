@@ -15,7 +15,7 @@ interface ScreenStandingsLayout {
 }
 
 /** The desktop shell reads the same JSON file. */
-export const SCREEN_STANDINGS_LAYOUTS: Record<ScreenStandingsGame, ScreenStandingsLayout> = layouts;
+const SCREEN_STANDINGS_LAYOUTS: Record<ScreenStandingsGame, ScreenStandingsLayout> = layouts;
 
 export function defaultScreenStandingsRegion(gameId: ScreenStandingsGame): NormalizedRect {
   const { window, region } = SCREEN_STANDINGS_LAYOUTS[gameId];

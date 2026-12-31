@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { useSaveSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
-import type { ScreenCar, ScreenPenalty, ScreenStandingsGame, ScreenStandingsGameSettings } from "@raceiq/shared/telemetry/live/screen-standings";
-import { BoardAreaDialog } from "./BoardAreaDialog";
+import type { ScreenCar, ScreenPenalty, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { stateText } from "./state-text";
+import { useBoardEdit } from "./useBoardEdit";
 import { useScreenStandings } from "./useScreenStandings";
 import { StandingsTable } from "./StandingsTable";
 
@@ -31,17 +30,18 @@ function penaltyText(penalty: ScreenPenalty | null): string | null {
 export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenStandingsGame; gameName: string }) {
   const { settings, saved, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   const saveSettings = useSaveSettings();
-  const [choosingArea, setChoosingArea] = useState(false);
-  const text = stateText(state, gameId);
+  const edit = useBoardEdit(gameId);
+  const canEdit = settings.enabled && state !== "unsupported";
+  const editText = edit.active === "waiting" ? m.settings_standings_edit_waiting() : edit.active === "open" ? m.settings_standings_edit_open({ game: gameName }) : null;
+  const text = (canEdit ? editText : null) ?? stateText(state, gameId);
+  const editError = edit.hasRequestFailed ? m.settings_standings_edit_error() : stateText(edit.problem, gameId);
   const descriptionId = `screen-standings-${gameId}-desc`;
   const latest = state === "reading" && status.data?.latest?.gameId === gameId ? status.data.latest : null;
 
-  function save(change: Partial<ScreenStandingsGameSettings>, onSuccess?: () => void) {
-    saveSettings.mutate({ screenStandings: { ...saved, [gameId]: { ...settings, ...change } } }, { onSuccess });
-  }
-
   function setEnabled(enabled: boolean) {
-    save({ enabled }, () => { if (enabled && !settings.region) setChoosingArea(true); });
+    saveSettings.mutate({ screenStandings: { ...saved, [gameId]: { ...settings, enabled } } }, {
+      onSuccess: () => { if (enabled && !settings.region) edit.start(); },
+    });
   }
 
   return (
@@ -51,32 +51,23 @@ export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenSt
           aria-label={m.settings_standings_label()}
           aria-describedby={descriptionId}
           checked={settings.enabled}
-          disabled={!settingsLoaded || saveSettings.isPending || (!settings.enabled && state === "unsupported")}
+          disabled={!settingsLoaded || saveSettings.isPending || edit.active !== null || (!settings.enabled && state === "unsupported")}
           onCheckedChange={setEnabled}
         />
       </SettingRow>
       <p role="status" className={text ? "text-app-detail text-app-text" : "sr-only"}>{text}</p>
       {settings.enabled && status.isError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_status_error()}</p>}
-      {saveSettings.isError && !choosingArea && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_save_error()}</p>}
+      {saveSettings.isError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_save_error()}</p>}
+      {settings.enabled && editError && editError !== text && <p role="alert" className="text-app-detail text-status-danger">{editError}</p>}
       {latest && latest.cars.length > 0 && (
         <StandingsTable
           label={m.settings_standings_cars()}
           rows={latest.cars.map((car) => ({ position: String(car.position), name: car.name, gap: gapText(car), penalty: penaltyText(car.penalty) }))}
         />
       )}
-      {settings.enabled && state !== "unsupported" && (
-        <Button className="!rounded-full" onClick={() => { saveSettings.reset(); setChoosingArea(true); }}>{m.settings_standings_choose_area()}</Button>
-      )}
-      <BoardAreaDialog
-        gameId={gameId}
-        gameName={gameName}
-        savedRegion={settings.region}
-        open={choosingArea}
-        saving={saveSettings.isPending}
-        saveFailed={saveSettings.isError}
-        onSave={(region) => save({ region }, () => setChoosingArea(false))}
-        onClose={() => setChoosingArea(false)}
-      />
+      {canEdit && (edit.active === "open"
+        ? <Button variant="outline" className="!rounded-full" disabled={edit.isCancelling} onClick={edit.cancel}>{m.common_cancel()}</Button>
+        : <Button className="!rounded-full" disabled={edit.active === "waiting"} onClick={edit.start}>{m.settings_standings_edit_window()}</Button>)}
     </div>
   );
 }

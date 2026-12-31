@@ -24,7 +24,8 @@ fn channels(&Rgb([red, green, blue]): &Rgb<u8>) -> (i32, i32, i32) {
 
 /// Matching pixels, converted to reference pixels.
 fn count(cell: &Cell, matches: impl Fn(&Rgb<u8>) -> bool) -> f64 {
-    cell.image.pixels().filter(|pixel| matches(pixel)).count() as f64 / (cell.scale.0 * cell.scale.1)
+    cell.image.pixels().filter(|pixel| matches(pixel)).count() as f64
+        / (cell.scale.0 * cell.scale.1)
 }
 
 fn share(cell: &Cell, matches: impl Fn(&Rgb<u8>) -> bool) -> f64 {
@@ -94,7 +95,10 @@ fn highlighted(shares: impl Iterator<Item = f64>, least: f64) -> Option<usize> {
 
 /// AC Evo fills the player's position cell with red.
 pub fn red_position_row(positions: &[Cell]) -> Option<usize> {
-    highlighted(positions.iter().map(|cell| share(cell, is_strong_red)), PLAYER_CELL_SHARE)
+    highlighted(
+        positions.iter().map(|cell| share(cell, is_strong_red)),
+        PLAYER_CELL_SHARE,
+    )
 }
 
 /// Forza writes the player's row in blue.
@@ -103,7 +107,10 @@ pub fn blue_name_row(names: &[Cell]) -> Option<usize> {
         let (red, green, blue) = channels(pixel);
         blue - red > 80 && green - red > 40
     };
-    highlighted(names.iter().map(|cell| share(cell, is_blue)), PLAYER_TEXT_SHARE)
+    highlighted(
+        names.iter().map(|cell| share(cell, is_blue)),
+        PLAYER_TEXT_SHARE,
+    )
 }
 
 /// Forza writes penalties in red, so a cell without red text has none.
@@ -118,7 +125,9 @@ pub fn has_red_text(cell: &Cell) -> bool {
 pub fn red_box(cell: &Cell) -> Option<RgbImage> {
     let image = &cell.image;
     let is_box_column = |x: u32| {
-        let red = (0..image.height()).filter(|&y| is_strong_red(image.get_pixel(x, y))).count();
+        let red = (0..image.height())
+            .filter(|&y| is_strong_red(image.get_pixel(x, y)))
+            .count();
         red as f64 >= 0.6 * f64::from(image.height())
     };
     let first = (0..image.width()).find(|&x| is_box_column(x))?;
@@ -140,10 +149,12 @@ pub fn without_crown(cell: Cell) -> RgbImage {
 fn crown_start(cell: &Cell) -> Option<u32> {
     let image = &cell.image;
     let level = |x: u32, y: u32| image.get_pixel(x, y).0.into_iter().max().unwrap_or(0);
-    let (lowest, highest) = image.pixels().fold((u8::MAX, 0), |(lowest, highest), pixel| {
-        let level = pixel.0.into_iter().max().unwrap_or(0);
-        (lowest.min(level), highest.max(level))
-    });
+    let (lowest, highest) = image
+        .pixels()
+        .fold((u8::MAX, 0), |(lowest, highest), pixel| {
+            let level = pixel.0.into_iter().max().unwrap_or(0);
+            (lowest.min(level), highest.max(level))
+        });
     let threshold = lowest.midpoint(highest);
     let is_ink = |x: u32, y: u32| level(x, y) > threshold;
     let has_ink = |x: &u32| (0..image.height()).any(|y| is_ink(*x, y));
@@ -158,7 +169,10 @@ fn crown_start(cell: &Cell) -> Option<u32> {
     let width = f64::from(end - start) / across;
     let space = f64::from(start - text_end) / across;
     let crown_top = top(start..end)?;
-    let bottom = (0..image.height()).rev().find(|&y| (start..end).any(|x| is_ink(x, y)))? + 1;
+    let bottom = (0..image.height())
+        .rev()
+        .find(|&y| (start..end).any(|x| is_ink(x, y)))?
+        + 1;
     let height = f64::from(bottom - crown_top) / down;
     let lower_than_text = f64::from(crown_top.saturating_sub(top(0..text_end)?)) / down;
     if !(12.0..=24.0).contains(&width)

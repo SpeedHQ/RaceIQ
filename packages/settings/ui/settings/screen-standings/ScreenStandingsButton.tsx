@@ -6,6 +6,7 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { ScreenStandingsGameSchema, type ScreenStandingsGame, type ScreenStandingsState } from "@raceiq/shared/telemetry/live/screen-standings";
 import { ScreenStandingsControls } from "./ScreenStandingsControls";
 import { stateText } from "./state-text";
+import { useBoardEdit } from "./useBoardEdit";
 import { useScreenStandings } from "./useScreenStandings";
 
 const STATUS_INTERVAL_MS = 5_000;
@@ -19,6 +20,8 @@ export function ScreenStandingsButton({ gameId }: { gameId: string | undefined }
 
 function StandingsDialog({ gameId }: { gameId: ScreenStandingsGame }) {
   const { state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
+  // Follows an edit after the dialog closes, so that the area saved in the game shows here.
+  useBoardEdit(gameId);
   if (!status.data || state === null || state === "unsupported") return null;
   const dot = state === "reading" ? "bg-status-success" : NEEDS_DRIVER.has(state) ? "bg-status-warning" : null;
   const text = stateText(state, gameId);

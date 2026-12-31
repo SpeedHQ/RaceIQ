@@ -2,7 +2,7 @@ import { m } from "@raceiq/client-platform/messages";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
 
 interface StandingsTableRow {
-  position: string | null;
+  position: string;
   name: string | null;
   gap: string | null;
   penalty: string | null;
@@ -24,7 +24,7 @@ export function StandingsTable({ label, rows }: { label: string; rows: readonly 
       <TableBody>
         {rows.map((row, index) => (
           <TableRow key={index}>
-            <TableCell className="tabular-nums">{row.position ?? EMPTY_CELL}</TableCell>
+            <TableCell className="tabular-nums">{row.position}</TableCell>
             <TableCell className="text-app-text">{row.name ?? EMPTY_CELL}</TableCell>
             <TableCell className="tabular-nums">{row.gap ?? EMPTY_CELL}</TableCell>
             <TableCell className="tabular-nums">{row.penalty ?? EMPTY_CELL}</TableCell>

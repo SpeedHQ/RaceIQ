@@ -1,23 +1,20 @@
 import { zValidator } from "@hono/zod-validator";
-import type {
-  ScreenStandingsConfig, ScreenStandingsGame, ScreenStandingsProblem, ScreenStandingsRead, ScreenStandingsStatus, ScreenStandingsTestRequest,
+import {
+  ScreenStandingsEditReportSchema, ScreenStandingsEditRequestSchema, ScreenStandingsGameSchema, ScreenStandingsProblemSchema, ScreenStandingsReadSchema,
+  type ScreenStandingsConfig, type ScreenStandingsEditReport, type ScreenStandingsEditRequest, type ScreenStandingsEditStatus,
+  type ScreenStandingsGame, type ScreenStandingsProblem, type ScreenStandingsRead, type ScreenStandingsStatus,
 } from "@raceiq/shared/telemetry/live/screen-standings";
-import { ScreenStandingsGameSchema, ScreenStandingsProblemSchema, ScreenStandingsReadSchema, ScreenStandingsTestRequestSchema } from "@raceiq/shared/telemetry/live/screen-standings";
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
-const SNAPSHOT_MAX_BYTES = 10 * 1024 * 1024;
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PATH = "/api/live/screen-standings";
 const NOT_FOUND = { error: "Not found" } as const;
 
-const GameBodySchema = z.object({ gameId: ScreenStandingsGameSchema });
 const GameQuerySchema = z.object({ gameId: ScreenStandingsGameSchema.optional() });
 const ConfigQuerySchema = z.object({ after: z.coerce.number().int().min(0).optional() });
 const ProblemBodySchema = z.object({ problem: ScreenStandingsProblemSchema.nullable() });
 
-/** Methods for one snapshot or test answer false or null when its id is unknown or it is not ready. */
+/** Methods for one edit answer false or null when its id is unknown. */
 interface ScreenStandingsRoutesService {
   isTrustedLocalRequest(request: Request): boolean;
   /** Held until something changes when `after` is the current read request; an aborted request is released. */
@@ -25,12 +22,11 @@ interface ScreenStandingsRoutesService {
   read(read: ScreenStandingsRead): Promise<{ capture: boolean }>;
   status(gameId: ScreenStandingsGame | null): Promise<ScreenStandingsStatus>;
   setProblem(problem: ScreenStandingsProblem | null): void;
-  requestSnapshot(gameId: ScreenStandingsGame): { requestId: string };
-  storeSnapshot(requestId: string, png: Uint8Array<ArrayBuffer>): boolean;
-  snapshot(requestId: string): Uint8Array<ArrayBuffer> | null;
-  requestTest(requestId: string, request: ScreenStandingsTestRequest): { testId: string } | null;
-  storeTest(testId: string, read: ScreenStandingsRead): boolean;
-  test(testId: string): ScreenStandingsRead | null;
+  startEdit(request: ScreenStandingsEditRequest): { editId: string };
+  editStatus(editId: string): ScreenStandingsEditStatus | null;
+  cancelEdit(editId: string): boolean;
+  /** Also false for a finished edit. Throws when the region could not be stored. */
+  reportEdit(editId: string, report: ScreenStandingsEditReport): boolean;
 }
 
 export function createScreenStandingsRoutes(service: ScreenStandingsRoutesService) {
@@ -46,30 +42,14 @@ export function createScreenStandingsRoutes(service: ScreenStandingsRoutesServic
       service.setProblem(c.req.valid("json").problem);
       return c.json({ ok: true });
     })
-    .post("/api/live/screen-standings/snapshot", zValidator("json", GameBodySchema), (c) => c.json(service.requestSnapshot(c.req.valid("json").gameId)))
-    .put(
-      "/api/live/screen-standings/snapshot/:requestId",
-      bodyLimit({ maxSize: SNAPSHOT_MAX_BYTES, onError: (c) => c.json({ error: "The snapshot is larger than 10 MB" }, 413) }),
-      async (c) => {
-        const png = new Uint8Array(await c.req.arrayBuffer());
-        if (!PNG_SIGNATURE.every((byte, index) => png[index] === byte)) return c.json({ error: "The snapshot must be a PNG image" }, 400);
-        return service.storeSnapshot(c.req.param("requestId"), png) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404);
-      },
-    )
-    .get("/api/live/screen-standings/snapshot/:requestId", (c) => {
-      const png = service.snapshot(c.req.param("requestId"));
-      return png ? c.body(png, 200, { "Content-Type": "image/png", "Cache-Control": "no-store" }) : c.json(NOT_FOUND, 404);
+    .post("/api/live/screen-standings/edit", zValidator("json", ScreenStandingsEditRequestSchema), (c) => c.json(service.startEdit(c.req.valid("json"))))
+    .get("/api/live/screen-standings/edit/:editId", (c) => {
+      const status = service.editStatus(c.req.param("editId"));
+      return status ? c.json(status) : c.json(NOT_FOUND, 404);
     })
-    .post("/api/live/screen-standings/snapshot/:requestId/test", zValidator("json", ScreenStandingsTestRequestSchema), (c) => {
-      const test = service.requestTest(c.req.param("requestId"), c.req.valid("json"));
-      return test ? c.json(test) : c.json(NOT_FOUND, 404);
-    })
-    .put("/api/live/screen-standings/tests/:testId", zValidator("json", ScreenStandingsReadSchema), (c) =>
-      service.storeTest(c.req.param("testId"), c.req.valid("json")) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404))
-    .get("/api/live/screen-standings/tests/:testId", (c) => {
-      const read = service.test(c.req.param("testId"));
-      return read ? c.json(read) : c.json(NOT_FOUND, 404);
-    });
+    .delete("/api/live/screen-standings/edit/:editId", (c) => service.cancelEdit(c.req.param("editId")) ? c.body(null, 204) : c.json(NOT_FOUND, 404))
+    .put("/api/live/screen-standings/edit/:editId", zValidator("json", ScreenStandingsEditReportSchema), (c) =>
+      service.reportEdit(c.req.param("editId"), c.req.valid("json")) ? c.body(null, 204) : c.json(NOT_FOUND, 404));
 }
 
 export type ScreenStandingsRoutes = ReturnType<typeof createScreenStandingsRoutes>;

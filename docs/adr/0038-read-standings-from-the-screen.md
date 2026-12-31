@@ -13,8 +13,12 @@ Capture the game window in the desktop shell, read the board there with two smal
 
 Reading in the shell keeps images in the process that captured them. Checking in the backend keeps the rules next to the telemetry they depend on.
 
+The driver places the board area in a native window over the running game, opened with **Edit window** in the dashboard. It exists only while editing. Capture, the native window and the loading of the text recognition library are the only parts that differ per operating system, so another system can be added without changing the rest.
+
 ## Alternatives
 
 - **Match digit shapes instead of using a model:** about 30 times faster in an early test, but it misread small text and cannot read names. The model is fast enough. [ADR 0039](0039-read-the-standings-board-when-it-matters.md) decides when to read.
+- **Place the area on a snapshot in the dashboard:** built first. It showed an old picture instead of the game, and had to send that picture out of the shell.
+- **Draw the edit window with a WebView, like the overlays:** less code, but it uses far more memory for one box and four buttons.
 - **Read the game's memory:** breaks with game updates and risks anti-cheat action.
 - **Send images to a cloud model:** too slow, costs money, and sends the driver's screen off the PC.

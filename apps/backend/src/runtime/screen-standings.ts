@@ -2,8 +2,8 @@ import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { ScreenStandingsService, type ScreenStandingsLivePort } from "@raceiq/backend-core/live-strategy/screen-standings/service";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
-import { loadSettings } from "@raceiq/runtime-config/settings";
-import { ScreenStandingsGameSchema } from "@raceiq/shared/telemetry/live/screen-standings";
+import { didSettingsLoadFail, loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { type NormalizedRect, ScreenStandingsGameSchema, type ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { createScreenStandingsRoutes } from "@raceiq/settings/server";
 import { isTrustedLocalRequest } from "./http-access";
 
@@ -19,9 +19,17 @@ export function setScreenStandingsWorker(port: ScreenStandingsLivePort | null): 
 
 const livePort = (): ScreenStandingsLivePort => worker && getRemoteLivePipeline()?.state.session ? worker : thisThread;
 
+function saveRegion(gameId: ScreenStandingsGame, region: NormalizedRect): void {
+  const settings = loadSettings({ syncLaunchOnLogin: false });
+  if (didSettingsLoadFail()) throw new Error("The settings file could not be read, so the board area was not stored");
+  const { screenStandings } = settings;
+  saveSettings({ ...settings, screenStandings: { ...screenStandings, [gameId]: { ...screenStandings[gameId], region } } });
+}
+
 const service = new ScreenStandingsService({
   live: { read: (read) => livePort().read(read), state: () => livePort().state(), questionAsked: () => livePort().questionAsked() },
   settings: () => loadSettings().screenStandings,
+  saveRegion,
   runningGame: () => ScreenStandingsGameSchema.safeParse(getRunningGame()?.id).data ?? null,
 });
 
@@ -39,10 +47,8 @@ export const screenStandingsRoutes = createScreenStandingsRoutes({
   read: (read) => service.read(read),
   status: (gameId) => service.status(gameId),
   setProblem: (problem) => service.setProblem(problem),
-  requestSnapshot: (gameId) => service.requestSnapshot(gameId),
-  storeSnapshot: (requestId, png) => service.storeSnapshot(requestId, png),
-  snapshot: (requestId) => service.snapshot(requestId),
-  requestTest: (requestId, request) => service.requestTest(requestId, request),
-  storeTest: (testId, read) => service.storeTest(testId, read),
-  test: (testId) => service.test(testId),
+  startEdit: (request) => service.startEdit(request),
+  editStatus: (editId) => service.editStatus(editId),
+  cancelEdit: (editId) => service.cancelEdit(editId),
+  reportEdit: (editId, report) => service.reportEdit(editId, report),
 });

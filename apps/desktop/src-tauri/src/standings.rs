@@ -1,32 +1,29 @@
 //! Reads the in-game standings board from the screen and sends its text to the backend.
 //!
-//! The backend decides when to read and what to believe. Pictures stay in memory here, except for
-//! the setup snapshot that the backend asks for. See docs/adr/0038 and 0039.
+//! The backend decides when to read and what to believe. Pictures never leave this process.
+//! Everything that depends on the operating system is in `platform`. See docs/adr/0038 and 0039.
 
-#[cfg(windows)]
-mod capture;
+mod board_box;
+mod canvas;
 mod client;
-#[cfg(any(windows, test))]
 mod colors;
-#[cfg(any(windows, test))]
+mod edit_window;
+mod editor;
 mod layout;
-#[cfg(any(windows, test))]
 mod pixels;
-#[cfg(any(windows, test))]
+mod platform;
 mod read;
-#[cfg(any(windows, test))]
 mod recognize;
-#[cfg(any(windows, test))]
-mod snapshot;
 #[cfg(test)]
 mod tests;
-#[cfg(any(windows, test))]
 mod worker;
 
 use client::Client;
+use platform::Platform;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{Builder, JoinHandle};
+use std::time::Duration;
 use tauri::{AppHandle, Url};
 
 static STANDINGS: Mutex<Option<Standings>> = Mutex::new(None);
@@ -44,7 +41,11 @@ impl Standings {
             let (app, client, stop) = (app.clone(), Client::new(url), stop.clone());
             move || run(&app, client, &stop)
         })?;
-        Ok(Self { url: url.clone(), stop, thread })
+        Ok(Self {
+            url: url.clone(),
+            stop,
+            thread,
+        })
     }
 }
 
@@ -55,21 +56,37 @@ impl Drop for Standings {
     }
 }
 
-#[cfg(windows)]
 fn run(app: &AppHandle, client: Client, stop: &AtomicBool) {
-    capture::lower_thread_priority();
+    match platform::start() {
+        Some(platform) => work(app, client, platform, stop),
+        None => report_unsupported(&client, stop, Duration::from_secs(2)),
+    }
+}
+
+fn work<P: Platform>(app: &AppHandle, client: Client, platform: P, stop: &AtomicBool) {
     let directory = model_directory(app);
     let open_reader = || {
         let recognizer = recognize::Recognizer::open(directory.as_deref().map_err(Clone::clone)?)?;
         Ok(Box::new(recognizer) as Box<dyn read::Reader>)
     };
-    worker::Worker::new(client, capture::GameWindow, open_reader, worker::Timing::default()).run(stop);
+    let open_editor = |request, events| edit_window::open(request, events, P::open_window);
+    worker::Worker::new(
+        client,
+        platform,
+        open_reader,
+        open_editor,
+        worker::Timing::default(),
+    )
+    .run(stop);
 }
 
-#[cfg(windows)]
 fn model_directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
-    let bundled = app.path().resource_dir().map_err(|error| error.to_string())?.join("standings");
+    let bundled = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("standings");
     // Tauri dev runs without bundled resources. Packaged apps use resources only.
     if cfg!(debug_assertions) && !bundled.join(recognize::NUMBER_MODEL).exists() {
         return Ok(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../standings-models"));
@@ -77,14 +94,12 @@ fn model_directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(bundled)
 }
 
-#[cfg(not(windows))]
-fn run(_: &AppHandle, client: Client, stop: &AtomicBool) {
-    report_unsupported(&client, stop, std::time::Duration::from_secs(2));
-}
-
-#[cfg(any(not(windows), test))]
-fn report_unsupported(client: &Client, stop: &AtomicBool, retry: std::time::Duration) {
-    while !stop.load(Ordering::SeqCst) && client.put_problem(Some(client::Problem::Unsupported)).is_err() {
+fn report_unsupported(client: &Client, stop: &AtomicBool, retry: Duration) {
+    while !stop.load(Ordering::SeqCst)
+        && client
+            .put_problem(Some(client::Problem::Unsupported))
+            .is_err()
+    {
         std::thread::park_timeout(retry);
     }
 }
@@ -92,7 +107,10 @@ fn report_unsupported(client: &Client, stop: &AtomicBool, retry: std::time::Dura
 /// Starts reading, or restarts it when the backend origin changed or the reader stopped.
 pub fn ensure(app: &AppHandle, backend_url: &Url) {
     let mut standings = STANDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-    if standings.as_ref().is_some_and(|running| running.url == *backend_url && !running.thread.is_finished()) {
+    if standings
+        .as_ref()
+        .is_some_and(|running| running.url == *backend_url && !running.thread.is_finished())
+    {
         return;
     }
     *standings = None;
@@ -103,5 +121,8 @@ pub fn ensure(app: &AppHandle, backend_url: &Url) {
 }
 
 pub fn close() {
-    STANDINGS.lock().unwrap_or_else(PoisonError::into_inner).take();
+    STANDINGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
 }

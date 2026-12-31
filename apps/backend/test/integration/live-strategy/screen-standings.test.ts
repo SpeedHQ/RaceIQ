@@ -1,4 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { answerEngineerQuery, readEngineerBrief } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { ScreenStandingsService } from "@raceiq/backend-core/live-strategy/screen-standings/service";
@@ -6,16 +8,23 @@ import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-cor
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { parseForzaPacket } from "@raceiq/game-fm-2023/parser";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { createScreenStandingsRoutes } from "@raceiq/settings/server";
-import type { ScreenRow, ScreenStandingsConfig, ScreenStandingsGame, ScreenStandingsSettings, ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { ScreenRow, ScreenStandingsConfig, ScreenStandingsEditStatus, ScreenStandingsGame, ScreenStandingsSettings, ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { Effect, ManagedRuntime } from "effect";
+import { ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { beginRequestAuthorization } from "../../../src/runtime/http-access";
+import { closeScreenStandings, screenStandingsRoutes } from "../../../src/runtime/screen-standings";
 
 initGameAdapters();
 initServerGameAdapters();
-afterAll(() => stopMaintenanceTasks());
+afterAll(() => {
+  closeScreenStandings();
+  stopMaintenanceTasks();
+});
 
 /** A Forza "dash" datagram with the race on and everything else zero. */
 function basePacket(): TelemetryPacket {
@@ -28,7 +37,8 @@ function basePacket(): TelemetryPacket {
 const REGION = { x: 0.02, y: 0.1, width: 0.2, height: 0.3 };
 const ROUTE = "/api/live/screen-standings";
 const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const NEW_REGION = { x: 0.1, y: 0.2, width: 0.18, height: 0.27 };
+const LABELS = { help: "Help", test: "Test", testing: "Testing", testEmpty: "Empty", testError: "Test error", reset: "Reset", cancel: "Cancel", save: "Save", saveError: "Save error" };
 
 type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer">;
 const row = ({ gapColor = null, offLap = null, isPlayer = null, ...cells }: Cells): ScreenRow => {
@@ -60,7 +70,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   let isTrusted = true;
   const service = new ScreenStandingsService({
     live: { read: async (read) => live.read(read), state: async () => live.state, questionAsked: () => live.questionAsked() },
-    settings: () => settings, runningGame: () => gameId, now: () => nowMs, runFork: (effect) => clock.runFork(effect),
+    settings: () => settings, saveRegion: (game, region) => { settings[game] = { ...settings[game], region }; }, runningGame: () => gameId, now: () => nowMs, runFork: (effect) => clock.runFork(effect),
   });
   live.onChange = () => service.changed();
   const app = createScreenStandingsRoutes(Object.assign(service, { isTrustedLocalRequest: () => isTrusted }));
@@ -101,7 +111,13 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   const penalties = () => answerEngineerQuery(pipeline.engineerSession, "get_session_data", { search: "penalties" }, CONTEXT);
   const status = async () => (await (await send("/status", "GET")).json()) as ScreenStandingsStatus;
   const config = async () => (await (await send("/config", "GET")).json()) as ScreenStandingsConfig;
-  return { app, clock, live, service, pipeline, drive, watch, post, ask, penalties, send, status, config, wait: (ms: number) => { nowMs += ms; }, trust: (value: boolean) => { isTrusted = value; } };
+  const startEdit = async (game = gameId) => (await (await send("/edit", "POST", { gameId: game, labels: LABELS })).json() as { editId: string }).editId;
+  const report = async (editId: string, body: unknown) => (await send(`/edit/${editId}`, "PUT", body)).status;
+  const editState = async (editId: string) => {
+    const response = await send(`/edit/${editId}`, "GET");
+    return response.ok ? await response.json() as ScreenStandingsEditStatus : response.status;
+  };
+  return { settings, startEdit, report, editState, app, clock, live, service, pipeline, drive, watch, post, ask, penalties, send, status, config, wait: (ms: number) => { nowMs += ms; }, trust: (value: boolean) => { isTrusted = value; } };
 }
 
 test("A1: Forza answers both gaps with names once the board is read", async () => {
@@ -159,18 +175,30 @@ test("a distance penalty is told without its amount", async () => {
   expect(JSON.stringify([ask("next"), brief, penalties()])).not.toContain("0.48");
 });
 
-test("a request the shell never answers is dropped after 15 seconds", async () => {
-  const { app, send, config, clock } = await race("fm-2023", 9);
-  const request = async () => (await (await send("/snapshot", "POST", { gameId: "fm-2023" })).json() as { requestId: string }).requestId;
-  await request();
-  await clock.runPromise(TestClock.adjust("15 seconds"));
-  expect((await config()).snapshot).toBeNull();
-  const requestId = await request();
-  await app.request(`${ROUTE}/snapshot/${requestId}`, { method: "PUT", headers: { "content-type": "image/png" }, body: PNG });
-  await send(`/snapshot/${requestId}/test`, "POST", { gameId: "fm-2023", region: REGION });
-  expect((await config()).test).not.toBeNull();
-  await clock.runPromise(TestClock.adjust("15 seconds"));
-  expect([(await config()).test, (await send(`/snapshot/${requestId}`, "GET")).status]).toEqual([null, 200]);
+test("E6: an edit that no desktop app answers fails after 15 seconds", async () => {
+  const { startEdit, editState, report, config, clock } = await race("fm-2023", 9);
+  const editId = await startEdit();
+  await clock.runPromise(TestClock.adjust("14 seconds"));
+  expect(await editState(editId)).toEqual({ state: "waiting" });
+  await clock.runPromise(TestClock.adjust("1 second"));
+  expect(await editState(editId)).toEqual({ state: "failed", problem: "unsupported" });
+  expect((await config()).edit).toBeNull();
+  expect(await report(editId, { state: "open" })).toBe(404);
+  await clock.dispose();
+});
+
+test("an open edit lasts while the desktop app asks for the config, and is cancelled 10 seconds after the last time", async () => {
+  const { startEdit, editState, report, config, clock } = await race("fm-2023", 9);
+  const editId = await startEdit();
+  await report(editId, { state: "open" });
+  for (let asked = 0; asked < 3; asked++) {
+    await clock.runPromise(TestClock.adjust("9 seconds"));
+    expect((await config()).edit?.editId).toBe(editId);
+  }
+  await clock.runPromise(TestClock.adjust("9 seconds"));
+  expect(await editState(editId)).toEqual({ state: "open" });
+  await clock.runPromise(TestClock.adjust("1 second"));
+  expect(await editState(editId)).toEqual({ state: "cancelled" });
   await clock.dispose();
 });
 
@@ -207,7 +235,7 @@ test("A13: a question reads the board at once and the answer uses that read", as
 });
 
 test("a held config request is answered when there is news, after 2 seconds, or when it ends", async () => {
-  const { app, service, clock, watch, drive, send, config } = await race("fm-2023", 9);
+  const { app, service, clock, watch, drive, send, config, startEdit, report } = await race("fm-2023", 9);
   await watch(forzaBoard(), forzaBoard());
   const settle = () => Bun.sleep(5);
   const hold = async (signal?: AbortSignal) => {
@@ -229,16 +257,16 @@ test("a held config request is answered when there is news, after 2 seconds, or 
   await watch(forzaBoard());
   expect(await newsAfter(() => drive({ LapNumber: 3 }))).toMatchObject({ isAskedAgain: true, capture: true });
   expect(await newsAfter(() => drive({ IsRaceOn: 0 }))).toMatchObject({ capture: false });
-  let requestId = "";
-  expect((await newsAfter(async () => { ({ requestId } = await (await send("/snapshot", "POST", { gameId: "fm-2023" })).json() as { requestId: string }); })).snapshot).toEqual({ requestId, gameId: "fm-2023" });
-  await app.request(`${ROUTE}/snapshot/${requestId}`, { method: "PUT", headers: { "content-type": "image/png" }, body: PNG });
-  expect((await newsAfter(() => send(`/snapshot/${requestId}/test`, "POST", { gameId: "fm-2023", region: REGION }))).test).toMatchObject({ requestId });
+  let editId = "";
+  expect(await newsAfter(async () => { editId = await startEdit(); })).toMatchObject({ isAskedAgain: true, edit: { editId } });
+  expect(await newsAfter(() => report(editId, { state: "open" }))).toMatchObject({ isAskedAgain: true, edit: { editId } });
+  expect(await newsAfter(() => send(`/edit/${editId}`, "DELETE"))).toMatchObject({ isAskedAgain: true, edit: null });
   expect(await newsAfter(() => clock.runPromise(TestClock.adjust("2 seconds")))).toMatchObject({ isAskedAgain: false });
 
   // A change between two held requests answers the next one at once.
   const { readRequest } = await config();
-  await send("/snapshot", "POST", { gameId: "fm-2023" });
-  expect(await (await send(`/config?after=${readRequest}`, "GET")).json()).toMatchObject({ snapshot: { gameId: "fm-2023" } });
+  editId = await startEdit();
+  expect(await (await send(`/config?after=${readRequest}`, "GET")).json()).toMatchObject({ edit: { editId } });
 
   const abort = new AbortController();
   const left = await hold(abort.signal);
@@ -252,26 +280,78 @@ test("a held config request is answered when there is news, after 2 seconds, or 
   await clock.dispose();
 });
 
-test("snapshot and test go from the client to the shell and back, and are dropped after five minutes", async () => {
-  const { app, send, config, clock, trust } = await race("fm-2023", 9);
-  const { requestId } = await (await send("/snapshot", "POST", { gameId: "fm-2023" })).json() as { requestId: string };
-  const put = (body: Uint8Array<ArrayBuffer>, id = requestId) => app.request(`${ROUTE}/snapshot/${id}`, { method: "PUT", headers: { "content-type": "image/png" }, body });
-  expect([(await config()).snapshot, (await send(`/snapshot/${requestId}`, "GET")).status]).toEqual([{ requestId, gameId: "fm-2023" }, 404]);
-  expect([(await put(new Uint8Array([1, 2, 3]))).status, (await put(new Uint8Array(10 * 1024 * 1024 + 1))).status, (await put(PNG, "unknown")).status]).toEqual([400, 413, 404]);
-  expect((await put(PNG)).ok).toBe(true);
-  expect((await config()).snapshot).toBeNull();
-  expect(new Uint8Array(await (await send(`/snapshot/${requestId}`, "GET")).arrayBuffer())).toEqual(PNG);
-
-  const { testId } = await (await send(`/snapshot/${requestId}/test`, "POST", { gameId: "fm-2023", region: REGION })).json() as { testId: string };
-  expect((await config()).test).toEqual({ testId, requestId, gameId: "fm-2023", region: REGION });
-  expect((await send(`/tests/${testId}`, "GET")).status).toBe(404);
-  const read = { version: 1, gameId: "fm-2023", sequence: 0, capturedAgoMs: 0, rows: forzaBoard() };
-  expect((await send(`/tests/${testId}`, "PUT", read)).ok).toBe(true);
-  expect(await (await send(`/tests/${testId}`, "GET")).json()).toEqual(read);
-
-  await clock.runPromise(Effect.andThen(TestClock.adjust("5 minutes"), Effect.void));
-  expect([(await send(`/snapshot/${requestId}`, "GET")).status, (await send(`/tests/${testId}`, "GET")).status]).toEqual([404, 404]);
+test("an edit goes from the dashboard to the desktop app and back, and its result is kept for five minutes", async () => {
+  const { startEdit, editState, report, send, config, clock, settings, trust } = await race("fm-2023", 9);
+  const editId = await startEdit();
+  expect((await config()).edit).toEqual({ editId, gameId: "fm-2023", region: REGION, labels: LABELS });
+  expect(await editState(editId)).toEqual({ state: "waiting" });
+  expect(await report(editId, { state: "open" })).toBe(204);
+  expect(await editState(editId)).toEqual({ state: "open" });
+  expect(await report(editId, { state: "saved", region: NEW_REGION })).toBe(204);
+  expect(await editState(editId)).toEqual({ state: "saved" });
+  expect(await config()).toMatchObject({ edit: null, region: NEW_REGION });
+  expect(settings).toEqual({ "fm-2023": { enabled: true, region: NEW_REGION }, "ac-evo": { enabled: false, region: null } });
+  expect([await report(editId, { state: "cancelled" }), (await send(`/edit/${editId}`, "DELETE")).status, await editState(editId)]).toEqual([404, 204, { state: "saved" }]);
+  await clock.runPromise(TestClock.adjust("5 minutes"));
+  expect([await editState(editId), (await send(`/edit/${editId}`, "DELETE")).status]).toEqual([404, 404]);
   trust(false);
-  expect((await send("/config", "GET")).status).toBe(403);
+  expect([(await send("/config", "GET")).status, (await send("/edit", "POST", { gameId: "fm-2023", labels: LABELS })).status]).toEqual([403, 403]);
   await clock.dispose();
+});
+
+test("cancelled and failed edits change no area, and bad requests are refused", async () => {
+  const { startEdit, editState, report, send, settings, clock } = await race("fm-2023", 9);
+  for (const result of [{ state: "cancelled" }, { state: "failed", problem: "window-not-found" }, { state: "failed", problem: "capture-failed" }]) {
+    const editId = await startEdit();
+    expect(await report(editId, result)).toBe(204);
+    expect(await editState(editId)).toEqual(result as ScreenStandingsEditStatus);
+  }
+  const editId = await startEdit();
+  for (const bad of [{ state: "waiting" }, { state: "failed", problem: "unsupported" }, { state: "saved" }, { state: "saved", region: { ...REGION, x: 0.9 } }]) expect(await report(editId, bad)).toBe(400);
+  for (const labels of [{ ...LABELS, help: "" }, { ...LABELS, help: "x".repeat(301) }, { ...LABELS, extra: "x" }]) expect((await send("/edit", "POST", { gameId: "fm-2023", labels })).status).toBe(400);
+  expect(await editState(editId)).toEqual({ state: "waiting" });
+  expect(settings["fm-2023"].region).toEqual(REGION);
+  await clock.dispose();
+});
+
+test("E4/E8: a second edit replaces the first, whose late save changes nothing", async () => {
+  const { startEdit, editState, report, config, settings, send, clock } = await race("fm-2023", 9);
+  const first = await startEdit();
+  await report(first, { state: "open" });
+  const second = await startEdit("ac-evo");
+  expect((await config()).edit).toMatchObject({ editId: second, gameId: "ac-evo", region: null });
+  expect([await editState(first), await report(first, { state: "saved", region: NEW_REGION }), (await send(`/edit/${first}`, "DELETE")).status]).toEqual([404, 404, 404]);
+  expect(settings).toEqual({ "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: false, region: null } });
+  expect(await editState(second)).toEqual({ state: "waiting" });
+  await clock.dispose();
+});
+
+test("a saved area is stored alone, and an edit stays open while the settings cannot be stored", async () => {
+  const settingsPath = join(resolveDataDir(), "settings.json");
+  const original = loadSettings({ syncLaunchOnLogin: false });
+  const local = async (path: string, method: string, body?: unknown) => {
+    const request = new Request(`http://127.0.0.1:3117${ROUTE}${path}`, {
+      method, headers: { host: "127.0.0.1:3117", ...(body !== undefined && { "content-type": "application/json" }) }, ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    beginRequestAuthorization(request, { port: 3117, requestIP: () => ({ address: "127.0.0.1", family: "IPv4", port: 50_000 }) });
+    return screenStandingsRoutes.fetch(request);
+  };
+  try {
+    saveSettings({ ...original, language: "de", screenStandings: { "fm-2023": { enabled: true, region: null }, "ac-evo": { enabled: true, region: REGION } } });
+    const before = readFileSync(settingsPath, "utf8");
+    const { editId } = await (await local("/edit", "POST", { gameId: "fm-2023", labels: LABELS })).json() as { editId: string };
+    await local(`/edit/${editId}`, "PUT", { state: "open" });
+    writeFileSync(settingsPath, "{");
+    expect((await local(`/edit/${editId}`, "PUT", { state: "saved", region: NEW_REGION })).status).toBe(500);
+    expect(readFileSync(settingsPath, "utf8")).toBe("{");
+    expect(await (await local(`/edit/${editId}`, "GET")).json()).toEqual({ state: "open" });
+
+    writeFileSync(settingsPath, before);
+    expect((await local(`/edit/${editId}`, "PUT", { state: "saved", region: NEW_REGION })).status).toBe(204);
+    const expected = JSON.parse(before) as { screenStandings: ScreenStandingsSettings };
+    expected.screenStandings["fm-2023"].region = NEW_REGION;
+    expect(JSON.parse(readFileSync(settingsPath, "utf8"))).toEqual(expected);
+  } finally {
+    saveSettings(original);
+  }
 });

@@ -267,13 +267,13 @@ describe("HTTP access policy", () => {
       beginRequestAuthorization(req, { port: 3117, requestIP: () => ({ address, family: "IPv4" as const, port: 50000 }) });
       return (await desktop.authorize(req))?.status ?? null;
     };
-    for (const [method, path] of [["GET", "config"], ["POST", "reads"], ["PUT", "problem"], ["PUT", "snapshot/one"], ["PUT", "tests/one"]] as const) {
+    for (const [method, path] of [["GET", "config"], ["POST", "reads"], ["PUT", "problem"], ["PUT", "edit/one"]] as const) {
       expect(await statusOf(method, path)).toBeNull();
       expect(await statusOf(method, path, null)).toBe(401);
       expect(await statusOf(method, path, undefined, "192.168.1.20")).toBe(401);
       expect(await statusOf(method, path, undefined, undefined, { "x-forwarded-for": "203.0.113.9" })).toBe(401);
     }
-    for (const [method, path] of [["GET", "status"], ["POST", "snapshot"], ["GET", "snapshot/one"], ["POST", "snapshot/one/test"], ["GET", "tests/one"], ["PUT", "snapshot/one/test"], ["POST", "config"]] as const) {
+    for (const [method, path] of [["GET", "status"], ["POST", "edit"], ["GET", "edit/one"], ["DELETE", "edit/one"], ["PUT", "edit/one/more"], ["POST", "config"]] as const) {
       expect(await statusOf(method, path)).toBe(401);
     }
   });

@@ -3,6 +3,8 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { ScreenStandingsGame, ScreenStandingsGameSettings, ScreenStandingsState, ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
 import { fetchScreenStandingsStatus } from "./requests";
 
+export const STANDINGS_STATUS_KEY = "screen-standings-status";
+
 /** Saved settings win over a status that was read before the save. */
 function shownState(gameId: ScreenStandingsGame, { enabled, region }: ScreenStandingsGameSettings, status: ScreenStandingsStatus | undefined): ScreenStandingsState | null {
   if (status?.state === "unsupported") return "unsupported";
@@ -18,7 +20,7 @@ export function useScreenStandings(gameId: ScreenStandingsGame, intervalMs: numb
   const saved = displaySettings.screenStandings;
   const settings = saved[gameId];
   const status = useQuery({
-    queryKey: ["screen-standings-status", gameId],
+    queryKey: [STANDINGS_STATUS_KEY, gameId],
     queryFn: () => fetchScreenStandingsStatus(gameId),
     refetchInterval: settings.enabled ? intervalMs : false,
   });
