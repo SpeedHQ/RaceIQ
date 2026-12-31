@@ -4,7 +4,7 @@ import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
-import type { ScreenCar, ScreenPenalty, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { ScreenCar, ScreenPenalty, ScreenStandings, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { stateText } from "./state-text";
 import { useBoardEdit } from "./useBoardEdit";
 import { useScreenStandings } from "./useScreenStandings";
@@ -27,16 +27,41 @@ function penaltyText(penalty: ScreenPenalty | null): string | null {
   }
 }
 
+type BoardEdit = ReturnType<typeof useBoardEdit>;
+
+function editText(active: BoardEdit["active"], gameName: string): string | null {
+  if (active === "waiting") return m.settings_standings_edit_waiting();
+  return active === "open" ? m.settings_standings_edit_open({ game: gameName }) : null;
+}
+
+function ErrorText({ children }: { children: string }) {
+  return <p role="alert" className="text-app-detail text-status-danger">{children}</p>;
+}
+
+function CarsTable({ latest, gameId }: { latest: ScreenStandings | null | undefined; gameId: ScreenStandingsGame }) {
+  if (!latest || latest.gameId !== gameId || latest.cars.length === 0) return null;
+  return (
+    <StandingsTable
+      label={m.settings_standings_cars()}
+      rows={latest.cars.map((car) => ({ position: String(car.position), name: car.name, gap: gapText(car), penalty: penaltyText(car.penalty) }))}
+    />
+  );
+}
+
+function EditActions({ edit }: { edit: BoardEdit }) {
+  return edit.active === "open"
+    ? <Button variant="outline" className="!rounded-full" disabled={edit.isCancelling} onClick={edit.cancel}>{m.common_cancel()}</Button>
+    : <Button className="!rounded-full" disabled={edit.active === "waiting"} onClick={edit.start}>{m.settings_standings_edit_window()}</Button>;
+}
+
 export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenStandingsGame; gameName: string }) {
   const { settings, saved, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   const saveSettings = useSaveSettings();
   const edit = useBoardEdit(gameId);
   const canEdit = settings.enabled && state !== "unsupported";
-  const editText = edit.active === "waiting" ? m.settings_standings_edit_waiting() : edit.active === "open" ? m.settings_standings_edit_open({ game: gameName }) : null;
-  const text = (canEdit ? editText : null) ?? stateText(state, gameId);
+  const text = (canEdit ? editText(edit.active, gameName) : null) ?? stateText(state, gameId);
   const editError = edit.hasRequestFailed ? m.settings_standings_edit_error() : stateText(edit.problem, gameId);
   const descriptionId = `screen-standings-${gameId}-desc`;
-  const latest = state === "reading" && status.data?.latest?.gameId === gameId ? status.data.latest : null;
 
   function setEnabled(enabled: boolean) {
     saveSettings.mutate({ screenStandings: { ...saved, [gameId]: { ...settings, enabled } } }, {
@@ -56,18 +81,11 @@ export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenSt
         />
       </SettingRow>
       <p role="status" className={text ? "text-app-detail text-app-text" : "sr-only"}>{text}</p>
-      {settings.enabled && status.isError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_status_error()}</p>}
-      {saveSettings.isError && <p role="alert" className="text-app-detail text-status-danger">{m.settings_standings_save_error()}</p>}
-      {settings.enabled && editError && editError !== text && <p role="alert" className="text-app-detail text-status-danger">{editError}</p>}
-      {latest && latest.cars.length > 0 && (
-        <StandingsTable
-          label={m.settings_standings_cars()}
-          rows={latest.cars.map((car) => ({ position: String(car.position), name: car.name, gap: gapText(car), penalty: penaltyText(car.penalty) }))}
-        />
-      )}
-      {canEdit && (edit.active === "open"
-        ? <Button variant="outline" className="!rounded-full" disabled={edit.isCancelling} onClick={edit.cancel}>{m.common_cancel()}</Button>
-        : <Button className="!rounded-full" disabled={edit.active === "waiting"} onClick={edit.start}>{m.settings_standings_edit_window()}</Button>)}
+      {settings.enabled && status.isError && <ErrorText>{m.settings_standings_status_error()}</ErrorText>}
+      {saveSettings.isError && <ErrorText>{m.settings_standings_save_error()}</ErrorText>}
+      {settings.enabled && editError && editError !== text && <ErrorText>{editError}</ErrorText>}
+      {state === "reading" && <CarsTable latest={status.data?.latest} gameId={gameId} />}
+      {canEdit && <EditActions edit={edit} />}
     </div>
   );
 }

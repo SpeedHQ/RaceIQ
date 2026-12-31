@@ -8,7 +8,7 @@ const FractionSchema = z.number().min(0).max(1);
 const EDGE_TOLERANCE = 1e-6;
 
 /** Fractions of the captured window, 0..1. */
-export const NormalizedRectSchema = z
+const NormalizedRectSchema = z
   .object({ x: FractionSchema, y: FractionSchema, width: FractionSchema.positive(), height: FractionSchema.positive() })
   .refine(({ x, y, width, height }) => x + width <= 1 + EDGE_TOLERANCE && y + height <= 1 + EDGE_TOLERANCE, "The area must stay inside the window");
 export type NormalizedRect = z.infer<typeof NormalizedRectSchema>;

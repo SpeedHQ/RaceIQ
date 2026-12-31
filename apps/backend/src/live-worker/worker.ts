@@ -14,7 +14,6 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
-import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
@@ -23,7 +22,7 @@ import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  liveEngineerSession, livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, stopMaintenanceTasks,
+  livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
@@ -32,6 +31,7 @@ import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { initServerGameAdapters } from "../games/init";
 import { RadioProducer } from "../radio-worker/producer";
 import { answerCall, createCaller } from "./calls";
+import { engineerCalls } from "./engineer-calls";
 import { createFrameQueue } from "./frame-queue";
 import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
 import { forwardConsole } from "./forward-console";
@@ -222,15 +222,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       return startUdp(address);
     },
     stopUdp,
-    engineerBrief: async (plan) => {
-      await liveScreenStandings.questionRead();
-      return readEngineerBrief(liveEngineerSession(), plan);
-    },
-    engineerQuery: async (tool, args, context) => {
-      await liveScreenStandings.questionRead();
-      return answerEngineerQuery(liveEngineerSession(), tool, args as never, context);
-    },
-    engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
+    ...engineerCalls,
     screenStandingsRead: async (read) => liveScreenStandings.read(read),
     screenStandingsState: async () => liveScreenStandings.state,
     screenStandingsQuestion: async () => liveScreenStandings.questionAsked(),
