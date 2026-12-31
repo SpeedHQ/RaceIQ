@@ -221,41 +221,52 @@ async function isBundleIdle(manifestPath: string, sessionIds: number[], ageMs: n
   return !await waitsForCaptureWork(manifestPath, sessionIds);
 }
 
-async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
-  if (!existsSync(manifestPath)) return;
-  const identity = await fileIdentity(manifestPath);
-  if (settledBundles.get(manifestPath) === identity) return;
-  if (compressedBundles.get(manifestPath) === identity && Date.now() >= resliceDeadline) return;
-  if (!await isBundleIdle(manifestPath, sessionIds, ageMs)) return;
-  const manifest = await loadCaptureManifest(manifestPath);
-  if (manifest.version !== 3) return;
-  const directory = await realpath(dirname(manifestPath));
-  await removeLeftoverTemps(directory);
-  const files = await findBundleFilesToConvert(directory, manifest);
-  const lapsToSlice = await findLapsToSlice(directory, manifest);
-  let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
-  const compressFiles = async (): Promise<string[]> => {
-    progress = await compressBundleFiles(files, lapsToSlice, resliceDeadline);
-    return progress.replaced;
-  };
-  if (files.length > 0 || lapsToSlice.length > 0) {
-    const finished = await withSourceMutation(sessionIds, async () => {
-      if (gameId === "lmu") return preserveLmuOpponentIndex(manifestPath, compressFiles);
-      await compressFiles();
-      return true;
-    });
-    if (!finished) {
-      if (files.length > 0) skipReason ??= INDEX_BUILDING;
-      return;
-    }
-  }
-  if (!progress.compressed) return;
-  if (progress.sliced) {
+function hasNoWorkLeft(manifestPath: string, identity: string, resliceDeadline: number): boolean {
+  if (settledBundles.get(manifestPath) === identity) return true;
+  return compressedBundles.get(manifestPath) === identity && Date.now() >= resliceDeadline;
+}
+
+function rememberBundle(manifestPath: string, identity: string, { compressed, sliced }: BundleProgress): void {
+  if (!compressed) return;
+  if (sliced) {
     settledBundles.set(manifestPath, identity);
     compressedBundles.delete(manifestPath);
   } else {
     compressedBundles.set(manifestPath, identity);
   }
+}
+
+/** Null when the opponent index of the recording is still being prepared. */
+async function convertBundle(manifestPath: string, manifest: Manifest, gameId: string, sessionIds: number[], resliceDeadline: number): Promise<BundleProgress | null> {
+  const directory = await realpath(dirname(manifestPath));
+  await removeLeftoverTemps(directory);
+  const files = await findBundleFilesToConvert(directory, manifest);
+  const lapsToSlice = await findLapsToSlice(directory, manifest);
+  let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
+  if (files.length === 0 && lapsToSlice.length === 0) return progress;
+  const compressFiles = async (): Promise<string[]> => {
+    progress = await compressBundleFiles(files, lapsToSlice, resliceDeadline);
+    return progress.replaced;
+  };
+  const finished = await withSourceMutation(sessionIds, async () => {
+    if (gameId === "lmu") return preserveLmuOpponentIndex(manifestPath, compressFiles);
+    await compressFiles();
+    return true;
+  });
+  if (finished) return progress;
+  if (files.length > 0) skipReason ??= INDEX_BUILDING;
+  return null;
+}
+
+async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
+  if (!existsSync(manifestPath)) return;
+  const identity = await fileIdentity(manifestPath);
+  if (hasNoWorkLeft(manifestPath, identity, resliceDeadline)) return;
+  if (!await isBundleIdle(manifestPath, sessionIds, ageMs)) return;
+  const manifest = await loadCaptureManifest(manifestPath);
+  if (manifest.version !== 3) return;
+  const progress = await convertBundle(manifestPath, manifest, gameId, sessionIds, resliceDeadline);
+  if (progress) rememberBundle(manifestPath, identity, progress);
 }
 
 async function compressBundles(ageMs: number, resliceDeadline: number): Promise<void> {
