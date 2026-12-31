@@ -47,7 +47,7 @@ Captions are written from [FEATURES.md](FEATURES.md), which records what each pa
 | 13 | 1:31.80–1:35.37 | Progress | The whole pace page. The tooltip runs down the falling line lap by lap, then best possible lap, lap spread, sector times and pace by lap of stint, then the lap list. No cursor | Close on the falling line, out and down to the cards, then the page scrolls to the list | Track your pace and consistency. | Pushes up from below |
 | 14 | 1:35.37–1:38.43 | Driver profile | The whole profile: totals, style radar growing to its scores, strength, what to improve next and the list of what to work on | Whole page, then a push to the right-hand column | Your driving. Scored. | Pushes in from the right |
 | 15 | 1:38.43–1:40.98 | Cars | The whole car page: garage row, photo, lap count and specs, then best laps, every visit and all cars by maker. No cursor | Fixed; the page scrolls | Your history with each car. | Hard cut |
-| 16 | 1:40.98–1:45.06 | Race Engineer | The last feature before the finale. Game logos feed data into the RaceIQ grid, which feeds the Race Engineer; the engineer says "Alright mate, P1. Well done." with its waveform | Flat drawing, pushing in to the headset | Race Engineer. Live in your ear. | Hard cut, straight onto the F1 car |
+| 16 | 1:40.98–1:45.06 | Race Engineer | The last feature before the finale. Game logos feed data into the RaceIQ grid, which feeds the Race Engineer; the engineer says "Nice one mate, that was your fastest lap." with its waveform | Flat drawing, pushing in to the headset | Race Engineer. Live in your ear. | Hard cut, straight onto the F1 car |
 | 17 | 1:45.06–1:54.24 | Every lap | Starts behind the F1 car beside its pedal walls. The scenery fades and the whole Mexico City lap stands alone, then 51 more circuits, each a different one, draw themselves at staggered times around it. Seven are recorded laps with green and red pedal walls; the other lines are the app's own racing lines. In the last 1.5 s the walls fall and every line flows into the cyan line of the logo | One-way pull-out from the car, then a pan along the field that never stops | Throttle in green. Brakes in red. / Every lap you drive. In one place. | The lines become the logo on the last hit |
 | 18 | 1:54.24–1:59.34 | End | The logo's line is already standing; the name wipes in, then the address and platform icons | Still | The complete sim racing companion. / Free. Open source. No account. / Download at getraceiq.com |  |
 
@@ -71,7 +71,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 0:43.74–0:47.11 | 7 | Suspension | Watch the suspension work. |
 | 0:47.11–0:49.99 | 6 | Racing line, two corners | See the better line. |
 | 0:49.99–0:52.88 | 6 | Sessions | Every session, saved. |
-| 0:52.88–0:57.71 | 10 | Whole-session analysis in F1 25 at Mexico City, one continuous shot: close on the time gap chart as the pointer follows it, one quick slide down, then close on the track map over its bird's-eye picture while eight tabs flip, one per half beat | Analyse your whole session. |
+| 0:52.88–0:57.71 | 10 | Whole-session analysis in F1 25 at Mexico City, one continuous shot: close on the time gap chart as the pointer follows it, one quick slide down, then close on the track map over its bird's-eye picture while nine tabs flip, one per half beat | Analyse your whole session. |
 | 0:57.71–1:07.69 |  | **Hit.** Two laps compared | Compare two laps. Find the time. / 0.4 seconds, lost in this corner. |
 | 1:07.69–1:17.30 | 20 | Spoken AI coach | Ask your AI coach out loud. / Checks your data. Answers out loud. / Click a corner. See it on track. |
 | 1:17.30–1:19.22 | 4 | New experiment: goal, car and track, base setup | Start an experiment. |
@@ -81,7 +81,7 @@ Redline starts 34.73 s into the song and runs unbroken. From 0:57.71 every music
 | 1:32.11–1:38.71 |  | The next change and its drive | More wing. More rear grip. |
 | 1:38.71–1:45.18 |  | **Hit.** Ten overlays | Overlays while you race. |
 | 1:45.18–1:56.72 | 6 each | Tracks, pace, driver, car | Every track you drive. / Track your pace and consistency. / Your driving. Scored. / Your history with each car. |
-| 1:56.72–2:00.74 |  | Race Engineer; as the voice starts, the F1 car is already driving on the left and the engineer plays on the right | Race Engineer. Live in your ear. |
+| 1:56.72–2:00.74 |  | Race Engineer; as the voice starts, the F1 car has just finished its lap and turns into Turn 1 on the left, and the engineer plays on the right | Race Engineer. Live in your ear. |
 | 2:00.74–2:13.51 |  | Same shot, no cut: the camera pulls out over the lap, then 52 laps merge | Throttle in green. Brakes in red. / Every lap you drive. In one place. |
 | 2:13.51–2:17.93 |  | **Hit.** Logo | The complete sim racing companion. |
 

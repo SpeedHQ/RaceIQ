@@ -307,7 +307,7 @@ function buildFlow(tl,t0){
   const calm=el("rect",{class:"bar",height:3,y:-1.5,rx:1.5},voice);
   const shade=el("linearGradient",{id:"flow-shade"},svg),stops=[0,.42,.62,1].map(offset=>el("stop",{offset,"stop-color":"#050607"},shade));
   const top=el("linearGradient",{id:"flow-top",x2:0,y2:1},svg);[[0,.95],[.6,.8],[1,0]].forEach(([offset,o])=>el("stop",{offset,"stop-color":"#050607","stop-opacity":o},top));const roof=el("rect",{width:1920,height:330,fill:"url(#flow-top)",opacity:0},svg);
-  const cap=el("text",{class:"caption",x:1400,y:700},svg,"Alright mate, P1. Well done.");
+  const cap=el("text",{class:"caption",x:1400,y:700},svg);el("tspan",{x:1400},cap,"Nice one mate,");el("tspan",{x:1400,dy:"1.15em"},cap,"that was your fastest lap.");
   const head=el("text",{class:"head",x:110,y:176},svg,"Race Engineer. Live in your ear.");
   const V=ART_DATA.voice,loud=s=>{const f=s*60;if(f<=0||f>=V.length-1)return 0;const i=Math.floor(f);return mix(V[i],V[i+1],f-i)};
   ART.drive(tl,t0,D,t=>{

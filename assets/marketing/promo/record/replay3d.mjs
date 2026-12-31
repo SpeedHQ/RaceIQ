@@ -1,5 +1,5 @@
 // node p3d.mjs preview|full [names] : real playback on a stepped clock, sub-frame motion blur
-import { chromium } from "@playwright/test"; import { dock, matte, camPatch, prep, scenery, sceneryLoaded, seek, slowWheels } from "./lib.mjs"; import { chain } from "./chain.mjs"; import { spawn } from "node:child_process"; import { readFileSync, writeFileSync } from "node:fs"; import { once } from "node:events";
+import { chromium } from "@playwright/test"; import { dock, matte, camPatch, prep, scenery, sceneryLoaded, seek, slowWheels } from "./lib.mjs"; import { chain, PULL_OUT } from "./chain.mjs"; import { spawn } from "node:child_process"; import { readFileSync, writeFileSync } from "node:fs"; import { once } from "node:events";
 const L = (s, l, g = "acc") => `/${g}/sessions/${s}/replay/${l}?viz=3d`, CMP = "/acc/compare?track=2&carA=34&lapA=8&carB=34&lapB=9&view=spectate";
 // n, url, t0, secs, tscale(from,to), phi, theta, out, dPhi, dTheta, opts
 export const S = [
@@ -24,9 +24,9 @@ export const S = [
  ["po", L(5, 16, "ac-evo"), 49.6, 2.3, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: [[0, 1], [1, 1]], cam: [{ t: 0, p: [-2.8, .7, 4.4], a: [0, .75, .2], fov: 40 }, { t: .45, p: [-3.8, .6, .8], a: [0, .7, 0], fov: 46 }, { t: 1, p: [-1.2, .7, -5.2], a: [0, .7, 3], fov: 54 }] }], ["ol30", L(5, 17, "ac-evo"), 47.3, 6.6, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, dots: 1.8, ls: { "spectate-racing-line-mode": "personal", "spectate-tire-trail-mode": "off" }, cam: [{ t: 0, p: [.6, 2.6, -7.5], a: [0, .5, 7], fov: 52 }, { t: 1, p: [-1.4, 1.25, -5], a: [0, .6, 9], fov: 56 }] }],
  ["fk", L(6, 20, "ac-evo"), 40, 1.2, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: [[0, 1], [1, 1]], cam: [{ t: 0, p: [2.8, .25, 26], a: [0, .65, 0], fp: "w", hold: 3 }, { t: 1, p: [2.8, .25, 26], a: [0, .65, 0], fp: "w", hold: 2.4 }] }],
  ["ft", L(2, 3, "f125"), 30, 1.2, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: [[0, 1], [1, 1]], cam: [{ t: 0, p: [0, 13, .3], a: [0, 0, 1], fov: 40, roll: 20 }, { t: 1, p: [0, 9, .3], a: [0, 0, 1], fov: 40, roll: -10 }] }],
-  ["fh", L(2, 2, "f125"), 60.0, 9.6, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: 1 }],
-  ["fhl", L(2, 2, "f125"), 60.0, 12.9, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: 1 }],
-  ["fhp", L(2, 2, "f125"), 57.421, 15.479, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: { lead: 2.579, take: 12.9 } }],
+  ["fh", L(2, 2, "f125"), PULL_OUT, 9.6, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: 1 }],
+  ["fhl", L(2, 2, "f125"), PULL_OUT, 12.9, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: 1 }],
+  ["fhp", L(2, 2, "f125"), PULL_OUT - 2.579, 15.479, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, wall: 1, nb: 1, ramp: [[0, 1], [1, 1]], chain: { lead: 2.579, take: 12.9 } }],
  ["any31", L(5, 16, "ac-evo"), 12, 9.2, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: [[0, 1], [1, 1]], cam: [{ t: 0, p: [2.6, .9, 5.6], a: [0, .5, 0], fov: 46 }, { t: .3, p: [5, 1.1, .6], a: [0, .5, .3], fov: 46 }, { t: .62, p: [1, 2.8, -7.6], a: [0, .6, 4], fov: 54 }, { t: 1, p: [0, 24, -26], a: [0, 0, 12], fov: 50 }] }],
  ["rl", L(2, 2, "f125"), 27.0, 11.7, [1, 1], 70, 20, 3, 0, 0, { dsf: 4, nb: 1, ramp: [[0, 1], [1, 1]], cam: [{ t: 0, p: [0, 1.7, -6], a: [0, .6, 6], fp: "b", fa: "b", fov: 58 }, { t: .1, p: [0, 1.15, -.75], a: [0, .55, 6], fp: "b", fa: "b", fov: 66 }, { t: 1, p: [0, 1.15, -.75], a: [0, .55, 6], fp: "b", fa: "b", fov: 66 }] }],
  ["h7", L(2, 2, "f125"), 18.4, 3.9, [.25, .25], 82, 20, 1, -10, 46, { dsf: 4, nb: 1 }], ["s7", L(5, 17, "ac-evo"), 67.5, 4.4, [.25, 1.1], 70, 40, 2, 0, 0, { dsf: 4, free: 1, nb: 1, ls: { "spectate-direction-lock": "false" } }],

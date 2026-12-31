@@ -1,6 +1,6 @@
 // The finale's field of laps: one circuit per place, drawn from the app's own racing lines, in metres around its centre.
 import { readFileSync, readdirSync } from "node:fs";
-import { chain } from "./chain.mjs";
+import { chain, LAP_SECONDS } from "./chain.mjs";
 const ROOT = new URL("../../../../packages/", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
 const PICKS = {
   "game-ac-evo": "austin donington fuji imola kyalami laguna-seca monza mount-panorama nordschleife nurburgring oulton-park paul-ricard road-atlanta sebring spa suzuka watkins-glen",
@@ -29,7 +29,7 @@ export function circuits() {
   return [...recorded, ...drawn];
 }
 
-const CELL = [2750, 2350], SIZE = 1950, HOME = [2, 2], COLUMNS = 9, ROWS = 6, LAP_SECONDS = 79.328, STEP = 1 / 60, FIRST = 2.8, LAST = 9.8;
+const CELL = [2750, 2350], SIZE = 1950, HOME = [2, 2], COLUMNS = 9, ROWS = 6, STEP = 1 / 60, FIRST = 2.8, LAST = 9.8;
 const smooth = (a, b, v) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * u * (u * (6 * u - 15) + 10); };
 /** The field around the filmed F1 lap, and a camera that leaves the filmed one without a jump, pulls back and pans along the field. `seconds` is the take's length; its camera runs on a 9.6 second clock. */
 export function field(seconds) {

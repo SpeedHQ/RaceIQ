@@ -18,10 +18,13 @@ const curve = K => v => {
 };
 const heading = (P, i) => { const n = P.length, a = P[(i - 8 + n) % n], b = P[(i + 8) % n], l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
 
+export const LAP_SECONDS = 79.328;
+/** Lap time at which the camera starts to pull out: in Turn 1, just after the driver finished the lap before. */
+export const PULL_OUT = 17.2;
 // `lead` seconds ride along before the pull-out starts, with the car held left of centre to leave room for the engineer.
 export function chain(places = PLACES, { lead = 0, take = 9.6 } = {}) {
   const load = n => JSON.parse(readFileSync(`${import.meta.dirname}/laps/${n}.json`, "utf8")), f1 = load("mexico-city"), B0 = box(f1.path), ground = f1.path.reduce((a, q) => a + q[1], 0) / f1.path.length;
-  const near = f1.path.reduce((b, q, i) => { const d = Math.hypot(q[0] - f1.car[0], q[2] - f1.car[2]); return d < b[0] ? [d, i] : b; }, [1 / 0, 0])[1], go = heading(f1.path, near);
+  const near = Math.round(PULL_OUT / LAP_SECONDS * f1.path.length), go = heading(f1.path, near);
   // Azimuth of the camera around its target: starts behind the car's left shoulder and turns one way.
   const turn = mir => Math.atan2(-go[1], -go[0]) + mir, az0 = turn(25 * RAD * SPIN), az1 = az0 + SPIN * 128 * RAD;
   const away = [-Math.cos(az1), -Math.sin(az1)], right = [-away[1], away[0]];
