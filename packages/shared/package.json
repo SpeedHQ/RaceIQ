@@ -99,6 +99,7 @@
     "./telemetry/world-frame": "./telemetry/world-frame.ts",
     "./telemetry/live/race-engineer-callout-contract": "./telemetry/live/race-engineer-callout-contract.ts",
     "./telemetry/live/race-engineer-coverage": "./telemetry/live/race-engineer-coverage.ts",
+    "./telemetry/live/screen-standings": "./telemetry/live/screen-standings.ts",
     "./telemetry/replay/contracts": "./telemetry/replay/contracts.ts",
     "./racing/analysis/telemetry-capabilities": "./racing/analysis/telemetry-capabilities.ts",
     "./racing/cars/kunos-catalog": "./racing/cars/kunos-catalog.ts",

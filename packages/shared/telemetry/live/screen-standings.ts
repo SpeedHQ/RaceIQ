@@ -1,0 +1,112 @@
+import { z } from "zod";
+
+export const SCREEN_STANDINGS_GAMES = ["fm-2023", "ac-evo"] as const;
+export const ScreenStandingsGameSchema = z.enum(SCREEN_STANDINGS_GAMES);
+export type ScreenStandingsGame = z.infer<typeof ScreenStandingsGameSchema>;
+
+const FractionSchema = z.number().min(0).max(1);
+const EDGE_TOLERANCE = 1e-6;
+
+/** Fractions of the captured window, 0..1. */
+export const NormalizedRectSchema = z
+  .object({ x: FractionSchema, y: FractionSchema, width: FractionSchema.positive(), height: FractionSchema.positive() })
+  .refine(({ x, y, width, height }) => x + width <= 1 + EDGE_TOLERANCE && y + height <= 1 + EDGE_TOLERANCE, "The area must stay inside the window");
+export type NormalizedRect = z.infer<typeof NormalizedRectSchema>;
+
+const ScreenStandingsGameSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  /** Whole board; null until the driver chooses it. */
+  region: NormalizedRectSchema.nullable().default(null),
+});
+export type ScreenStandingsGameSettings = z.infer<typeof ScreenStandingsGameSettingsSchema>;
+
+export type ScreenStandingsSettings = Record<ScreenStandingsGame, ScreenStandingsGameSettings>;
+export const DEFAULT_SCREEN_STANDINGS_SETTINGS: ScreenStandingsSettings = {
+  "fm-2023": { enabled: false, region: null },
+  "ac-evo": { enabled: false, region: null },
+};
+export const ScreenStandingsSettingsSchema = z.object({
+  "fm-2023": ScreenStandingsGameSettingsSchema.default(DEFAULT_SCREEN_STANDINGS_SETTINGS["fm-2023"]),
+  "ac-evo": ScreenStandingsGameSettingsSchema.default(DEFAULT_SCREEN_STANDINGS_SETTINGS["ac-evo"]),
+});
+
+const OcrTextSchema = z.object({ text: z.string().max(80), confidence: z.number().min(0).max(1) });
+export type OcrText = z.infer<typeof OcrTextSchema>;
+
+const ScreenRowSchema = z.object({
+  position: OcrTextSchema.nullable(),
+  /** Null when not read this time; names are read every other time. */
+  name: OcrTextSchema.nullable(),
+  gap: OcrTextSchema.nullable(),
+  /** AC Evo only. */
+  carNumber: OcrTextSchema.nullable(),
+  /** AC Evo only; null when unclear. */
+  gapColor: z.enum(["green", "red"]).nullable(),
+  /** Null when the cell is empty. */
+  penalty: OcrTextSchema.nullable(),
+  /** AC Evo purple name; null when unknown, always null for Forza. */
+  offLap: z.boolean().nullable(),
+  /** True for the row the game highlights as the player; null when unclear. */
+  isPlayer: z.boolean().nullable(),
+});
+export type ScreenRow = z.infer<typeof ScreenRowSchema>;
+
+export const ScreenStandingsReadSchema = z.object({
+  version: z.literal(1),
+  gameId: ScreenStandingsGameSchema,
+  /** Increases by one per read and restarts at 0 with the shell. */
+  sequence: z.number().int().nonnegative(),
+  /** Capture age when sent, so the two clocks need not match. */
+  capturedAgoMs: z.number().nonnegative(),
+  /** Top to bottom. */
+  rows: z.array(ScreenRowSchema).max(10),
+});
+export type ScreenStandingsRead = z.infer<typeof ScreenStandingsReadSchema>;
+
+export const ScreenStandingsProblemSchema = z.enum(["unsupported", "capture-failed", "window-not-found"]);
+export type ScreenStandingsProblem = z.infer<typeof ScreenStandingsProblemSchema>;
+
+export const ScreenStandingsTestRequestSchema = z.object({ gameId: ScreenStandingsGameSchema, region: NormalizedRectSchema });
+export type ScreenStandingsTestRequest = z.infer<typeof ScreenStandingsTestRequestSchema>;
+
+export interface ScreenStandingsConfig {
+  gameId: ScreenStandingsGame | null;
+  capture: boolean;
+  region: NormalizedRect | null;
+  snapshot: { requestId: string; gameId: ScreenStandingsGame } | null;
+  test: { testId: string; requestId: string; gameId: ScreenStandingsGame; region: NormalizedRect } | null;
+}
+
+/** A distance is never converted to seconds. */
+export type ScreenPenalty =
+  | { kind: "time"; seconds: number }
+  | { kind: "drive-through" }
+  | { kind: "distance"; value: number; unit: "mi" | "km" };
+
+export interface ScreenCar {
+  position: number;
+  name: string | null;
+  /** On track for AC Evo, in the race for Forza. */
+  side: "ahead" | "behind";
+  /** Always >= 0; null when only the penalty was readable. */
+  gapS: number | null;
+  penalty: ScreenPenalty | null;
+  offLap: boolean | null;
+}
+
+export interface ScreenStandings {
+  gameId: ScreenStandingsGame;
+  playerPosition: number;
+  playerPenalty: ScreenPenalty | null;
+  /** Accepted rows other than the player and the Forza leader row. */
+  cars: ScreenCar[];
+}
+
+export type ScreenStandingsState =
+  | "off" | "needs-region" | "waiting-for-race" | "reading" | "unreadable" | "unsupported" | "capture-failed" | "window-not-found";
+
+export interface ScreenStandingsStatus {
+  state: ScreenStandingsState;
+  gameId: ScreenStandingsGame | null;
+  latest: ScreenStandings | null;
+}

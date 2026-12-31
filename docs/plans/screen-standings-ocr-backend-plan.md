@@ -58,7 +58,7 @@ Both models add about 240 MB of memory in the Python test and load in under 0.1 
 | B0 | Feasibility check | throwaway code; labelled images in `apps/desktop/src-tauri/tests/fixtures/standings/` | screenshots, Windows PC with both games | results added to this plan |
 | B1 | Shared types and settings | `packages/shared/` (new screen standings module, `platform/runtime/display-settings.ts`) | contract approved | typecheck, settings persistence test |
 | B2 | Shell capture and OCR | `apps/desktop/src-tauri/` | B0, B1 | Rust tests on fixtures, T2, T5 |
-| B3 | Endpoints and validation | `packages/backend-core/live-strategy/` (new files), route registration | B1 | T1 |
+| B3 | Endpoints and validation | `packages/backend-core/live-strategy/screen-standings/` (service), `packages/settings/server/screen-standings-routes.ts`, route registration | B1 | T1 |
 | B4 | Trend, engineer and penalties | `gap-trend.ts` and `race-events/` in `packages/live-engineer-core/src/`; `gap-lap-history.ts`, `engineer-queries.ts`, `engineer-session-data.ts` in `packages/backend-core/live-strategy/`; `packages/backend-core/telemetry/live-pipeline.ts` | B1, B3 | T1 |
 | B5 | Integration, docs and release note | `UNRELEASED.md`, `docs/`, `user-docs/` | B2, B3, B4, UI plan | T1 to T5 |
 

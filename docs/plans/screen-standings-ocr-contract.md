@@ -47,6 +47,8 @@ Known from screenshots and one race video of each game:
 
 Assumed until task B0 checks it: that these rules always hold, that the layout scales with window size, how gaps of a lap or over a minute are written, when Forza shows a penalty as a distance and what it means, that a purple AC Evo name means a car on another lap, and that an AC Evo penalty box means time still to be added.
 
+The TypeScript definitions are in `packages/shared/telemetry/live/screen-standings.ts`. If they differ from this document, fix both.
+
 ## Settings
 
 Added to the display settings:
@@ -69,14 +71,15 @@ The shell and the client use the backend's existing loopback server and access c
 
 | Operation | Caller | Purpose |
 |---|---|---|
-| `GET /api/live/screen-standings/config` | shell, every 2 s | `{ gameId, capture, region, snapshotRequestId, test }`, where `test` is `{ testId, requestId, region }` or null |
+| `GET /api/live/screen-standings/config` | shell, every 2 s | `ScreenStandingsConfig`: the live game, `capture`, its region, and the pending snapshot and test, or null for each |
 | `POST /api/live/screen-standings/reads` | shell, at most 2 per second | one `ScreenStandingsRead`; returns `{ capture }`, so the shell stops on its next read when the gate closes |
 | `PUT /api/live/screen-standings/snapshot/:requestId` | shell | PNG of the window, at most 10 MB |
-| `POST /api/live/screen-standings/snapshot` | client | returns `{ requestId }` |
+| `POST /api/live/screen-standings/snapshot` | client | body `{ gameId }`; returns `{ requestId }` |
 | `GET /api/live/screen-standings/snapshot/:requestId` | client | PNG, or 404 until it is ready |
 | `POST /api/live/screen-standings/snapshot/:requestId/test` | client | body `{ gameId, region }`; returns `{ testId }`. The config response carries the pending test to the shell |
 | `PUT /api/live/screen-standings/tests/:testId` | shell | a `ScreenStandingsRead` made from that snapshot |
 | `GET /api/live/screen-standings/tests/:testId` | client | the read, or 404 until it is ready |
+| `PUT /api/live/screen-standings/problem` | shell | body `{ problem }`: `unsupported`, `capture-failed`, `window-not-found`, or null when it is solved |
 | `GET /api/live/screen-standings/status` | client | `ScreenStandingsStatus` |
 
 `capture` is true only while the reading gate below is open. Bad bodies return 400, an unknown snapshot id 404, and an oversized snapshot 413. The backend keeps one snapshot and one test, and drops them after 5 minutes. The shell keeps its copy of the latest snapshot in memory for the same time, so a test needs no second capture. An unknown test id returns 404.
@@ -97,11 +100,12 @@ interface ScreenRow {
   gapColor: "green" | "red" | null; // AC Evo only; null when unclear
   penalty: OcrText | null;  // null when the cell is empty
   offLap: boolean | null;   // AC Evo purple name; null when unknown, always null for Forza
+  isPlayer: boolean | null; // the row the game highlights as the player: red position cell in AC Evo, blue text in Forza
 }
 interface OcrText { text: string; confidence: number } // trimmed text; confidence 0..1
 
 interface ScreenStandingsStatus {
-  state: "off" | "needs-region" | "waiting-for-race" | "reading" | "unreadable" | "unsupported" | "capture-failed";
+  state: "off" | "needs-region" | "waiting-for-race" | "reading" | "unreadable" | "unsupported" | "capture-failed" | "window-not-found";
   gameId: ScreenStandingsGame | null;
   latest: ScreenStandings | null;
 }

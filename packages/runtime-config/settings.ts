@@ -7,6 +7,7 @@ import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import { DEFAULT_SCREEN_STANDINGS_SETTINGS, ScreenStandingsSettingsSchema } from "@raceiq/shared/telemetry/live/screen-standings";
 import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
@@ -101,6 +102,7 @@ const AppSettingsSchema = z.object({
   raceEngineerModel: z.string().default(""),
   raceEngineerTalkKey: z.string().default(""),
   raceEngineerWakeWord: z.boolean().default(false),
+  screenStandings: ScreenStandingsSettingsSchema.default(DEFAULT_SCREEN_STANDINGS_SETTINGS),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
