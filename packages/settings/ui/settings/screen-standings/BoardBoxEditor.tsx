@@ -94,7 +94,7 @@ export function BoardBoxEditor({ gameId, src, placed, helpId, onImageSize, onCha
   return (
     // Padding keeps the corner handles reachable when the box touches an edge.
     <div className="min-w-0 overflow-x-auto rounded-lg bg-app-bg p-5">
-      <div className="relative mx-auto min-w-[40rem]" style={image && { maxWidth: `calc(60dvh * ${image.width / image.height})` }}>
+      <div className="relative mx-auto min-w-[40rem]" style={image && { maxWidth: `calc(max(18rem, 100dvh - 31rem) * ${image.width / image.height})` }}>
         <img
           ref={imageRef}
           src={src}

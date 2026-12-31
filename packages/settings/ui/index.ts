@@ -1,3 +1,4 @@
+export { ScreenStandingsButton } from "./settings/screen-standings/ScreenStandingsButton";
 export { Settings } from "./settings/Settings";
 export { TireThresholdControls } from "./settings/TireThresholdControls";
 export { PitTimeFallbackControls } from "./settings/PitTimeFallbackControls";

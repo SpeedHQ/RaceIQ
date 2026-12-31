@@ -1,41 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { useSaveSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
-import type { ScreenCar, ScreenPenalty, ScreenStandingsGame, ScreenStandingsGameSettings, ScreenStandingsState, ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { ScreenCar, ScreenPenalty, ScreenStandingsGame, ScreenStandingsGameSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { BoardAreaDialog } from "./BoardAreaDialog";
-import { fetchScreenStandingsStatus } from "./requests";
+import { stateText } from "./state-text";
+import { useScreenStandings } from "./useScreenStandings";
 import { StandingsTable } from "./StandingsTable";
 
 const STATUS_INTERVAL_MS = 1000;
-
-/** Saved settings win over a status that was read before the save. */
-function shownState(gameId: ScreenStandingsGame, { enabled, region }: ScreenStandingsGameSettings, status: ScreenStandingsStatus | undefined): ScreenStandingsState | null {
-  if (status?.state === "unsupported") return "unsupported";
-  if (!enabled) return "off";
-  if (!region) return "needs-region";
-  if (!status) return null;
-  if (status.gameId !== null && status.gameId !== gameId) return "waiting-for-race";
-  return status.state === "off" || status.state === "needs-region" ? "waiting-for-race" : status.state;
-}
-
-function stateText(state: ScreenStandingsState | null, gameId: ScreenStandingsGame): string | null {
-  switch (state) {
-    case "needs-region": return m.settings_standings_state_needs_region();
-    case "waiting-for-race": return m.settings_standings_state_waiting();
-    case "reading": return m.settings_standings_state_reading();
-    case "unreadable": return gameId === "fm-2023" ? m.settings_standings_state_unreadable_forza() : m.settings_standings_state_unreadable_evo();
-    case "unsupported": return m.settings_standings_state_unsupported();
-    case "capture-failed": return m.settings_standings_state_capture_failed();
-    case "window-not-found": return m.settings_standings_state_window_not_found();
-    case "off":
-    case null: return null;
-  }
-}
 
 function gapText({ gapS, side }: ScreenCar): string | null {
   if (gapS === null) return null;
@@ -53,17 +29,9 @@ function penaltyText(penalty: ScreenPenalty | null): string | null {
 }
 
 export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenStandingsGame; gameName: string }) {
-  const { displaySettings, settingsLoaded } = useSettings();
+  const { settings, saved, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   const saveSettings = useSaveSettings();
   const [choosingArea, setChoosingArea] = useState(false);
-  const saved = displaySettings.screenStandings;
-  const settings = saved[gameId];
-  const status = useQuery({
-    queryKey: ["screen-standings-status", gameId],
-    queryFn: () => fetchScreenStandingsStatus(gameId),
-    refetchInterval: settings.enabled ? STATUS_INTERVAL_MS : false,
-  });
-  const state = shownState(gameId, settings, status.isError ? undefined : status.data);
   const text = stateText(state, gameId);
   const descriptionId = `screen-standings-${gameId}-desc`;
   const latest = state === "reading" && status.data?.latest?.gameId === gameId ? status.data.latest : null;

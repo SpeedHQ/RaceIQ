@@ -6,6 +6,7 @@ import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/store
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { RadioDock } from "@raceiq/live-engineer/ui";
 import { PitCallCard, RacePlanControls, RaceTimelineCard, StrategyDetails } from "@raceiq/race-strategy/ui";
+import { ScreenStandingsButton } from "@raceiq/settings/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { IRacingLiveWaiting } from "../iracing/IRacingLiveWaiting";
@@ -89,6 +90,7 @@ export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
           <div className="flex max-w-full flex-wrap items-center gap-2 @min-[768px]/workspace:ml-auto">
             {view && <RacePlanControls view={view} pit={pit} />}
             {import.meta.env.DEV && view && liveDashboardForGame(view.simulator) === "forza" && <DemoToggle />}
+            <ScreenStandingsButton gameId={gameId} />
             {hasRadio && <RadioDock inline />}
           </div>
         </header>

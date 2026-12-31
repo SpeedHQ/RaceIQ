@@ -84,3 +84,26 @@ test("shows a delta only when the server names the lap it compares with", async 
   expect(delta()).toBe("+1.20");
   expect(heading(m.live_delta_to_best())).not.toBeNull();
 });
+
+test("offers the standings setup only for a game with a readable board, on the PC that can read it", async () => {
+  const button = () => screen.queryByRole("button", { name: new RegExp(`^${m.streaming_standings_title()}`) });
+  const status = (state: string) => ({ "GET /api/live/screen-standings/status": () => ({ state, gameId: "ac-evo", latest: null }) });
+  const statusCalls = (calls: ReturnType<typeof answerRequests>) => calls.filter(({ path }) => path.endsWith("/screen-standings/status")).length;
+
+  const offered = answerRequests(status("off"));
+  const evo = await openLive("ac-evo");
+  await waitFor(() => expect(button()).not.toBeNull());
+  expect(statusCalls(offered)).toBe(1);
+  evo.unmount();
+
+  const elsewhere = answerRequests(status("unsupported"));
+  const remote = await openLive("ac-evo");
+  await waitFor(() => expect(statusCalls(elsewhere)).toBe(1));
+  expect(button()).toBeNull();
+  remote.unmount();
+
+  const other = answerRequests(status("off"));
+  await openLive("f1-2025");
+  expect(button()).toBeNull();
+  expect(statusCalls(other)).toBe(0);
+});

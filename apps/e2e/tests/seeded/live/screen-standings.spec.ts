@@ -142,6 +142,12 @@ test("a driver chooses the board area and sees the cars RaceIQ reads", async ({ 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expect(toggle).toBeChecked({ timeout: 30_000 });
         await expectPreview();
+
+        await page.goto(`${server.baseURL}/live`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: "Standings: Reading the board.", exact: true }).click({ timeout: 30_000 });
+        const standings = page.getByRole("dialog", { name: "Standings", exact: true });
+        await expect(standings.getByRole("switch", { name: "Read standings from the screen", exact: true })).toBeChecked();
+        await expect(standings.getByRole("table", { name: "Cars read from the board" })).toBeVisible();
         race.close();
         race = null;
       });

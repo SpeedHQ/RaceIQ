@@ -14,11 +14,13 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 ## Turn it on
 
 1. Start a race, so that the board is on the screen.
-2. In RaceIQ, open **Settings** → **Games**.
-3. Under your game, turn on **Read standings from the screen**. **Choose board area** opens with a snapshot of the game.
+2. In RaceIQ, open **Live** and select **Standings** at the top right.
+3. Turn on **Read standings from the screen**. **Choose board area** opens with a snapshot of the game.
 4. Drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
 5. Select **Test** and compare the rows with the board. If a row is missing or wrong, move the box and test again.
 6. Select **Save**.
+
+The same setting is in **Settings** → **Games**, under your game. On the **Live** page, a green dot on **Standings** means that RaceIQ is reading the board. An orange dot means that it needs your help: select **Standings** to see why.
 
 You can also use the keyboard: the arrow keys move the box, and Shift with the arrow keys resizes it. **Reset** returns the box to the usual place for your game. **New snapshot** takes another image.
 

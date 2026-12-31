@@ -6,6 +6,7 @@ import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakePit, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
 import { fakeAcEvoSemanticFixture } from "./fakeData";
 import { LiveDashboardStoryFrame } from "./LiveDashboardStoryFrame";
+import type { StandingsBoard } from "./screen-standings-api";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -14,7 +15,16 @@ queryClient.setQueryData(["laps", "ac-evo"], fakeSessionLaps);
 queryClient.setQueryData(["track-name", JSON.stringify(["Spa", ""]), "ac-evo"], "Spa-Francorchamps");
 queryClient.setQueryData(["car-name", "lamborghini_huracan_gt3_evo2", "ac-evo"], "Lamborghini Huracán GT3 EVO2");
 
-function StoryDecorator({ story }: { story: React.ComponentType }) {
+const board = (enabled: boolean): StandingsBoard => ({
+  gameId: "ac-evo", enabled, playerPosition: 4,
+  cars: [
+    { position: 3, name: "Test Ahead", side: "ahead", gapS: 0.9, penalty: null, offLap: false },
+    { position: 5, name: "Test Behind", side: "behind", gapS: 9.6, penalty: null, offLap: false },
+    { position: 6, name: "Test Third", side: "behind", gapS: 17.4, penalty: { kind: "time", seconds: 5 }, offLap: false },
+  ],
+});
+
+function StoryDecorator({ story, standings }: { story: React.ComponentType; standings?: StandingsBoard }) {
   const { schema, frame, view } = fakeAcEvoSemanticFixture;
   telemetryStore.setState((prev) => ({
     ...prev,
@@ -41,13 +51,13 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
 
   gameStore.setState((prev) => ({ ...prev, gameId: "ac-evo" }));
 
-  return <LiveDashboardStoryFrame queryClient={queryClient} story={story} />;
+  return <LiveDashboardStoryFrame queryClient={queryClient} story={story} standings={standings} />;
 }
 
 const meta: Meta<typeof LivePage> = {
   title: "Dashboards/AcEvoLiveDashboard",
   component: LivePage,
-  decorators: [(Story) => <StoryDecorator story={Story} />],
+  decorators: [(Story, { parameters }) => <StoryDecorator story={Story} standings={parameters.standings} />],
   parameters: {
     layout: "fullscreen",
   },
@@ -57,6 +67,10 @@ export default meta;
 type Story = StoryObj<typeof LivePage>;
 
 export const VisualContract: Story = {};
+
+export const StandingsReading: Story = { parameters: { standings: board(true) } };
+
+export const StandingsOff: Story = { parameters: { standings: board(false) } };
 
 /** Two invalid laps: the lap time chart plots them in the danger colour without pace reference lines. */
 export const InvalidLaps: Story = {

@@ -7,12 +7,14 @@ import { type ComponentType, useState } from "react";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { racePlanSummary } from "@raceiq/shared/test-support/race-plan-summary";
 import { emptyPaceEvidence } from "./race-strategy-fixtures";
+import { addStandingsAnswers, type StandingsBoard } from "./screen-standings-api";
 import { useStoryApi } from "./story-api";
 
 interface LiveDashboardStoryFrameProps {
   queryClient: QueryClient;
   story: ComponentType;
   activePlans?: RacePlan[];
+  standings?: StandingsBoard;
   strategyEvidence?: { stints: StintSummary[]; estimates: PitEstimateRecord[]; baseline: HistoricalBaseline };
 }
 
@@ -62,8 +64,11 @@ function createOfflineApi(plans: RacePlan[], evidence: LiveDashboardStoryFramePr
     .get("/api/events", (c) => c.json([]));
 }
 
-export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans, strategyEvidence }: LiveDashboardStoryFrameProps) {
-  useStoryApi(() => createOfflineApi(activePlans ?? [], strategyEvidence));
+export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans, standings, strategyEvidence }: LiveDashboardStoryFrameProps) {
+  useStoryApi(() => {
+    const api = createOfflineApi(activePlans ?? [], strategyEvidence);
+    return standings ? addStandingsAnswers(api, standings) : api;
+  });
   const [router] = useState(() => {
     const rootRoute = createRootRoute({ component: () => <Story /> });
     return createRouter({
