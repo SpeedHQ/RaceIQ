@@ -178,6 +178,7 @@
 - Assetto Corsa Competizione setups are now listed in the same order on every computer.
 - Assetto Corsa EVO: the suspension bars and springs in Spectate are now green on every corner when the car is parked, and change color as a corner compresses or extends from there.
 - In Assetto Corsa Competizione, opponents now return by themselves after the game's broadcasting connection drops, and no longer show another car's lap times after a session restart or a change of cars.
+- Coaching: the brake and throttle markers on the track map now point the way you drive through the corner.
 
 ### Internal
 
