@@ -81,7 +81,7 @@ jobs:
     if: fromJSON(needs.plan.outputs.verification).build
     # Linux only: pull request E2E runs on Linux; macOS desktop covers Tauri changes.
     runs-on:
-      - mars-ubuntu-2vcpu-4gmem
+      - mars-ubuntu-3vcpu-3gmem
       - mars-retry-3
     outputs:
       linux: ${{ steps.platform.outputs.platform }}
