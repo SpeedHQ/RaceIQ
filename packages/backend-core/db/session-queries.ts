@@ -680,17 +680,14 @@ export async function getStaleSessions(
   return (await getAvailableStaleSessionRows(currentIds, reprocessableGameIds)).map((row) => row.id);
 }
 
-/**
- * Get sessions with uncompressed raw files (.bin) older than the given age in ms.
- */
-
-export async function getUncompressedSessions(olderThanMs: number): Promise<{ id: number; rawFile: string }[]> {
+/** Single-file recordings of sessions older than the given age, except those that an unfinished split job reads. */
+export async function getSingleFileCaptures(olderThanMs: number): Promise<string[]> {
   const cutoff = new Date(Date.now() - olderThanMs).toISOString();
-  const rows = await readDb.select({ id: sessions.id, rawFile: sessions.rawFile })
+  const rows = await readDb.selectDistinct({ rawFile: sessions.rawFile })
     .from(sessions)
     .where(
       and(
-        sql`${sessions.rawFile} LIKE '%.bin'`,
+        sql`(${sessions.rawFile} LIKE '%.bin' OR ${sessions.rawFile} LIKE '%.bin.gz')`,
         sql`datetime(${sessions.createdAt}) < datetime(${cutoff})`,
         notInArray(sessions.rawFile, readDb.select({ sourcePath: sessionCaptureSplitJobs.sourcePath })
           .from(sessionCaptureSplitJobs).where(or(
@@ -700,17 +697,16 @@ export async function getUncompressedSessions(olderThanMs: number): Promise<{ id
       )
     )
     .all();
-  return rows.filter((r): r is { id: number; rawFile: string } => r.rawFile !== null);
+  return rows.flatMap(({ rawFile }) => rawFile ?? []);
 }
 
-/** Sessions stored as a published standalone bundle: one manifest beside its per-lap files. */
+/** Sessions with one manifest beside their per-lap files, recorded that way or split from a single file. */
 export async function getStandaloneCaptureBundles(): Promise<{ id: number; gameId: string; manifestPath: string }[]> {
   const rows = await readDb.select({ id: sessions.id, gameId: sessions.gameId, manifestPath: sessions.captureManifestFile })
     .from(sessions)
     .where(and(
       eq(sessions.captureLayoutVersion, 1),
-      eq(sessions.rawFile, sessions.captureManifestFile),
-      sql`${sessions.captureManifestFile} LIKE '%capture-manifest.json'`,
+      sql`${sessions.captureManifestFile} LIKE '%manifest.json'`,
     ))
     .all();
   return rows.filter((row): row is typeof row & { manifestPath: string } => row.manifestPath !== null);

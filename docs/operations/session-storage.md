@@ -100,9 +100,11 @@ reference-aware cleanup remain available during migration.
 Background compression selects database-referenced recordings 30 minutes after
 they finish. Live bundles measure age from the manifest's last publication;
 single-file recordings use the session creation time. User-triggered compression
-removes that age gate and also compresses unreferenced `.bin` files found on disk.
+removes that age gate and also compresses unreferenced `.bin` and `.bin.gz` files found on disk.
 
-### Live recording bundles
+### Recording bundles
+
+This covers live recordings and the lap files of a published split.
 
 Each `.bin` listed in `capture-manifest.json`, including the LMU opponent
 companion, is replaced by its zstd bytes under the same name: write a temporary
@@ -119,31 +121,33 @@ The index folder (`capture-manifest.json.opponent-index`) holds one compressed
 file per opponent lap. These files are derived from the recording: compression
 and recording moves do not copy them, and deleting the folder only causes a rebuild.
 
-Older app versions cannot read compressed bundle laps.
-
 ### Single-file recordings
 
-For a referenced `.bin` recording, compression:
+A single file, including the retained original of a published split, is replaced
+in the same way: verified zstd bytes under the same name. The database does not
+change. The path, decoded bytes, and content hash stay valid for provenance and
+for later splits.
 
-1. writes `<path>.bin.gz`;
-2. updates `sessions.rawFile` to the gzip path while preserving
-   `lapDetectorVersion`;
-3. removes the original `.bin`.
+Older versions wrote `<path>.bin.gz`, or gzip bytes under a `.bin` name. Both
+become zstd in place, so a `.bin.gz` file can hold zstd; readers detect the
+encoding from the leading bytes, never from the name. Files that are already
+compressed share a time budget per pass, and later passes continue with the rest.
 
-This order prevents a database row from pointing to a file that has not been
-written. A crash can leave both files; orphan cleanup removes the unreferenced
-one on a later pass.
+A damaged file stays as it is and does not stop the other files. The source and
+laps of a queued or running split are skipped until the split is published.
+Unreferenced files are compressed only when the user starts the compression.
+iRacing `.ibt` files stay byte-identical.
 
-`compressOrphanFile()` uses the same gzip format but does not update the
-database.
+When an active session, a pending recording migration, or an LMU opponent index
+that is still building makes a pass that the user started skip files, `POST /api/storage/compress` answers 409 `MOVE_ACTIVE` with the
+reason.
 
-Readers detect gzip and zstd from the leading bytes and decompress the original
-recorder byte stream before parsing. Compression does not change frame layout.
+### Downgrades
 
-Split-published lap files and their retained sources, plus queued/active split work, are
-excluded from recompression. Split publication does not retire or reclaim
-the monolithic recording.
-
+RaceIQ 0.29 and older cannot read zstd recordings. After a downgrade, compressed
+recordings do not open there, and RaceIQ 0.29 stores a zstd `.bin` once more as
+`.bin.gz`. The data is not lost: the current version reads the recordings again,
+and its next compression pass removes the extra gzip layer.
 
 ## Empty sessions
 
