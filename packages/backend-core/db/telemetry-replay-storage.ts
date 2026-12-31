@@ -1,4 +1,4 @@
-import { restoreParserBootstrap } from "../session-capture/parser-bootstrap";
+import { restoreParserBootstrap, resumeParserCheckpoint } from "../session-capture/parser-bootstrap";
 import { eq, and } from "drizzle-orm";
 import { readDb as db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
@@ -566,10 +566,10 @@ function openReplayFrame(game: ReplayGame, state: unknown, frameTimeMs: number |
 }
 
 function restoreLapParser(game: ReplayGame, state: unknown, record: Extract<SessionCaptureRecord, { kind: "parser-bootstrap" }>): unknown {
-  if (record.gameId !== game.id || record.formatVersion !== PARSER_BOOTSTRAP_VERSION || !game.restoreParserCheckpoint) {
+  if (record.gameId !== game.id || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
     throw new Error(`Parser checkpoint restore unavailable for ${game.id}`);
   }
-  return game.restoreParserCheckpoint(state, record.payload);
+  return resumeParserCheckpoint(game, state, record.payload);
 }
 
 type LapFrameObserver = (offset: number, packet: TelemetryPacket | null) => void;

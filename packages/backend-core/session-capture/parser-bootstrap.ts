@@ -15,6 +15,16 @@ export function restoreParserBootstrap(
   if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
     throw new Error(`Parser bootstrap does not match ${reader} game`);
   }
-  if (!game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-  return game.restoreParserCheckpoint(state, record.payload);
+  return resumeParserCheckpoint(game, state, record.payload);
+}
+
+/** Parser state for reading on in the recording the checkpoint was taken from. */
+export function resumeParserCheckpoint(
+  game: Pick<ServerGameAdapter, "id" | "resumeParserCheckpoint" | "restoreParserCheckpoint">,
+  state: unknown,
+  payload: Uint8Array,
+): unknown {
+  if (game.resumeParserCheckpoint) return game.resumeParserCheckpoint(state, payload);
+  if (!game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${game.id}`);
+  return game.restoreParserCheckpoint(state, payload);
 }

@@ -128,7 +128,7 @@ export function createLiveGameParserCodec(gameId: GameId): LiveGameParserCodec {
         },
         restoreState(payload) {
           const state = new F1StateAccumulator();
-          state.restoreCheckpoint(payload);
+          state.resumeCheckpoint(payload);
           return state;
         },
         parseFrame(frame, state, timestampMs) {
