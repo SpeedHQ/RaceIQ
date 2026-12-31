@@ -28,7 +28,7 @@ import { eq, inArray, like, and } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
 import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
-import { insertDemoChats, insertDemoRows, markOnboardingComplete, repairDemoDashboardAttribution } from "@raceiq/tooling-data/data/seed-db-demo";
+import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
 import { FIXTURES } from "@raceiq/test-support/data/fixture-paths";
@@ -188,8 +188,6 @@ async function main(): Promise<void> {
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();
   if (await seedRowCount()) {
-    const repaired = await repairDemoDashboardAttribution();
-    if (repaired) console.log(`[DB Seed] Restored dashboard attribution for ${repaired} demo laps.`);
     if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
     markOnboardingComplete();
     if (seedSnapshotState.restored) await insertDemoChats();
@@ -324,7 +322,6 @@ async function main(): Promise<void> {
     await insertDemoRows(profile.id, importedLapIds);
     console.log("[DB Seed] Demo rows ready.");
   }
-  await repairDemoDashboardAttribution();
   if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
   markOnboardingComplete();
   // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.

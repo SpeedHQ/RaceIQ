@@ -65,8 +65,6 @@ Seed is idempotent. Seeded sessions retain live `source` metadata (`NULL`); seed
 
 A default seed (every game, no fixture overrides) into a `DATA_DIR` without a database is cached under `node_modules/.cache/raceiq-db-seed/`, keyed by the seed's code and fixtures. Later seeds with unchanged inputs restore that snapshot, including after `--clean`, and only rebuild the LMU opponent index. A snapshot holds no chat memory: a restore keeps the `chat-memory.db` already in `DATA_DIR` and adds the demo chats to it, as an import does. Capture files are hardlinked where the volume allows. Pass `--no-cache` to import the fixtures instead; CI never uses the cache.
 
-Seeded laps include explicit demo-driver attribution so they appear on the personal dashboard. Running `bun run db:seed` again repairs missing attribution on existing seed-owned demo rows without reimporting recordings. This synthetic evidence remains local: seeding does not assign native capture origin, an account owner, or original activity identity, and it does not replace existing driver evidence or attribute real recordings. Session-duration attribution remains unavailable unless the recording provides it.
-
 ## Local Online services
 
 Source development uses the development leaderboard server set in `.env.development`. It never uses the production server or production credentials from the OS keystore.

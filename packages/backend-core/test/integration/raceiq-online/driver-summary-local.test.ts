@@ -20,7 +20,7 @@ function stints(attribution: "Self" | "Other" | "Mixed" | "Unknown"): DriverAttr
   return [segment(attribution, 0, 100)];
 }
 
-test("offline local summary and dashboard preserve Self-only metrics and non-personal attribution context", async () => {
+test("offline local summary and dashboard count every own lap except those someone else drove", async () => {
   const sessionId = await insertSession("local-metrics-car", "local-metrics-track", "acc", "race");
   const borrowedId = await insertSession("borrowed-metrics-car", "borrowed-metrics-track", "acc", "race", undefined, "others");
   const request = { from: "2025-05-12T12:00:00.000Z", to: "2025-05-12T12:10:00.000Z", gameId: "acc" as const };
@@ -45,10 +45,10 @@ test("offline local summary and dashboard preserve Self-only metrics and non-per
     await publishDashboardSession(candidate);
 
     const summary = await buildLocalDriverSummary(request);
-    expect(summary.summary.metrics).toMatchObject({ laps: 1, positiveLaps: 1, validLaps: 1, drivenSeconds: 60, validSeconds: 60 });
+    expect(summary.summary.metrics).toMatchObject({ laps: 2, positiveLaps: 2, validLaps: 2, drivenSeconds: 150, validSeconds: 150 });
     expect(summary.context).toEqual({ basis: "positive_lap_time",
-      other: { laps: 1, seconds: 70 }, mixed: { laps: 1, seconds: 80 }, unknown: { laps: 1, seconds: 90 } });
-    expect((await getDashboard(request)).totals).toMatchObject({ laps: 1, positiveLaps: 1, drivenSeconds: 60, validSeconds: 60 });
+      other: { laps: 1, seconds: 70 }, mixed: { laps: 1, seconds: 80 }, unknown: { laps: 0, seconds: 0 } });
+    expect((await getDashboard(request)).totals).toMatchObject({ laps: 2, positiveLaps: 2, drivenSeconds: 150, validSeconds: 150 });
   } finally {
     await deleteSession(sessionId);
     await deleteSession(borrowedId);

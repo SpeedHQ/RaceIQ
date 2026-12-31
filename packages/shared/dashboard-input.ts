@@ -9,12 +9,18 @@ export function dashboardStints(value: unknown): DriverAttributionStint[] {
   } catch { return []; }
 }
 
-/** Historical interval evidence is authoritative; a cached Self label alone is not proof. */
+const someoneElseDrove = (stints: readonly DriverAttributionStint[]) => stints.some((stint) => stint.attribution === "Other");
+
+/**
+ * Laps count as the driver's own unless the game shows someone else drove: most games never say who is driving.
+ * Callers pass only sessions marked as theirs. Online uploads need proof and do not use this rule.
+ */
 export function dashboardLapAttribution(
   lapStints: unknown, sessionStints: unknown, domain: unknown, start: unknown, end: unknown,
 ): "Self" | "Other" | "Mixed" | "Unknown" {
   const ownStints = dashboardStints(lapStints);
   const stints = ownStints.length ? ownStints : dashboardStints(sessionStints);
+  if (!someoneElseDrove(stints)) return "Self";
   if (typeof domain !== "string" || !domain || start == null || end == null) return "Unknown";
   return classifyLapAttribution(stints, Number(start), Number(end), domain);
 }
@@ -37,6 +43,16 @@ export interface DashboardDurationAttribution {
   unknownSeconds: number;
   selfObserved: boolean;
   coverage: "complete" | "partial" | "unavailable";
+}
+
+/** The stored attribution, with time nobody else is known to have driven counted as the driver's own. */
+export function dashboardOwnDuration(value: unknown, sessionStints: unknown, elapsedSeconds: number | null): DashboardDurationAttribution | null {
+  const stored = dashboardDurationAttribution(value);
+  if (stored?.otherSeconds || someoneElseDrove(dashboardStints(sessionStints))) return stored;
+  if (stored?.selfObserved && stored.unknownSeconds === 0) return stored;
+  const seconds = elapsedSeconds ?? (stored ? stored.selfSeconds + stored.unknownSeconds : null);
+  if (seconds === null) return stored;
+  return { selfSeconds: seconds, otherSeconds: 0, unknownSeconds: 0, selfObserved: true, coverage: "complete" };
 }
 
 export function dashboardDurationAttribution(value: unknown): DashboardDurationAttribution | null {

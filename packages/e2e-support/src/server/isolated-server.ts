@@ -39,7 +39,9 @@ export class IsolatedServer {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
       if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Runtime exited before ready: ${this.logs.slice(-12).join("")}`);
-      try { if ((await fetch(url)).ok) return; } catch { /* Startup has not bound its listener yet. */ }
+      // HTTP answers before the UDP port is open; this line is logged after both.
+      const listening = this.logs.slice(this.backendLogStart).join("").includes("RaceIQ Server is ready!");
+      try { if (listening && (await fetch(url)).ok) return; } catch { /* Startup has not bound its listener yet. */ }
       await delay(200);
     }
     throw new Error(`Runtime readiness timed out: ${url}\n${this.logs.slice(-12).join("")}`);

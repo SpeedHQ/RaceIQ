@@ -16,6 +16,10 @@ import { resolve } from "node:path";
 import { getLmuOpponentProcessingBySource } from "../session-capture/lmu-opponent-index-runtime";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
 const localOriginalOwner = sql`(${sessions.ownerUserId} IS NULL OR ${sessions.ownerUserId} = (SELECT ${localAccountOwner.onlineUserId} FROM ${localAccountOwner} WHERE ${localAccountOwner.id} = 1))`;
+/** A lap counts as the driver's own unless the game shows someone else drove: most games never say who is driving. */
+const ownLap = sql`(${laps.driverAttribution} = 'Self' OR (COALESCE(${laps.driverAttribution}, 'Unknown') = 'Unknown' AND NOT EXISTS (
+  SELECT 1 FROM json_each(COALESCE(NULLIF(${laps.driverAttributionStints}, '[]'), ${sessions.driverAttributionStints}, '[]')) AS stint
+  WHERE json_extract(stint.value, '$.attribution') = 'Other')))`;
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
 
@@ -61,7 +65,7 @@ interface LapStats {
 
 
 export async function getLapStats(gameId?: GameId): Promise<LapStats> {
-  const owned = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${laps.driverAttribution} = 'Self'`;
+  const owned = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${ownLap}`;
   const whereClause = gameId ? sql`WHERE sessions.game_id = ${gameId} AND ${owned}` : sql`WHERE ${owned}`;
   const carIdentity = sql`sessions.car_id`;
   const trackIdentity = sql`sessions.track_id`;
@@ -169,7 +173,7 @@ export async function getSessionLaps(gameId: GameId, sessionId: number): Promise
  */
 export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string, routeId?: string): Promise<LapMeta[]> {
   const filters = [
-    eq(sessions.gameId, gameId), eq(sessions.ownership, "mine"), localOriginalOwner, eq(laps.driverAttribution, "Self"),
+    eq(sessions.gameId, gameId), eq(sessions.ownership, "mine"), localOriginalOwner, ownLap,
   ];
   if (carId != null) filters.push(eq(sessions.carId, carId));
   if (trackId != null) filters.push(eq(sessions.trackId, trackId));

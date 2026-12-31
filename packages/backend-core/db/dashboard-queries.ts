@@ -9,7 +9,7 @@ import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCarTotal, DashboardCalendarBucket, DashboardFavourite, DashboardRecentSession, DashboardSessionLap, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { findAcEvoFreeRoamRoute, runSectorTimes, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
-import { dashboardLapAttribution, dashboardHasSelfStint, dashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
+import { dashboardLapAttribution, dashboardHasSelfStint, dashboardOwnDuration } from "@raceiq/shared/dashboard-input";
 
 const DAY_MS = 86_400_000;
 const BUCKET_MS = 900_000;
@@ -61,7 +61,7 @@ function selectPersonalHistory(database: InstanceType<typeof Database>, bounds: 
     if (dashboardLapAttribution(lap.driver_attribution_stints, lap.session_stints,
       lap.source_clock_domain, lap.source_lap_start_ms, lap.source_lap_end_ms) === "Self") insertLap.run(n(lap.id));
   }
-  const withoutOwnLaps = database.prepare(`SELECT s.id,s.driver_attribution_stints,p.duration_attribution_json
+  const withoutOwnLaps = database.prepare(`SELECT s.id,s.driver_attribution_stints,p.duration_attribution_json,p.duration_status,p.elapsed_seconds
     FROM temp.dashboard_history_sessions hs
     JOIN main.sessions s ON s.id=hs.session_id
     LEFT JOIN main.dashboard_summary_state st ON st.session_id=s.id
@@ -71,7 +71,8 @@ function selectPersonalHistory(database: InstanceType<typeof Database>, bounds: 
     .all() as Row[];
   const removeSession = database.prepare("DELETE FROM temp.dashboard_history_sessions WHERE session_id=?");
   for (const row of withoutOwnLaps) {
-    const duration = dashboardDurationAttribution(row.duration_attribution_json);
+    const duration = dashboardOwnDuration(row.duration_attribution_json, row.driver_attribution_stints,
+      row.duration_status === "available" ? nullableNumber(row.elapsed_seconds) : null);
     if (!(duration?.selfObserved && duration.coverage !== "unavailable")
       && !dashboardHasSelfStint(row.driver_attribution_stints)) removeSession.run(n(row.id));
   }
@@ -258,7 +259,7 @@ function createDashboardExecute(database: InstanceType<typeof Database>): Dashbo
 function selectPersonalSessions(database: InstanceType<typeof Database>, { execute, bounds }: DashboardRead): number | null {
   database.exec("DELETE FROM temp.dashboard_personal_laps; DELETE FROM temp.dashboard_personal_sessions;");
   const sessions = execute({
-    sql: `SELECT s.id,s.driver_attribution_stints,p.duration_attribution_json,p.session_type,p.lap_count,
+    sql: `SELECT s.id,s.driver_attribution_stints,p.duration_attribution_json,p.duration_status,p.elapsed_seconds,p.session_type,p.lap_count,
           st.metadata_dirty,st.deleted,st.processor_version,p.processor_version summary_processor_version,
           st.source_revision,st.published_revision,p.source_revision summary_source_revision
         FROM main.dashboard_session_index si JOIN main.sessions s ON s.id=si.session_id
@@ -273,7 +274,8 @@ function selectPersonalSessions(database: InstanceType<typeof Database>, { execu
   const insertSession = database.prepare("INSERT INTO temp.dashboard_personal_sessions VALUES (?,?,?,?)");
   let remainingLaps = MAX_FALLBACK_LAPS;
   for (const row of sessions) {
-    const duration = dashboardDurationAttribution(row.duration_attribution_json);
+    const duration = dashboardOwnDuration(row.duration_attribution_json, row.driver_attribution_stints,
+      row.duration_status === "available" ? nullableNumber(row.elapsed_seconds) : null);
     const personalDuration = duration?.selfObserved && duration.coverage !== "unavailable" ? duration.selfSeconds : null;
     const current = row.metadata_dirty === 0 && row.deleted === 0
       && row.processor_version === DASHBOARD_PROCESSOR_VERSION && row.summary_processor_version === DASHBOARD_PROCESSOR_VERSION

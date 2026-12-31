@@ -14,7 +14,7 @@ import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { readOriginalActivitySourceProof, type OriginalActivitySourceProof } from "@raceiq/db/original-activity-queries";
 import { readClient } from "@raceiq/db";
-import { dashboardLapAttribution, dashboardHasSelfStint, dashboardStints, dashboardDurationAttribution, type DashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
+import { dashboardLapAttribution, dashboardHasSelfStint, dashboardStints, dashboardOwnDuration, type DashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 
 type Row = Record<string, unknown>;
 type Attribution = "Self" | "Other" | "Mixed" | "Unknown";
@@ -100,7 +100,8 @@ async function readSourceLaps(ownerUserId: string | null, source: Pick<typeof re
       ownerUserId: nullableString(raw.owner_user_id), ownership: String(raw.ownership),
       sessionAttribution: nullableString(raw.session_attribution), sessionStints,
       elapsedSeconds: nullableNumber(raw.elapsed_seconds), durationStatus: String(raw.duration_status ?? "unavailable"),
-      durationAttribution: dashboardDurationAttribution(raw.duration_attribution_json),
+      durationAttribution: dashboardOwnDuration(raw.duration_attribution_json, sessionStints,
+        raw.duration_attribution_json != null && raw.duration_status === "available" ? nullableNumber(raw.elapsed_seconds) : null),
       sessionHasPersonalLap: number(raw.personal_session_laps) > 0,
       trackLengthMeters: nullableNumber(raw.track_length_meters), lapId: nullableNumber(raw.lap_id), lapGuid: nullableString(raw.lap_guid),
       lapTime: number(raw.lap_time), valid: number(raw.is_valid) === 1, invalidReason: nullableString(raw.invalid_reason),

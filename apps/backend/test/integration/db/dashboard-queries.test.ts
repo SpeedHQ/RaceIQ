@@ -1,3 +1,4 @@
+import { getLapMetaForProfileScope } from "@raceiq/backend-core/db/lap-read-queries";
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
@@ -1034,6 +1035,25 @@ test("another driver's laps in a shared session never become personal bests or l
   await expectOwnLapsOnly();
   await publishWithTrackLength(shared, null);
   await expectOwnLapsOnly();
+});
+
+test("sessions recorded before driver evidence was kept stay on the driver's dashboard", async () => {
+  const period: DashboardRequest = { from: "2097-11-10T00:00:00.000Z", to: "2097-11-20T00:00:00.000Z", gameId: GT7 };
+  const old = await addSession(GT7, "2097-11-12T10:00:00.000Z", "mine", "old-car", "old-track");
+  await addLap(old, 1, 90, true, "2097-11-12T10:05:00.000Z");
+  await db.update(sessions).set({ driverAttribution: null, driverAttributionStints: null }).where(eq(sessions.id, old)).run();
+  await db.update(laps).set({ driverAttribution: null, driverAttributionStints: null, sourceClockDomain: null, sourceLapStartMs: null, sourceLapEndMs: null })
+    .where(eq(laps.sessionId, old)).run();
+
+  const expectOldSession = async () => {
+    const actual = await getDashboard(period);
+    expect(actual.totals).toMatchObject({ sessions: 1, laps: 1, bestLapSeconds: 90 });
+    expect(actual.recentSessions).toMatchObject([{ id: old, lapCount: 1 }]);
+    expect(await getLapMetaForProfileScope(GT7, "old-car", "old-track")).toMatchObject([{ sessionId: old, lapTime: 90 }]);
+  };
+  await expectOldSession();
+  await publishWithTrackLength(old, null);
+  await expectOldSession();
 });
 
 test("dashboard HTTP names the latest session, personal bests, and cars", async () => {
