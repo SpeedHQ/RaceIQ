@@ -9,7 +9,7 @@ All types, limits, criteria (A), edge cases (E) and scenarios (T) are defined in
 ## Approach
 
 - **Capture:** Windows Graphics Capture of the game window, in the Tauri shell. It needs no injection into the game.
-- **OCR:** two PP-OCR recognition models from PaddleOCR (Apache-2.0), run in the shell through ONNX Runtime with the Rust `ort` crate, one thread each. Each game has its own layout: row and column ratios within the chosen region, so text detection is not needed.
+- **OCR:** two PP-OCR recognition models from PaddleOCR (Apache-2.0), run in the shell through ONNX Runtime with the Rust `ort` crate, one thread each. **Use the CPU provider only and do not enable the crate's `api-22` feature or its automatic device selection.** With `ort` 2.0.0-rc.15 on a Mac, that default returned wrong text without an error: `-4.0` was read as `-40`. Each game has its own layout: row and column ratios within the chosen region, so text detection is not needed.
   - Gap cells use the English PP-OCRv5 mobile model (`en_PP-OCRv5_rec_mobile`, 7.9 MB). It keeps signs and digits that the other model loses.
   - All other cells use the PP-OCRv4 mobile model (`ch_PP-OCRv4_rec_infer`, 10.9 MB). PP-OCRv5 read far fewer names correctly in a 300-row test: 34 against 220.
   - Gaps, positions, car numbers and visible penalties are read twice a second, names once a second. Cells are not skipped when they look unchanged: a test could not show that this catches every change.
@@ -47,6 +47,8 @@ Overhead of both models together, measured on an Apple M5 with one thread and ev
 | Time to read one board | 79 ms | 166 ms |
 | CPU, share of one core | 16% | 34% |
 
+A Rust test on the same images gave 74 ms and 165 ms, so Rust and Python take the same time: both spend it in ONNX Runtime. The Rust test used about 90 to 100 MB of memory and matched the Python text in 1,291 of 1,320 gap cells; the differences checked were the player's own `--` cell. About half the Mac's speed comes from an Arm-only optimization, so a Windows PC may be slower for each core.
+
 Both models add about 240 MB of memory in the Python test and load in under 0.1 s. Model files add 19 MB to the installer, plus ONNX Runtime. The planned schedule reads names half as often, so it costs less than this. Capture cost and Windows speed are not measured. If AC Evo exceeds A7 on a typical Windows PC, reduce it to one read per second before anything else, and recheck A2.
 
 ## Tasks
@@ -65,11 +67,12 @@ B2 and B3 can run in parallel after B1. The main session owns integration and ru
 ### B0: feasibility check, stop or go
 
 1. For each game, collect at least 20 full-screen race screenshots: 1080p, 1440p, 4K and ultrawide if available, SDR and HDR, bright and dark tracks, 1- and 2-digit positions, lapped cars, penalties, and gaps over 10 s and 60 s.
-2. For AC Evo, record the leaderboard in at least three places on screen, and check whether its size, shape or number of rows can also change. Measure how far the box can be off before reads fail. If a driver cannot place it that accurately by hand, add automatic snapping to the board and update the plan first.
-3. Confirm the assumptions listed under "Board facts" in the contract. For Forza penalties, record video from the moment one appears until it is served, in both unit settings.
-4. Capture each game in borderless and full-screen modes with a throwaway program.
-5. Record a 30 s race clip for each game and label it. Compare single reads with voting, and tune the limits in contract rules 8 and 9 on it. Repeated errors, such as a missing apostrophe, are not expected to improve.
-6. Run recognition on the labelled images, and time it on a typical Windows PC.
+2. Record what `IsRaceOn` reports in each game during pause, menus, loading, replay and the results screen.
+3. For AC Evo, record the leaderboard in at least three places on screen, and check whether its size, shape or number of rows can also change. Measure how far the box can be off before reads fail. If a driver cannot place it that accurately by hand, add automatic snapping to the board and update the plan first.
+4. Confirm the assumptions listed under "Board facts" in the contract. For Forza penalties, record video from the moment one appears until it is served, in both unit settings.
+5. Capture each game in borderless and full-screen modes with a throwaway program.
+6. Record a 30 s race clip for each game and label it. Compare single reads with voting, and tune the limits in contract rules 8 and 9 on it. Repeated errors, such as a missing apostrophe, are not expected to improve.
+7. Run recognition on the labelled images, and time it on a typical Windows PC.
 
 Go if capture works in the default display mode, no wrong gap passes the validation rules, and at least 95% of readable gaps pass. Decide for each game separately. The Forza screenshots must use the time interval, with one set in the distance interval. If a game fails, stop and report before building its part.
 
@@ -90,6 +93,7 @@ Add the contract types, with a schema for `ScreenStandingsRead`, and the setting
 - New `standings` module beside `radio`. Follow `radio/client.rs` for calling the backend.
 - Keep OCR free of Windows APIs, so its fixture tests run on every platform. Only the capture file is Windows-only.
 - Poll the config. While `capture` is false, hold no capture session and no loaded model.
+- Add a fixture test that compares recognized text, including signs and decimal points, so a runtime or device change cannot silently change results.
 - Run a requested test on the snapshot in memory with the same layout and recognition code as live reads.
 - One layout per game. Forza: mask the crown before reading the name. AC Evo: read the gap color, find the penalty box by its red color, and set `offLap` from the name color once B0 confirms its meaning.
 - Bundle both recognition models and their license notice in the Windows installer. Record the size increase in the pull request.
@@ -97,6 +101,7 @@ Add the contract types, with a schema for `ScreenStandingsRead`, and the setting
 
 ### B3: endpoints and validation
 
+- One function decides the reading gate from the latest packet and settings. The config, reads and status endpoints all use it.
 - `validateScreenRead(read, playerPosition)` implements contract rules 1 to 7. The state holder implements rules 8 to 11, including voting and the gap outlier check, and rejects old sequences.
 - Follow the package's Effect patterns for errors and the snapshot's expiry.
 - Add tests for the malformed text cases E3 and E4. T1 covers the rest.

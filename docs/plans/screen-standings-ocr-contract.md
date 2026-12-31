@@ -70,7 +70,7 @@ The shell and the client use the backend's existing loopback server and access c
 | Operation | Caller | Purpose |
 |---|---|---|
 | `GET /api/live/screen-standings/config` | shell, every 2 s | `{ gameId, capture, region, snapshotRequestId, test }`, where `test` is `{ testId, requestId, region }` or null |
-| `POST /api/live/screen-standings/reads` | shell, at most 2 per second | one `ScreenStandingsRead` |
+| `POST /api/live/screen-standings/reads` | shell, at most 2 per second | one `ScreenStandingsRead`; returns `{ capture }`, so the shell stops on its next read when the gate closes |
 | `PUT /api/live/screen-standings/snapshot/:requestId` | shell | PNG of the window, at most 10 MB |
 | `POST /api/live/screen-standings/snapshot` | client | returns `{ requestId }` |
 | `GET /api/live/screen-standings/snapshot/:requestId` | client | PNG, or 404 until it is ready |
@@ -79,7 +79,7 @@ The shell and the client use the backend's existing loopback server and access c
 | `GET /api/live/screen-standings/tests/:testId` | client | the read, or 404 until it is ready |
 | `GET /api/live/screen-standings/status` | client | `ScreenStandingsStatus` |
 
-`capture` is true only when the setting is on, a region is set for that game, and a live race is running in it. Bad bodies return 400, an unknown snapshot id 404, and an oversized snapshot 413. The backend keeps one snapshot and one test, and drops them after 5 minutes. The shell keeps its copy of the latest snapshot in memory for the same time, so a test needs no second capture. An unknown test id returns 404.
+`capture` is true only while the reading gate below is open. Bad bodies return 400, an unknown snapshot id 404, and an oversized snapshot 413. The backend keeps one snapshot and one test, and drops them after 5 minutes. The shell keeps its copy of the latest snapshot in memory for the same time, so a test needs no second capture. An unknown test id returns 404.
 
 ```ts
 interface ScreenStandingsRead {
@@ -130,6 +130,19 @@ type ScreenPenalty = { kind: "time"; seconds: number } | { kind: "drive-through"
 Forza example: player position 9, `+0.1` on row 8 and `-0.2` on row 10 gives position 8, `DriverAhead12`, ahead, 0.1 and position 10, `DriverBehind34`, behind, 0.2.
 
 AC Evo example: player position 4 gives, among others, position 3, `Alex Example`, ahead, 0.3; position 5, behind, 10.1; and position 12, `Sam Sample`, ahead on track, 16.6, with a 5.0 s penalty.
+
+## When RaceIQ reads
+
+Telemetry decides when to read, not the picture. The gate is open only when all of these are true:
+
+- the setting is on and a region is set for that game;
+- the latest packet has `IsRaceOn` 1. For AC Evo this means the game status is live, not paused, replay or off;
+- that packet is less than 1 second old;
+- `RacePosition` is above 0, and AC Evo's session type is a race.
+
+The backend checks the gate again for every read it receives and ignores reads that arrive while it is closed. Closing the gate clears all accepted cars at once, so nothing from before a pause, menu, loading screen or replay is spoken after it. When it opens again, rule 8 needs two agreeing reads before a gap is used.
+
+The validation rules still apply while the gate is open, because the board can be hidden or covered during live driving.
 
 ## Validation rules
 
@@ -189,7 +202,10 @@ A8 does not cover the driver's own AI provider: names in an engineer answer reac
 | ID | Case | Expected |
 |---|---|---|
 | E1 | Player leads or is last | the missing side is null and the engineer says there is no car there |
-| E2 | Board hidden, menu, replay or loading screen | null after 3 s; status `unreadable` |
+| E2 | Board hidden or covered while driving | null after 3 s; status `unreadable` |
+| E27 | Pause, menu, loading screen, replay, or between sessions | the gate closes, all cars are cleared at once, capture stops; status `waiting-for-race` |
+| E28 | A read taken just before a pause arrives after it | ignored |
+| E29 | The game still reports live while a menu or replay covers the board | rejected by the validation rules; status `unreadable` |
 | E3 | Lapped car or other text in the gap column | that side is null |
 | E4 | Lost sign or decimal point, such as `0-7` or `07` | rejected |
 | E5 | Overtake while telemetry and the board disagree | nothing is published until they agree |
@@ -219,7 +235,7 @@ A8 does not cover the driver's own AI provider: names in an engineer answer reac
 
 | ID | Setup and action | Covers |
 |---|---|---|
-| T1 | Real backend, recorded Forza and AC Evo race replays, reads posted in step with it; ask the engineer for gaps and check callouts | A1, A4, A9, A10, A11, E1, E3, E4, E5, E10, E13, E14, E15, E16, E17, E18, E19, E20, E21, E22, E23, E24, E25 |
+| T1 | Real backend, recorded Forza and AC Evo race replays, reads posted in step with it; ask the engineer for gaps and check callouts | A1, A4, A9, A10, A11, E1, E3, E4, E5, E10, E13, E14, E15, E16, E17, E18, E19, E20, E21, E22, E23, E24, E25, E27, E28, E29 |
 | T2 | Windows: a test window shows the labelled screenshots; the real shell captures, reads and posts to a real backend, then plays the labelled race clips | A1, A2, A3, A9, A10, A12, E2, E13, E6, E7, E9, E12 |
 | T3 | Browser: turn the setting on, move and resize the box on a snapshot with the mouse and the keyboard, test it, save, reload | A5, A6, E11, E26 |
 | T4 | Windows with each game: one full race, SDR and HDR, with CPU and frame rate measured with the feature on and off | A2, A7, E2, E8 |
