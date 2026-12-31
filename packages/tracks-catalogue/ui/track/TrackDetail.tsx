@@ -5,10 +5,13 @@ import { TrackPhoto } from "@raceiq/client-platform/track-photo/TrackPhoto";
 import { drawTrack, trackView } from "@raceiq/client-platform/canvas/draw-track";
 import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useGameId } from "@raceiq/client-platform/stores/game";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { Button } from "@raceiq/client-ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
+import { LEADERBOARD_GAME_IDS } from "@raceiq/online/contracts/leaderboard";
+import { Leaderboard } from "../leaderboard/Leaderboard";
 import { isDevelopment } from "../env";
 import { fetchSectorBounds, fetchTrackBoundaries, fetchTrackLaps, fetchTrackOutline, fetchTrackSectors } from "../rpc";
 import { AccTrackSetups } from "./acc/AccTrackSetups";
@@ -99,7 +102,7 @@ export function TrackDetail({
     setEditingSectors,
     setSavingSectors,
   });
-  const validTabs = trackDetailTabs(gameId, isDevelopment);
+  const validTabs = trackDetailTabs(gameId, isDevelopment, useFeatureFlag("leaderboard") && LEADERBOARD_GAME_IDS.has(gameId ?? ""));
   // The tab is the route — the URL owns it, not this component. A tab the
   // current game doesn't have falls back to info rather than rendering blank.
   const activeTab: TrackDetailTab = (validTabs as readonly string[]).includes(tab) ? (tab as TrackDetailTab) : "info";
@@ -270,6 +273,8 @@ export function TrackDetail({
                   ? trackLaps.length > 0 ? `${m.label_laps()} (${trackLaps.length})` : m.label_laps()
                   : tab === "info"
                     ? m.track_detail_info_tab()
+                    : tab === "leaderboard"
+                      ? m.leaderboard_title()
                       : tab === "setups"
                         ? m.track_detail_setup_tab()
                         : m.trackdetail_debug_tab()}
@@ -325,6 +330,10 @@ export function TrackDetail({
             setEditS2={setEditS2}
           />
         </div>
+      ) : activeTab === "leaderboard" && gameId ? (
+        <div className="@3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-auto">
+          <Leaderboard key={track.id} gameId={gameId} trackId={track.id} />
+        </div>
       ) : (
         <div className="flex shrink-0 flex-col gap-4 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:shrink @3xl/workspace:overflow-hidden">
           <div className="flex flex-col gap-4 @3xl/workspace:min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-hidden">
@@ -376,7 +385,7 @@ export function TrackDetail({
 
               <div className={`@3xl/workspace:min-h-0 @3xl/workspace:flex-1 ${activeTab === "laps" ? "@3xl/workspace:overflow-hidden" : "@3xl/workspace:overflow-auto"} ${activeTab === "setups" ? "hidden" : ""}`}>
 
-                {activeTab === "laps" && <TrackLaps track={track} laps={trackLaps} onRefresh={() => void refetchLaps()} title={m.label_laps()} showCommunity />}
+                {activeTab === "laps" && <TrackLaps track={track} laps={trackLaps} onRefresh={() => void refetchLaps()} title={m.label_laps()} />}
               </div>
             </div>
           </div>

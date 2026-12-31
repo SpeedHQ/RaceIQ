@@ -5,6 +5,7 @@ import { captureConsole } from "@raceiq/backend-core/runtime/logger";
 import { closeDb } from "@raceiq/db";
 import { disableDashboardProtection, resetDashboardPassword } from "./runtime/auth-cli";
 import { systemSummary } from "./runtime/system-summary";
+import { bootServer } from "./runtime/boot";
 
 captureConsole();
 console.log(`[System] ${systemSummary()}`);
@@ -19,6 +20,5 @@ if (process.argv.slice(2)[0] === "auth") {
   }
   process.exit(0);
 } else {
-  const { bootServer } = await import("./runtime/boot");
   await bootServer();
 }

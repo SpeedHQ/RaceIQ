@@ -5,7 +5,7 @@ import { TrackLaps } from "../../ui/track/detail/TrackLaps";
 import { desktopHalf, renderPages, THREE_SESSIONS, trackInfo, trackLaps } from "../support/tracks-page";
 
 async function openLaps(laps: TrackLap[], onRefresh = () => {}) {
-  const view = await renderPages("fm-2023", "/laps", { laps: () => <TrackLaps track={trackInfo()} laps={laps} onRefresh={onRefresh} title="Laps" showCommunity={false} /> });
+  const view = await renderPages("fm-2023", "/laps", { laps: () => <TrackLaps track={trackInfo()} laps={laps} onRefresh={onRefresh} title="Laps" /> });
   const page = within(desktopHalf(view.container));
   return {
     ...view,

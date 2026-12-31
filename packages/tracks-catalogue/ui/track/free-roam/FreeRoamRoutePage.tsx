@@ -126,7 +126,7 @@ function RouteView({
         <RouteInfoPane FreeRoamRouteScene={FreeRoamRouteScene} scene={scene} map={map} kind={kind} routeId={routeId} route={route} track={track} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col @3xl/workspace:overflow-hidden">
-          <TrackLaps track={track} laps={laps} onRefresh={onRefresh} title={m.time_attack_col_runs()} showCommunity={false} freeRoamRuns />
+          <TrackLaps track={track} laps={laps} onRefresh={onRefresh} title={m.time_attack_col_runs()} freeRoamRuns />
         </div>
       )}
     </div>

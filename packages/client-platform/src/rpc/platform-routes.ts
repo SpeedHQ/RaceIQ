@@ -20,6 +20,7 @@ type AccessChoice = { password: string | null; exposureConfirmed: boolean; langu
 export type AuthStatus = {
   pending: boolean;
   protected: boolean;
+  method: "discord" | "password" | "none" | null;
   authenticated: boolean;
   csrf: string | null;
   upgrade: boolean;
@@ -138,7 +139,6 @@ export type PlatformRoutes = Hono<BlankEnv, {
   "/api/tunes/:id": { $put: Endpoint<Id & { json: any }>; $delete: Endpoint<Id & { query: { confirmInUse?: "true" } }> };
   "/api/tunes/:id/duplicate": { $post: Endpoint<Id> };
   "/api/catalog/tunes": { $get: Endpoint<{ query: NoInput }> };
-  "/api/laptimes": { $get: Endpoint<NoInput> };
   "/api/voice-chat/models": { $get: Endpoint<NoInput, VoiceChatModelStatus> };
   "/api/voice-chat/models/install": { $post: Endpoint<NoInput, VoiceChatModelStatus> };
   "/api/race-engineer/ask": { $post: Endpoint<{ json: { text: string } }>; $delete: Endpoint<NoInput> };

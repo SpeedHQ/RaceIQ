@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 
 export const queryKeys = {
+  raceIqOnlineState: (accountEpoch: string | null) => ["raceiq-online", "state", accountEpoch] as const,
   laps: ["laps"] as const,
   iracingIncidentReport: (sessionId: number | null) => ["laps", "iracing-incidents", sessionId] as const,
   settings: ["settings"] as const,

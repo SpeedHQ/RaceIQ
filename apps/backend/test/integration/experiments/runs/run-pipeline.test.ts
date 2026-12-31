@@ -6,6 +6,7 @@ import { onExperimentRunEvent, type ExperimentRunEvent } from "@raceiq/backend-c
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { db } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { experiments, laps, sessions } from "@raceiq/db/schema";
@@ -193,14 +194,14 @@ describe("experiment runs through the live pipeline (AC Evo)", () => {
     pipeline = gameStarts(adapter);
     const run = await postRun(`/api/experiments/${id}/runs`, { targetLaps: 3 });
     await postRun(`/api/experiments/runs/${run.id}/confirm-setup`, { versionId: v1 });
-    await db.run(sql`CREATE TRIGGER fail_run_update BEFORE UPDATE OF last_lap_id ON experiment_runs BEGIN SELECT json('unreadable'); END`);
+    await withDatabaseWrite(() => db.run(sql`CREATE TRIGGER fail_run_update BEFORE UPDATE OF last_lap_id ON experiment_runs BEGIN SELECT json('unreadable'); END`));
     try {
       await drive({ from: 2, laps: [90] });
       const { id: sessionId } = (await db.select({ id: sessions.id }).from(sessions).get())!;
       await adapter.drainLapWrites(sessionId);
       expect(await db.$count(laps)).toBe(1);
     } finally {
-      await db.run(sql`DROP TRIGGER fail_run_update`);
+      await withDatabaseWrite(() => db.run(sql`DROP TRIGGER fail_run_update`));
     }
     await drive({ from: 3, laps: [90.2] });
     expect((await openRun())!.cleanLaps).toBe(2);

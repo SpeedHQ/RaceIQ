@@ -7,6 +7,8 @@ import { migrations } from "../migrations";
 import { pendingMigrations } from "../migration-plan";
 import { applyMigration } from "../apply-migration";
 
+export { relocateMigrationHistory } from "../migration-plan";
+
 /** On Linux `copyFile` can wait for the source to reach the disk, which took over 20 seconds on a busy CI runner. */
 async function copyDatabase(source: string, target: string): Promise<void> {
   await writeFile(target, await readFile(source));

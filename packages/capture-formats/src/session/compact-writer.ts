@@ -1,6 +1,5 @@
 import { open, rm } from "node:fs/promises";
-import type { SessionCaptureRecord } from "./framing";
-import { encodeMetaRecord } from "./meta-record";
+import { encodeSessionMetadataRecord, type SessionCaptureRecord } from "./framing";
 import {
   CHUNK_PAYLOAD_BYTES, CHUNK_RECORDS, COMPACT_FILE_HEADER_BYTES, encodeChunk, encodeFileHeader, encodeIndex, GROUP_ENTRY_BYTES,
   MAX_CHUNK_GROUPS, MAX_RECORD_BYTES, ORDER_EXTENDED_FRAME, ORDER_METADATA, SIDE_LENGTHS_BYTES, WORD_BYTES, wordCount, type CompactChunk,
@@ -159,7 +158,7 @@ export class CompactCaptureEncoder {
       throw new RangeError(`Capture record at ${record.offset} is out of order`);
     }
     if (record.kind === "frame") return this.appendFrame(record);
-    const bytes = encodeMetaRecord(record);
+    const bytes = encodeSessionMetadataRecord(record);
     if (bytes.length > MAX_RECORD_BYTES + COMPACT_FILE_HEADER_BYTES || bytes.length !== record.endOffset - record.offset) {
       throw new RangeError(`Capture metadata at ${record.offset} does not match its length`);
     }

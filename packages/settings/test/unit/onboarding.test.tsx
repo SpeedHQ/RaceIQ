@@ -72,7 +72,9 @@ test("each step takes focus, says where it is, and Back keeps the answer", async
   const { open } = serveWizard();
   const { user } = await open(0);
   await user.click(await screen.findByRole("button", { name: "Get Started" }));
-  await user.click(button("Next"));
+  expect(button("Next").disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: /^Stay offline/ }));
+  await user.click(button("Continue offline"));
   const title = screen.getByRole("heading", { name: "What's your name?" });
   expect(document.activeElement).toBe(title);
   expect(document.getElementById(title.getAttribute("aria-describedby")!)?.textContent).toBe("2 of 11");
@@ -81,6 +83,26 @@ test("each step takes focus, says where it is, and Back keeps the answer", async
   await user.click(button("Next"));
   await user.click(button("Back"));
   await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Driver name").value).toBe("Ada"));
+});
+
+test("without online features the first step only asks how this PC is protected", async () => {
+  setFeatureFlags({ ...flags, leaderboard: false });
+  const { user } = await serveWizard().open(1);
+  expect(await screen.findByRole("heading", { name: "Access & security" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: /Discord/ })).toBeNull();
+  await user.click(button("Next"));
+  expect(screen.getByRole("heading", { name: "What's your name?" })).toBeDefined();
+});
+
+test("without online features a Discord session goes through setup without the sharing step", async () => {
+  setFeatureFlags({ ...flags, leaderboard: false });
+  const { user } = await serveWizard().open(1, { method: "discord" });
+  expect(await screen.findByRole("heading", { name: "Access & security" })).toBeDefined();
+  await user.click(button("Next"));
+  await user.type(screen.getByLabelText("Driver name"), "Ada");
+  expect(button("Next").disabled).toBe(false);
+  await user.click(button("Back"));
+  expect(screen.getByRole("heading", { name: "Access & security" })).toBeDefined();
 });
 
 test("the units preview follows the choice", async () => {
@@ -139,16 +161,17 @@ test("a returning driver reads why setup is shown, and finds the earlier answers
   expect(await screen.findByRole("heading", { name: "Welcome to RaceIQ 1.0" })).toBeDefined();
   expect(screen.getByText(/laps and settings are kept/)).toBeDefined();
   await user.click(button("Get Started"));
-  await user.click(button("Next"));
+  await user.click(screen.getByRole("button", { name: /^Stay offline/ }));
+  await user.click(button("Continue offline"));
   expect(screen.getByLabelText<HTMLInputElement>("Driver name").value).toBe("Ada");
   await user.click(button("Next"));
-  expect(screen.getByRole("switch", { name: "Assetto Corsa Competizione" }).getAttribute("aria-checked")).toBe("false");
+  expect((await screen.findByRole("switch", { name: "Assetto Corsa Competizione" })).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("switch", { name: "Le Mans Ultimate" }).getAttribute("aria-checked")).toBe("true");
   await user.click(button("Next"));
   await screen.findByRole("heading", { name: "Choose your steering wheel" });
   await user.click(button("Next"));
   expect(preview().getByText("mph")).toBeDefined();
-  expect(calls.filter(({ method }) => method === "PUT").map(({ body }) => body)).toEqual([{ gamesChosen: true, hiddenGames: ["acc"] }]);
+  expect(calls.filter(({ method }) => method === "PUT").map(({ body }) => body)).toEqual([{ driverName: "Ada" }, { gamesChosen: true, hiddenGames: ["acc"] }]);
 });
 
 test("a returning driver whose recordings did not all move sees the notice and can go on", async () => {

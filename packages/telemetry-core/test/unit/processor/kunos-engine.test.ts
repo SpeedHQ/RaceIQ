@@ -72,6 +72,7 @@ describe("Kunos line crossing", () => {
     expect(completed!.packets.slice(-2).map(frame => frame.CurrentLap)).toEqual([92.420, 0.052]);
     expect(next!.byteOffset).toBe(9_300);
     expect(next!.packets.slice(0, 3).map(frame => frame.CurrentLap)).toEqual([92.446, 0.052, 0.307]);
+    expect(completed!.nextLapStart).toBe(next!.packets[0]);
   });
 
   test("a capture ending between the crossing and the clock reset interpolates the lap time at the line", async () => {

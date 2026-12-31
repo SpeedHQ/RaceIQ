@@ -16,7 +16,7 @@ function observe(times: number[]) {
 test("capture revision is deterministic and follows packet count and duration", () => {
   const facts = observe([1_000, 2_000, 3_500]);
 
-  expect(facts.duration).toEqual({ status: "available", elapsedSeconds: 2.5 });
+  expect(facts.duration).toMatchObject({ status: "available", elapsedSeconds: 2.5 });
   expect(observe([1_000, 2_000, 3_500]).captureRevision).toBe(facts.captureRevision);
   expect(observe([1_000, 3_500]).captureRevision).not.toBe(facts.captureRevision);
   expect(observe([1_000, 2_000, 4_500]).captureRevision).not.toBe(facts.captureRevision);
@@ -25,6 +25,6 @@ test("capture revision is deterministic and follows packet count and duration", 
 test("a capture without packets or timing still has a revision", () => {
   const facts = observe([]);
 
-  expect(facts.duration).toEqual({ status: "unavailable", elapsedSeconds: null });
+  expect(facts.duration).toMatchObject({ status: "unavailable", elapsedSeconds: null });
   expect(facts.captureRevision.trim()).not.toBe("");
 });

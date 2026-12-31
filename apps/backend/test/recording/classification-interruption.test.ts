@@ -119,11 +119,12 @@ for (const barrier of ["beforeTransaction", "insideTransaction", "afterCommitBef
       expect(recovered.aggregatesPending).toBe(false);
       expect(preservedLaps(database)).toEqual(original);
       expect(database.prepare("SELECT session_id FROM dashboard_summary_state WHERE metadata_dirty<>0 OR source_revision<>published_revision").all()).toEqual([]);
-      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,e.best FROM dashboard_session_summaries s
-        JOIN (SELECT session_id,MIN(lap_time) AS best FROM laps WHERE is_valid=1 AND lap_time>0
-          AND (classification IS NULL OR classification='pace') GROUP BY session_id) e ON e.session_id=s.session_id`).all() as Array<{ session_id: number; best_lap_seconds: number; best: number }>;
+      // Laps saved before driver attribution existed carry no proof of who drove, so they add no personal best.
+      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,
+        (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.session_id AND l.driver_attribution='Self') AS self_laps
+        FROM dashboard_session_summaries s`).all() as Array<{ session_id: number; best_lap_seconds: number | null; self_laps: number }>;
       expect(summaries.length).toBeGreaterThan(0);
-      for (const summary of summaries) expect(summary.best_lap_seconds).toBeCloseTo(summary.best, 6);
+      for (const summary of summaries) expect(summary).toMatchObject({ best_lap_seconds: null, self_laps: 0 });
       if (barrier === "afterCommitBeforeAggregates") {
         expect(database.prepare("SELECT attempt,state FROM classification_migration_recordings ORDER BY recording_id").all()).toEqual(committed);
       }

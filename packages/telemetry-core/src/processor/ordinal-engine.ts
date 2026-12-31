@@ -378,10 +378,6 @@ export class OrdinalDetectorEngine {
   incompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
     return this.policy.resolveIncompleteLapTime ? this.policy.resolveIncompleteLapTime(packets) : resolveIncompleteLapTime(packets);
   }
-  finalizeRetainedIncompleteOwnership(): void {
-    this.processingSourceOrdinal = this.currentSourceOrdinal;
-    this.publishOwnership("final-incomplete", this.activeWindow("incomplete"));
-  }
 
   discardIncompleteLap(): void {
     this.state.lapBuffer = [];

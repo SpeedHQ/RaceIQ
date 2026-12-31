@@ -4,6 +4,7 @@ import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@
 import { client, db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
+import { attributeSessionToSelf } from "../../support/self-attribution";
 
 const ids: number[] = [];
 
@@ -35,6 +36,7 @@ async function publish(sessionId: number, facts?: {
   sectorLayout: { key: string; sectorCount: number; starts: readonly number[] } | null;
   weatherRevision: string | null;
 }) {
+  if (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, sessionId)).get()) await attributeSessionToSelf(sessionId);
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
   if (!candidate) return false;
   const evidence = facts ? {
@@ -285,6 +287,7 @@ test("publication failure before commit rolls back projection changes and releas
   await db.insert(laps).values([
     { sessionId, lapNumber: 1, lapTime: 90, isValid: true, createdAt: "2099-01-05T12:01:00.000Z" },
   ]).run();
+  await attributeSessionToSelf(sessionId);
   const candidate = await prepareDashboardPublicationCandidate(sessionId);
   expect(candidate).not.toBeNull();
 

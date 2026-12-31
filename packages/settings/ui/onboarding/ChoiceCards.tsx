@@ -1,5 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from "@raceiq/client-ui/toggle-group";
 import { Check } from "lucide-react";
+import type { ReactNode } from "react";
 
 function ChoiceMark({ selected }: { selected: boolean }) {
   return (
@@ -11,7 +12,7 @@ function ChoiceMark({ selected }: { selected: boolean }) {
 
 export function ChoiceCards({ ariaLabel, options, value, onValueChange }: {
   ariaLabel: string;
-  options: readonly { value: string; label: string; detail?: string; image?: string }[];
+  options: readonly { value: string; label: string; detail?: string; image?: string; icon?: ReactNode }[];
   value: string;
   onValueChange: (value: string) => void;
 }) {
@@ -34,6 +35,7 @@ export function ChoiceCards({ ariaLabel, options, value, onValueChange }: {
             {option.detail && <small className="block text-app-subtext font-normal text-app-text-secondary">{option.detail}</small>}
           </span>
           {option.image && <img src={option.image} alt="" className="!pointer-events-none h-13 w-20 shrink-0 object-contain" />}
+          {option.icon}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

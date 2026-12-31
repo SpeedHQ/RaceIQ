@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { iterateCompactCaptureChunks, readCompactCaptureIndex } from "@raceiq/capture-formats/session/compact-reader";
@@ -13,7 +14,7 @@ import {
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { readStoredFile, storedFileHasDecodedLength } from "@raceiq/capture-formats/session/stored-file";
 import {
-  isSparseCaptureFile, iterateSessionCaptureRecordsFromSource, loadSessionSource, setCaptureFileFactoryForTest, type SessionCaptureSource,
+  isSparseCaptureFile, iterateOriginalCapturePartRecords, iterateSessionCaptureRecordsFromSource, loadSessionSource, setCaptureFileFactoryForTest, type SessionCapturePart, type SessionCaptureSource,
 } from "@raceiq/backend-core/session-capture/source-loader";
 
 const TOTAL_FRAMES = 4321;
@@ -268,6 +269,28 @@ describe("a damaged compact capture", () => {
     chunk.writeUInt32LE(0xfffffff0, 56);
     chunk.writeUInt32LE(crc32(chunk.subarray(68), crc32(chunk.subarray(0, 64))), 64);
     expect(await expectReadError(path, oversized, records)).toContain("size limit");
+  });
+});
+
+describe("the original records of a capture part", () => {
+  const parserState = Buffer.from("parser state");
+  const parserBootstrapHash = createHash("sha256").update(parserState).digest("hex");
+  const packet = Buffer.from([1, 2, 3]);
+  function readPart(bytes: Buffer, expected: { recordCount: number; parserBootstrapHash: string }): Promise<SessionCaptureRecord[]> {
+    const path = join(temporaryDirectory(), "part.bin");
+    writeFileSync(path, bytes);
+    return collect(iterateOriginalCapturePartRecords({ capture: { ...captureSource(path), captureFormatVersion: 1 }, chunk: expected as SessionCapturePart["chunk"] }));
+  }
+
+  test("leave out the parser context, and reject a changed context or a cut-off recording", async () => {
+    const bytes = Buffer.concat([
+      encodeMetaFrame(1), encodeParserBootstrapFrame("f1-2025", parserState), encodeFrameLength(packet.length), packet,
+    ]);
+    const records = await readPart(bytes, { recordCount: 1, parserBootstrapHash });
+    expect(records.map((record) => record.kind === "frame" && record.frame.equals(packet))).toEqual([true]);
+    await expect(readPart(bytes, { recordCount: 1, parserBootstrapHash: "0".repeat(64) })).rejects.toThrow("parser context is unavailable");
+    await expect(readPart(bytes, { recordCount: 2, parserBootstrapHash })).rejects.toThrow("record coverage is incomplete");
+    await expect(readPart(bytes.subarray(0, -1), { recordCount: 1, parserBootstrapHash })).rejects.toThrow("Truncated capture record");
   });
 });
 

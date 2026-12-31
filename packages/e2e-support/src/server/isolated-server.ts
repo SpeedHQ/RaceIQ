@@ -3,6 +3,7 @@ import { access, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { ISOLATED_ONLINE_ENV } from "@raceiq/e2e-support/config/isolated-online";
 import { availablePorts } from "./available-ports";
 
 interface IsolatedServerOptions {
@@ -25,7 +26,7 @@ export class IsolatedServer {
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
 
   private env(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
+    return { ...process.env, ...this.options.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), ...ISOLATED_ONLINE_ENV, PW_ACCESS_MODE: this.accessPending ? "pending" : "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
   }
   private launch(args: string[], cwd = this.root, env = this.env(), command = "bun"): ChildProcess {
     const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -38,7 +39,9 @@ export class IsolatedServer {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
       if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Runtime exited before ready: ${this.logs.slice(-12).join("")}`);
-      try { if ((await fetch(url)).ok) return; } catch { /* Startup has not bound its listener yet. */ }
+      // HTTP answers before the UDP port is open; this line is logged after both.
+      const listening = this.logs.slice(this.backendLogStart).join("").includes("RaceIQ Server is ready!");
+      try { if (listening && (await fetch(url)).ok) return; } catch { /* Startup has not bound its listener yet. */ }
       await delay(200);
     }
     throw new Error(`Runtime readiness timed out: ${url}\n${this.logs.slice(-12).join("")}`);
@@ -75,7 +78,8 @@ export class IsolatedServer {
     if (code !== 0) throw new Error(`Access initialization failed: ${this.logs.join("")}`);
   }
   private async startBackend(): Promise<void> {
-    const env = { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root };
+    // The compiled build has production inlined; its Online worker accepts the loopback platform only under "test".
+    const env = { ...this.env(), ...(this.options.sourceEntry ? { NODE_ENV: "production" } : {}), RACEIQ_APP_ROOT: this.root };
     this.backendLogStart = this.logs.length;
     this.backend = this.options.sourceEntry ? this.launch([this.options.sourceEntry], this.root, env) : await this.launchBinary(env);
     // The API refuses every call until the password question is answered; the page itself loads.

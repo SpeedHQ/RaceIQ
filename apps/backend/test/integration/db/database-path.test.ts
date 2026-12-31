@@ -287,11 +287,16 @@ describe("production database path", () => {
         before.prepare("INSERT INTO schema_migrations (version, name) VALUES (?, ?)").run(version, "persist dashboard access and login sessions");
         before.close();
         const originalClient = createClient({ url: `file:${appPath}` });
+        // Current auth code reads Online tables the older schema lacks; drop them again before the upgrade.
+        await originalClient.execute("CREATE TABLE local_account_owner (id INTEGER PRIMARY KEY, online_user_id TEXT)");
+        await originalClient.execute("CREATE TABLE dashboard_auth_method (id INTEGER PRIMARY KEY, method TEXT NOT NULL)");
         const original = await DashboardAuth.create(originalClient, appPath, {});
         await original.initialize(false);
         await original.setup(password, true);
         const session = password ? await original.login(password, new Request("http://localhost:3117")) : null;
         const access = (await originalClient.execute("SELECT * FROM dashboard_access")).rows[0];
+        await originalClient.execute("DROP TABLE local_account_owner");
+        await originalClient.execute("DROP TABLE dashboard_auth_method");
         originalClient.close();
         const result = await runDbStartup(dataDir);
         expect(result.code, result.output).toBe(0);

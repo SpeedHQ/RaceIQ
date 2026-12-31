@@ -52,10 +52,10 @@ describe("GT7 packet foundation", () => {
     const packet = makePacket((raw) => raw.write("GR3\0", 0x16c, "ascii"));
     expect(gt7Parser.tryParse(packet, state, 1_000)?.gt7?.carCategory).toBe("GR3");
     const checkpoint = gt7Parser.captureParserCheckpoint(state)!;
-    const restored = gt7Parser.restoreParserCheckpoint(null, checkpoint)!;
+    const restored = gt7Parser.restoreParserCheckpoint(null, checkpoint);
     expect(gt7Parser.tryParse(packet, restored, 2_000)).toEqual(gt7Parser.tryParse(packet, state, 2_000));
     expect(restored).toEqual(state);
-    expect(gt7Parser.restoreParserCheckpoint(null, checkpoint.subarray(0, 6))).toBeNull();
+    expect(() => gt7Parser.restoreParserCheckpoint(null, checkpoint.subarray(0, 6))).toThrow("Invalid GT7 parser checkpoint");
     expect(gt7Parser.tryParse(Buffer.concat([packet, Buffer.alloc(1)]), state)).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe("GT7 packet foundation", () => {
     expect(packet?.LapNumber).toBe(0);
     const checkpoint = gt7Parser.captureParserCheckpoint(state);
     expect(checkpoint).not.toBeNull();
-    expect(gt7Parser.restoreParserCheckpoint(state, checkpoint!)?.lapNumber).toBe(0);
+    expect(gt7Parser.restoreParserCheckpoint(state, checkpoint!).lapNumber).toBe(0);
   });
 
   it("falls back to elapsed time when the native lap time is outside its valid range", () => {

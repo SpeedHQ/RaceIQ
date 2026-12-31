@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile, rm } from "node:fs/promises";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 import { dirname, resolve } from "node:path";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
@@ -141,6 +142,7 @@ test("the stored best lap gives the section times the live tracker measured", as
   const segments = sections.sections.flatMap(({ segment }) => segment ?? []);
   const trackLengthM = reference.getTrackLength();
   await pipeline.finalizeCurrentSession();
+  await attributeSessionToSelf(info.sessionId);
   const best = (await queryAllTimeBestLap({ gameId: info.gameId, carId: info.carId, trackId: info.trackId, trackLengthM: info.trackLengthM }))!;
   expect(best.lapTimeS).toBe(sessionBest.lapTimeS);
   expect(segments.length).toBeGreaterThan(0);

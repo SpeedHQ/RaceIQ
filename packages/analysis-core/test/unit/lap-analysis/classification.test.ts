@@ -34,6 +34,11 @@ describe.each(KNOWN_GAME_IDS)("%s pace classification", (gameId) => {
   });
 });
 
+test.each([["race", 1, "grid_start"], ["race", 2, null], ["practice", 1, "pace"]] as const)("AC Evo %s lap %i is %p", (sessionType, LapNumber, category) => {
+  const lap = { ...pacePacket("ac-evo"), LapNumber, acc: { pitStatus: "out", flagStatus: "none", sessionType, acEvo: { sessionType } } } as TelemetryPacket;
+  expect(classifyLapCategory([lap], null, undefined, true)).toBe(category);
+});
+
 function f1Packet(time: number, native: Partial<NonNullable<TelemetryPacket["f1"]>> = {}) {
   // Deliberately narrow in-process fixture: classification reads only these source fields.
   const packet = {

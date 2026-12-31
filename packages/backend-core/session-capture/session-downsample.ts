@@ -18,6 +18,7 @@ import { isSessionActive } from "../telemetry/live-pipeline";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import { listSessionCaptureFiles, loadReferencedCapturePaths, removeEmptyBundles } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { compactDownsampleSession, discardDownsampleBundles, downsampleSourceFiles, prepareDownsampleReplacement, type DownsampleReplacement } from "./downsample-bundles";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
@@ -419,10 +420,14 @@ export async function previewSessionDownsample(request: SessionDownsampleRequest
 }
 
 function createSessionDownsampleRecordingInput(source: SessionDownsampleGroup["source"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
-  const game = getServerGame(source.gameId);
+  return createDownsampleRecordingInput(source.gameId, () => iterateSessionCaptureRecordsFromSource(source, { strict: true }), lapIndexes);
+}
+
+export function createDownsampleRecordingInput(gameId: GameId, records: DownsampleRecordingInput["records"], lapIndexes: readonly DownsampleLapIndex[]): DownsampleRecordingInput {
+  const game = getServerGame(gameId);
   return {
-    gameId: source.gameId,
-    records: () => iterateSessionCaptureRecordsFromSource(source, { strict: true }),
+    gameId,
+    records,
     createTelemetryParser: () => {
       let state = game.createParserState?.() ?? null;
       let started = false;
@@ -478,6 +483,8 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
     if (sourceState === null) return { kind: "skipped", skip: { sessionIds, reason: "missing" } };
     const rewriteIdentity = `${request.targetHz}:${planned.size}:${sourceState.ino}:${sourceState.mtimeMs}`;
     if (notSmallerSources.get(planned.path) === rewriteIdentity) return { kind: "skipped", skip: { sessionIds, reason: "not-smaller" } };
+    const releaseSources = await acquireSessionSourceMutations(sessionIds);
+    try {
     const currentPlan = await buildSessionDownsamplePlan(request, { onlyPath: planned.path });
     const group = currentPlan.groups.find((candidate) => candidate.path === planned.path);
     if (!group) {
@@ -613,6 +620,9 @@ export async function executeSessionDownsampleGroup(request: SessionDownsampleRe
         )));
       }
       throw error;
+    }
+    } finally {
+      releaseSources();
     }
   });
 }

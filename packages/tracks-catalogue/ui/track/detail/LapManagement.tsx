@@ -9,14 +9,11 @@ import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { Button } from "@raceiq/client-ui/button";
 import { SortableTableHead } from "@raceiq/client-ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@raceiq/client-ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 import { ToggleGroup03 } from "@raceiq/client-ui/toggle-group-03";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { VISUALIZATION_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { useNavigate } from "@tanstack/react-router";
-import { F125Leaderboard } from "../f1/F125Leaderboard";
 import type { TrackInfo } from "@raceiq/shared/racing/tracks/track-info";
-import { CommunityLeaderboard } from "../CommunityLeaderboard";
 import { formatTyreCompound } from "@raceiq/shared/racing/laps/tyre-compound";
 import { carClassColor } from "./helpers";
 import { PacePanel, signedSeconds } from "./PacePanel";
@@ -58,7 +55,6 @@ interface LapManagementProps {
   hasNativeSplits: boolean;
   showNativeSplits: boolean;
   setShowNativeSplits: (value: boolean) => void;
-  isF125: boolean;
   hasSessionTypes: boolean;
   sessionLapCounts: Map<number, number>;
   confirmDelete: boolean;
@@ -71,15 +67,11 @@ interface LapManagementProps {
   handleSort: (column: TrackLapSortKey) => void;
   /** Heading of the lap list, e.g. "Laps" or "Sprints". */
   title: string;
-  /** Offer the community leaderboard beside the stats. */
-  showCommunity: boolean;
   /** The laps are free-roam route runs; see `buildPaceStats`. */
   freeRoamRuns: boolean;
   /** Refetch the laps, e.g. after a lap finishes processing. */
   onRefresh: () => void;
 }
-
-const REFERENCE_TAB = "px-4 font-medium text-app-text/90 data-[active]:rounded-app-card data-[active]:bg-app-surface-hover";
 
 export function LapManagement(props: LapManagementProps) {
   const {
@@ -113,7 +105,6 @@ export function LapManagement(props: LapManagementProps) {
     hasNativeSplits,
     showNativeSplits,
     setShowNativeSplits,
-    isF125,
     hasSessionTypes,
     sessionLapCounts,
     confirmDelete,
@@ -125,7 +116,6 @@ export function LapManagement(props: LapManagementProps) {
     sortAsc,
     handleSort,
     title,
-    showCommunity,
     onRefresh,
   } = props;
   const hasCarClasses = classOptions.length > 0;
@@ -147,7 +137,6 @@ export function LapManagement(props: LapManagementProps) {
     observer.observe(filterBarEl);
     return () => observer.disconnect();
   }, [filterBarEl]);
-  const [referenceTab, setReferenceTab] = useState("stats");
   const gotoCarouselPage = useCallback(
     (i: number) => {
       if (!carouselEl) return;
@@ -181,10 +170,6 @@ export function LapManagement(props: LapManagementProps) {
     carouselEl.addEventListener("scroll", onScroll, { passive: true });
     return () => carouselEl.removeEventListener("scroll", onScroll);
   }, [carouselEl]);
-  const selectedCarNames = useMemo(
-    () => uniqueCars.filter((car) => selectedCars.has(car.carId)).map((car) => car.carName),
-    [uniqueCars, selectedCars],
-  );
   const splitTimes = useCallback((lap: TrackLap) => (showNativeSplits ? lap.nativeSectorTimes : lap.sectorTimes), [showNativeSplits]);
   const { fastestTime, bestSectors } = useMemo(() => {
     const paceLaps = filteredLaps.filter(isPaceStatLap);
@@ -325,27 +310,8 @@ export function LapManagement(props: LapManagementProps) {
     );
   };
   const sortDirection = (column: TrackLapSortKey) => (sortBy === column ? (sortAsc ? "ascending" : "descending") : undefined);
-  const leaderboard = isF125
-    ? <F125Leaderboard trackId={track.id} />
-    : <CommunityLeaderboard trackName={track.name} trackVariant={track.variant} selectedCarNames={selectedCarNames} />;
-  const referenceContent = (table?: ReactNode) => (
-    <>
-      <TabsContent value="stats">
-        <PacePanel laps={filteredLaps} sectorCount={sectorCount} freeRoamRuns={props.freeRoamRuns} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} lapTable={table} />
-      </TabsContent>
-      {showCommunity && (
-        <TabsContent value="community" className="flex h-[400px] min-h-0 shrink-0 flex-col overflow-hidden rounded-app-card bg-app-card p-[14px]">
-          {leaderboard}
-        </TabsContent>
-      )}
-    </>
-  );
-  // Without a community leaderboard the stats stand alone, untabbed.
-  const referenceTabs = showCommunity && (
-    <TabsList variant="pills" className="shrink-0 rounded-app-card bg-app-card p-1">
-      <TabsTrigger value="stats" variant="pills" className={REFERENCE_TAB}>{m.track_detail_stats()}</TabsTrigger>
-      <TabsTrigger value="community" variant="pills" className={REFERENCE_TAB}>{m.leaderboard_community()}</TabsTrigger>
-    </TabsList>
+  const pacePanel = (table?: ReactNode) => (
+    <PacePanel laps={filteredLaps} sectorCount={sectorCount} freeRoamRuns={props.freeRoamRuns} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} lapTable={table} />
   );
   const selectionActions = selectedLaps.size > 0 && (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -573,10 +539,7 @@ export function LapManagement(props: LapManagementProps) {
           style={carouselHeight ? { height: carouselHeight } : undefined}
         >
           <div className="snap-center shrink-0 w-full">
-            <Tabs value={referenceTab} onValueChange={setReferenceTab} className="flex min-h-0 flex-col gap-3">
-              {referenceTabs}
-              {referenceContent()}
-            </Tabs>
+            {pacePanel()}
           </div>
           <div className="snap-center shrink-0 w-full flex flex-col gap-2">
             {selectionActions}
@@ -587,15 +550,13 @@ export function LapManagement(props: LapManagementProps) {
       </div>
 
       {/* Desktop: filters, stats band, then the lap list; the whole column scrolls */}
-      <Tabs value={referenceTab} onValueChange={setReferenceTab} className="hidden min-h-0 flex-1 flex-col gap-[14px] overflow-y-auto [container-type:size] @3xl/workspace:flex" style={{ "--lap-toolbar-height": `${filterBarHeight}px` } as CSSProperties}>
+      <div className="hidden min-h-0 flex-1 flex-col gap-[14px] overflow-y-auto [container-type:size] @3xl/workspace:flex" style={{ "--lap-toolbar-height": `${filterBarHeight}px` } as CSSProperties}>
         <div ref={setFilterBarEl} className="sticky top-0 left-0 z-20 flex min-h-10 flex-wrap items-center gap-3 bg-app-bg py-1">
           {filterRow}
-          {referenceTabs}
           <div className="ml-auto">{selectionActions}</div>
         </div>
-        {referenceContent(lapTable)}
-        {referenceTab !== "stats" && lapTable}
-      </Tabs>
+        {pacePanel(lapTable)}
+      </div>
     </div>
   );
 }

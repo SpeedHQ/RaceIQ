@@ -58,6 +58,8 @@ test("setup asks for a password or an explicit choice to go without", async () =
   const calls = answerRequests({ "POST /api/auth/setup": () => { pending = false; return { ok: true }; } });
   const { user } = await renderAccessPage(() => <OnboardingModal initialStep={1} />, () => ({ pending }));
   expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Next" })).disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: /^Stay offline/ }));
+  expect(button("Next").disabled).toBe(true);
   await user.type(field("Password"), "abcdefgh");
   await user.type(field("Confirm password"), "abcdefgh");
   expect(button("Next").disabled).toBe(false);

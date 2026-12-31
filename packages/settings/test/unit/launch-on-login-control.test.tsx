@@ -8,6 +8,8 @@ import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { LaunchOnLoginControl } from "../../ui/settings/general/LaunchOnLoginControl";
 import { GeneralSection } from "../../ui/settings/general/GeneralSection";
 import { StartupStep } from "../../ui/onboarding/steps/StartupStep";
+import { RaceIqOnlineProvider } from "@raceiq/online/ui";
+import { onlineHost } from "../support/online-host";
 
 const noText = () => "";
 const controlLabels: ControlLabels = {
@@ -31,7 +33,7 @@ describe("launch on login control", () => {
         isCompiled: true, launchOnLoginOwner: "desktop", launchOnLoginSupported: false, launchOnLogin: true,
       });
       const html = renderToStaticMarkup(
-        createElement(ControlLabelsProvider, { labels: controlLabels, children: createElement(QueryClientProvider, { client: queryClient, children: createElement(Component) }) }),
+        createElement(ControlLabelsProvider, { labels: controlLabels, children: createElement(RaceIqOnlineProvider, { host: onlineHost, children: createElement(QueryClientProvider, { client: queryClient, children: createElement(Component) }) }) }),
       );
       expect(html).toContain(desktopOwnedText);
       expect(html).not.toContain('role="switch"');

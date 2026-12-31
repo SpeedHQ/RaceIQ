@@ -2,19 +2,24 @@ import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsB
 import { resolveLapCaptureArtifact, type SessionCaptureSource } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
-import { db, readDb } from "@raceiq/db";
-import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
+import { readDb } from "@raceiq/db";
+import { sessions, laps, tunes, localAccountOwner, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
 import { lapMetaSelection, lapVersionSelection } from "@raceiq/db/lap-selections";
 import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { SuspensionIdle } from "@raceiq/shared/telemetry/suspension-idle";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { FreeRoamRunMeta, LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
 import { resolve } from "node:path";
 import { getLmuOpponentProcessingBySource } from "../session-capture/lmu-opponent-index-runtime";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
+const localOriginalOwner = sql`(${sessions.ownerUserId} IS NULL OR ${sessions.ownerUserId} = (SELECT ${localAccountOwner.onlineUserId} FROM ${localAccountOwner} WHERE ${localAccountOwner.id} = 1))`;
+/** A lap counts as the driver's own unless the game shows someone else drove: most games never say who is driving. */
+const ownLap = sql`(${laps.driverAttribution} = 'Self' OR (COALESCE(${laps.driverAttribution}, 'Unknown') = 'Unknown' AND NOT EXISTS (
+  SELECT 1 FROM json_each(COALESCE(NULLIF(${laps.driverAttributionStints}, '[]'), ${sessions.driverAttributionStints}, '[]')) AS stint
+  WHERE json_extract(stint.value, '$.attribution') = 'Other')))`;
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
 
@@ -60,7 +65,7 @@ interface LapStats {
 
 
 export async function getLapStats(gameId?: GameId): Promise<LapStats> {
-  const owned = sql`COALESCE(sessions.ownership, 'mine') != 'others'`;
+  const owned = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${ownLap}`;
   const whereClause = gameId ? sql`WHERE sessions.game_id = ${gameId} AND ${owned}` : sql`WHERE ${owned}`;
   const carIdentity = sql`sessions.car_id`;
   const trackIdentity = sql`sessions.track_id`;
@@ -68,7 +73,7 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
     ? sql`WHERE sessions.game_id = ${gameId} AND ${owned} AND laps.lap_time > 0 AND ${trackIdentity} != ''`
     : sql`WHERE ${owned} AND laps.lap_time > 0 AND ${trackIdentity} != ''`;
 
-  const totals = await db.all<{
+  const totals = await readDb.all<{
     totalLaps: number;
     validLaps: number;
     totalTimeSec: number;
@@ -86,7 +91,7 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
     ${whereClause}
   `);
 
-  const byTrack = await db.all<{ gameId: GameId; trackId: string; count: number }>(sql`
+  const byTrack = await readDb.all<{ gameId: GameId; trackId: string; count: number }>(sql`
     SELECT sessions.game_id as gameId, ${trackIdentity} as trackId, COUNT(*) as count
     FROM laps
     INNER JOIN sessions ON laps.session_id = sessions.id
@@ -106,8 +111,8 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
 }
 
 /**
- * Get all laps with session metadata, newest first.
- * Optionally filter by profileId.
+ * Get library laps with session metadata, newest first. Local originals and
+ * borrowed imports remain viewable; personal selection uses separate filters.
  */
 
 type FreeRoamRunRow = { runMap?: string | null; runRouteId?: string | null; runSplitsMs?: string | null };
@@ -122,6 +127,7 @@ function resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs }: FreeRoamRunRow)
 }
 
 export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
+  const filters = [sql`1=1`];
   const query = readDb.select({
     ...lapMetaSelection,
     ...lapVersionSelection,
@@ -138,11 +144,9 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
     .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
     .limit(sessionId != null ? 1_000_000 : limit);
 
-  const rows = sessionId != null
-    ? await query.where(and(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId))).all()
-    : gameId
-      ? await query.where(eq(sessions.gameId, gameId)).all()
-      : await query.all();
+  if (sessionId != null) filters.push(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId));
+  else if (gameId) filters.push(eq(sessions.gameId, gameId));
+  const rows = await query.where(and(...filters)).all();
 
   return (await withLapProcessingMetadata(rows)).map(({ runMap, runRouteId, runSplitsMs, ...row }) => {
     const lap = toLapMeta(row);
@@ -168,12 +172,14 @@ export async function getSessionLaps(gameId: GameId, sessionId: number): Promise
  * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
  */
 export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string, routeId?: string): Promise<LapMeta[]> {
-  const filters = [eq(sessions.gameId, gameId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`];
+  const filters = [
+    eq(sessions.gameId, gameId), eq(sessions.ownership, "mine"), localOriginalOwner, ownLap,
+  ];
   if (carId != null) filters.push(eq(sessions.carId, carId));
   if (trackId != null) filters.push(eq(sessions.trackId, trackId));
   if (routeId != null) filters.push(sql`EXISTS (SELECT 1 FROM time_attack_runs tar WHERE tar.lap_id = ${laps.id} AND tar.route_id = ${routeId})`);
 
-  const rows = await db
+  const rows = await readDb
     .select({
       ...lapMetaSelection,
       standaloneCaptureReady,
@@ -286,7 +292,12 @@ export type LapMetadataRow = FreeRoamRunRow & {
   rawFile: string | null;
   rawByteOffset: number | null;
   rawFrameCount: number | null;
+  sourceAuthorUserId?: string | null;
   source?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  recordedAt?: string | null;
+  totalTimeMs?: number | null;
+  sectorTimesMs?: number[] | null;
   captureManifestFile?: string | null;
   captureArchiveFile?: string | null;
   captureLayoutVersion?: number | null;
@@ -320,6 +331,9 @@ export async function getLapMetadataRow(id: number): Promise<LapMetadataRow | un
     isValid: laps.isValid, invalidReason: laps.invalidReason, classification: laps.classification, isFavorite: laps.isFavorite, createdAt: laps.createdAt, rawByteOffset: laps.rawByteOffset,
     rawFrameCount: laps.rawFrameCount, rawFile: sessions.rawFile, source: sessions.source,
     carId: sessions.carId, trackId: sessions.trackId,
+    sourceAuthorUserId: sessions.sourceAuthorUserId, sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+    recordedAt: laps.recordedAt,
+    totalTimeMs: laps.totalTimeMs, sectorTimesMs: laps.sectorTimesMs,
     captureManifestFile: sessions.captureManifestFile, captureLayoutVersion: sessions.captureLayoutVersion, captureChunkId: laps.captureChunkId,
     capturePhase: sessionCaptureSplitJobs.status,
     captureFormatVersion: sessions.captureFormatVersion,
@@ -515,6 +529,11 @@ type LapResultRow = FreeRoamRunRow & {
   rawByteOffset?: number | null;
   rawFrameCount?: number | null;
   source?: string | null;
+  sourceAuthorUserId?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  recordedAt?: string | null;
+  totalTimeMs?: number | null;
+  sectorTimesMs?: number[] | null;
   captureLayoutVersion?: number | null;
   captureManifestFile?: string | null;
   captureArchiveFile?: string | null;
@@ -523,6 +542,18 @@ type LapResultRow = FreeRoamRunRow & {
 };
 
 export type LapWithTelemetry = LapMeta & { gameId: GameId; telemetry: TelemetryPacket[]; parseError?: string };
+
+function lapSourceDetails(row: LapResultRow): Pick<LapMeta, "sourceAuthorDisplayName" | "recordedAt" | "totalTimeMs" | "sectorTimesMs" | "sourceAuthorUserId" | "ownership" | "source"> {
+  return {
+    sourceAuthorDisplayName: row.sourceAuthorDisplayName ?? null,
+    recordedAt: row.recordedAt ?? null,
+    totalTimeMs: row.totalTimeMs ?? null,
+    sectorTimesMs: row.sectorTimesMs ?? null,
+    sourceAuthorUserId: row.sourceAuthorUserId ?? null,
+    ownership: row.ownership === "others" ? "others" : "mine",
+    source: (row.source as "motec" | "cloud-import" | null) ?? null,
+  };
+}
 
 export function buildLapResult(
   row: LapResultRow,
@@ -543,7 +574,7 @@ export function buildLapResult(
     carId: row.carId,
     trackId: row.trackId,
     createdAt: row.createdAt,
-    ownership: row.ownership === "others" ? "others" : "mine",
+    ...lapSourceDetails(row),
     tuneId: row.tuneId ?? undefined,
     tuneName: row.tuneName ?? undefined,
     gameId: decodeGameId(row.gameId),
@@ -579,6 +610,9 @@ async function readLapBatchRows(ids: number[], processingByLapId?: ReadonlyMap<n
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
       source: sessions.source,
+      sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+      sourceAuthorUserId: sessions.sourceAuthorUserId,
+      recordedAt: laps.recordedAt,
       captureManifestFile: sessions.captureManifestFile,
       capturePhase: sessionCaptureSplitJobs.status,
       captureArchiveFile: sessions.captureArchiveFile,
@@ -590,8 +624,10 @@ async function readLapBatchRows(ids: number[], processingByLapId?: ReadonlyMap<n
       gameId: sessions.gameId,
       ownership: sessions.ownership,
       carSetup: laps.carSetup,
+      totalTimeMs: laps.totalTimeMs,
       timingSource: laps.timingSource,
       sectorTimes: laps.sectorTimes,
+      sectorTimesMs: laps.sectorTimesMs,
       ...lapVersionSelection,
       standaloneCaptureReady,
     })

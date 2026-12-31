@@ -129,8 +129,7 @@ describe("LMU Hono identity requests", () => {
         track: { id: trackId, ordinal: -1, name: "Spa", location: "Spa", country: "BE", variant: "WEC", lengthKm: 7.004, hasOutline: true, createdAt: null, cornerCount: null },
         onBack: () => {}, tab: "laps", onTabChange: () => {}, layouts: [], onLayoutChange: () => {}, SetupSettingsPanel,
       }));
-      const directQueries = queries.getQueryCache().getAll();
-      await Promise.all(directQueries.map((query) => query.fetch()));
+      await Promise.all(queries.getQueryCache().getAll().map((query) => query.fetch()));
       expect(urls.map((url) => url.pathname).sort()).toEqual([
         "/api/track-outline/spa_2023%2Fspawec",
         "/api/track-sectors/spa_2023%2Fspawec",
