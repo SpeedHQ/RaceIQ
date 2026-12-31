@@ -132,7 +132,7 @@ export class ScreenStandingsTracker {
 
   /** False while the newest read holds a gap that the next one has to confirm. */
   get isSettled(): boolean {
-    return ![...this.cars.values()].some(({ gap, seenAtMs }) => gap.isHolding && seenAtMs === this.lastReadAtMs);
+    return ![...this.cars.values()].some((state: CarState) => state.gap.isHolding && state.seenAtMs === this.lastReadAtMs);
   }
 
   /** Null until a gap or a penalty was accepted, and once none is left. */

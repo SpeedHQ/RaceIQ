@@ -48,6 +48,23 @@ interface LiveScreenStandingsDeps {
 
 const gameOf = (gameId: GameId): ScreenStandingsGame | null => ScreenStandingsGameSchema.safeParse(gameId).data ?? null;
 
+function latestPacket(packet: TelemetryPacket, atMs: number): LatestPacket {
+  const gameId = gameOf(packet.gameId);
+  return {
+    gameId,
+    isLive: packet.IsRaceOn === 1 && packet.RacePosition > 0 && (gameId !== "ac-evo" || isRaceSession(packet) === true),
+    position: packet.RacePosition,
+    lap: packet.LapNumber,
+    atMs,
+  };
+}
+
+const makesReadsStale = (previous: LatestPacket, next: LatestPacket): boolean =>
+  next.gameId !== previous.gameId || next.position !== previous.position || next.lap < previous.lap;
+
+const needsNewRead = (previous: LatestPacket, next: LatestPacket): boolean =>
+  next.gameId === previous.gameId && (next.position !== previous.position || next.lap > previous.lap);
+
 /** Board data of the live session. It lives on the thread of the telemetry pipeline, whose packets decide when to read. */
 export class LiveScreenStandings {
   private readonly tracker = new ScreenStandingsTracker();
@@ -81,19 +98,11 @@ export class LiveScreenStandings {
   observe(packet: TelemetryPacket): void {
     this.refreshGate();
     const previous = this.packet;
-    const gameId = gameOf(packet.gameId);
-    this.packet = {
-      gameId,
-      isLive: packet.IsRaceOn === 1 && packet.RacePosition > 0 && (gameId !== "ac-evo" || isRaceSession(packet) === true),
-      position: packet.RacePosition,
-      lap: packet.LapNumber,
-      atMs: this.deps.now(),
-    };
-    const isSameStream = previous?.gameId === gameId;
-    const hasMoved = previous !== null && previous.position !== packet.RacePosition;
-    if (previous && (!isSameStream || hasMoved || packet.LapNumber < previous.lap)) this.tracker.clear();
+    const next = latestPacket(packet, this.deps.now());
+    this.packet = next;
+    if (previous && makesReadsStale(previous, next)) this.tracker.clear();
     const isOpen = this.refreshGate();
-    if (isOpen && isSameStream && (hasMoved || packet.LapNumber > previous.lap)) this.requestRead();
+    if (isOpen && previous && needsNewRead(previous, next)) this.requestRead();
   }
 
   /** Telemetry gaps to the nearest cars, which the board must agree with. */
