@@ -86,6 +86,7 @@
 - **Settings → AI**: the **Default** model now works in chats and Compare reports, and saving no longer loses a key you are typing or a Gemini thinking budget.
 - Race Engineer warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving, and keeps a question you type while the previous one is being sent. Choosing a voice always plays a line in it.
 - Race Engineer in iRacing calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
+- iRacing: RaceIQ no longer says that some recordings need attention because of imported `.ibt` files that are fine.
 - iRacing: laps use the session's fuel limit, AI analysis reports your real incident count, tire readings from your last pit stop stay visible for the whole stint on the Live page, and the 3D replay shows your car on tracks without a 3D map.
 - Assetto Corsa Competizione: opponents return by themselves after the broadcasting connection drops and no longer show another car's lap times, and older recordings with broadcast data can be split into laps.
 - Assetto Corsa EVO: laps driven on game versions 0.8.0.1, 0.9.1, 0.10.1 and 0.10.2 count as your own, and free-roam laps are compared with the racing line for the route you drove.

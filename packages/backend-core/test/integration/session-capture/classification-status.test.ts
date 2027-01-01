@@ -57,12 +57,13 @@ test("inventory cleanup removes only recordings without an eligible session", as
   const base = { gameId: "ams2", carId: "test", trackId: "test" } as const;
   const missing = await db.insert(sessions).values(base).returning().get();
   await db.insert(sessions).values([{ ...base, rawFile: "/shared.bin" }, { ...base, rawFile: "/shared.bin" }]).run();
-  const motec = await db.insert(sessions).values({ ...base, rawFile: "/motec.bin", source: "motec" }).returning().get();
+  await db.insert(sessions).values({ ...base, rawFile: "/motec.bin", source: "motec" }).run();
+  const ibt = await db.insert(sessions).values({ ...base, gameId: "iracing", rawFile: "/imported.ibt", source: "ibt" }).returning().get();
   await db.insert(sessions).values({ ...base, rawFile: "/newer.bin" }).run();
-  await client.execute({ sql: "UPDATE classification_migration_meta SET version=?,cutoff_session_id=? WHERE id=1", args: [CLASSIFICATION_MIGRATION_VERSION, motec.id] });
+  await client.execute({ sql: "UPDATE classification_migration_meta SET version=?,cutoff_session_id=? WHERE id=1", args: [CLASSIFICATION_MIGRATION_VERSION, ibt.id] });
   await client.execute("DELETE FROM classification_migration_recordings");
   await reconcileClassificationMigrationInventory();
-  for (const key of ["session:999999", "file:/motec.bin", "file:/newer.bin", "file:/gone.bin"]) {
+  for (const key of ["session:999999", "file:/motec.bin", "file:/imported.ibt", "file:/newer.bin", "file:/gone.bin"]) {
     await client.execute({ sql: "INSERT INTO classification_migration_recordings(recording_id,source_key,version,state) VALUES('test:' || ?,?,?,'completed')", args: [key, key, CLASSIFICATION_MIGRATION_VERSION] });
   }
   await reconcileClassificationMigrationInventory();
