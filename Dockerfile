@@ -9,7 +9,7 @@ COPY . .
 RUN bun install --frozen-lockfile --ignore-scripts
 ARG RELEASE_VERSION
 RUN if [ -n "$RELEASE_VERSION" ]; then bun packages/tooling/ci/update-release-version.ts "$RELEASE_VERSION"; fi
-RUN --mount=type=secret,id=upload_signing_key RACEIQ_UPLOAD_SIGNING_KEY="$(cat /run/secrets/upload_signing_key 2>/dev/null || true)" RACEIQ_DOCKER_BUILD=1 bun run build
+RUN RACEIQ_DOCKER_BUILD=1 bun run build
 
 FROM oven/bun:1.5.0 AS runtime
 LABEL org.opencontainers.image.title="RaceIQ" \
