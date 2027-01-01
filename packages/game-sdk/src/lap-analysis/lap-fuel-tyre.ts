@@ -95,6 +95,7 @@ export function deriveTyreCompound(packets: TelemetryPacket[]): string | undefin
     const rear = packet.lmu?.rearTireCompound;
     if (front && rear) return front === rear ? front : `${front} / ${rear}`;
     if (front || rear) return front || rear;
+    if (packet.screenTireCompound) return packet.screenTireCompound;
   }
   return undefined;
 }

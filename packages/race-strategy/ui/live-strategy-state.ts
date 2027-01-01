@@ -319,6 +319,16 @@ function planFuelLevels(plan: RacePlan, { fuel, packetUnit }: LiveReadings) {
   return { fuelRemaining: planFuelRemaining(plan, plannerFuel(fuel), packetUnit), fuelUnit: plan.fuelUnit, fuelCapacity: planFuelCapacity(plan, fuel) };
 }
 
+function fullTankLaps({ fuel, packetUnit, pit }: LiveReadings): number | null {
+  const tank = packetUnit === "fraction" ? 1 : fuel.hasCapacity ? fuel.capacity : null;
+  return tank != null && pit != null && pit.fuelPerLap > 0 ? tank / pit.fuelPerLap : null;
+}
+
+function firstTireLaps(tires: readonly TireReading[], threshold: "toCliff" | "toDead"): number | null {
+  const laps = tires.map((tire) => tire[threshold]).filter((value) => value != null);
+  return laps.length > 0 ? Math.min(...laps) : null;
+}
+
 function liveLine(gameId: GameId, view: LiveTelemetryView | undefined, readings: LiveReadings, { plan, snapshot }: Pick<LivePlan, "plan" | "snapshot">, planner: RacePlannerState, model: StrategyAdherenceModel | null): RaceLine {
   return currentLine({
     lap: readings.identity.lap,
@@ -333,6 +343,9 @@ function liveLine(gameId: GameId, view: LiveTelemetryView | undefined, readings:
     execution: snapshot?.execution ?? null,
     pitStops: snapshot?.pitStops ?? NO_STOPS,
     window: model?.window ?? null,
+    tireCliffLaps: firstTireLaps(readings.tires, "toCliff"),
+    tireDeadLaps: firstTireLaps(readings.tires, "toDead"),
+    fullTankLaps: fullTankLaps(readings),
   });
 }
 

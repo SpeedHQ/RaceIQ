@@ -20,6 +20,7 @@ import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { GapLapHistory } from "../live-strategy/gap-lap-history";
+import { liveScreenStandings, type LiveScreenStandings } from "../live-strategy/screen-standings/live";
 import { RaceLapHistory } from "../live-strategy/race-lap-history";
 import { RivalSectionHistory } from "../live-strategy/rival-section-history";
 import { SegmentLapHistory } from "../live-strategy/segment-lap-history";
@@ -41,8 +42,9 @@ import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
-import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import { GapTrendTracker, type ScreenGaps } from "@raceiq/live-engineer-core/gap-trend";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ScreenCar, ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { isLiveEngineerVoiceLineMessageV3, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -98,6 +100,8 @@ export interface LiveSessionHistory {
     packet: TelemetryPacket;
     nativeValues: Readonly<Record<string, unknown>> | undefined;
     gapTrend: LiveGapTrendData | null;
+    /** Read from the screen; null while the board is not read. */
+    standings?: ScreenStandings | null;
     readAllNativeValues(): Readonly<Record<string, unknown>> | undefined;
   } | null;
   readonly gaps: Pick<GapLapHistory, "crossings" | "changes" | "report">;
@@ -129,6 +133,20 @@ const GAME_LOST_AFTER_MS = 10_000;
 /** Longer than any packet takes unless the database or disk holds it up. */
 const PACKETS_HELD_UP_MS = 1_000;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
+
+function screenGapsOf(standings: ScreenStandings | null): ScreenGaps | null {
+  const gapOn = (side: ScreenCar["side"]): ScreenGaps["ahead"] => {
+    const car = standings?.cars.find((entry) => entry.side === side && entry.gapS !== null);
+    return car ? { carId: `screen:${car.position}`, gapS: car.gapS! } : null;
+  };
+  return standings && { ahead: gapOn("ahead"), behind: gapOn("behind") };
+}
+
+function defaultRecorderFor(db: DbAdapter): SessionRecorderAdapter {
+  return db instanceof RealDbAdapter
+    ? new DirectSessionRecorderAdapter()
+    : new SparseSessionRecorderAdapter("mine", {}, "offline");
+}
 
 function derivedLiveContext(radarResult: ReturnType<ProximityRadar["feed"]> | null, gapTrend: LiveGapTrendData | null): LiveContext["derived"] {
   return { ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) };
@@ -168,6 +186,7 @@ export class LiveTelemetryPipeline {
   private readonly _engineerEnabled: boolean | ((gameId: GameId) => boolean);
   private readonly prepareOnly: boolean;
   private readonly _onTimelineReset?: () => void;
+  private readonly _screenStandings?: LiveScreenStandings;
   private _raceTimelineEpoch: number | null = null;
   private projector: LiveTelemetryProjector;
   private _sessionLaps: LapMeta[] = [];
@@ -349,7 +368,7 @@ export class LiveTelemetryPipeline {
   get sessionHistory(): LiveSessionHistory {
     const packet = this._latestPacket;
     return {
-      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, readAllNativeValues: () => readNativeValuesFor(packet) },
+      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, standings: this._screenStandings?.standings ?? null, readAllNativeValues: () => readNativeValuesFor(packet) },
       gaps: this._gapHistory,
       sections: this._segmentHistory,
       rivals: this._rivalSections,
@@ -487,6 +506,8 @@ export class LiveTelemetryPipeline {
       /** Only the pipeline fed by the running game may end, resume or add laps to an experiment run. */
       experimentRuns?: boolean;
       onTimelineReset?: () => void;
+      /** The board read from the screen, for a pipeline that follows the running game. */
+      screenStandings?: LiveScreenStandings;
     },
   ) {
     this._engineerEnabled = options?.engineerEnabled ?? false;
@@ -499,9 +520,7 @@ export class LiveTelemetryPipeline {
     this._nativeBindingCandidates = options?.nativeBindingCandidates ?? null;
     this.strategy = db instanceof RealDbAdapter ? raceStrategyRuntime().createLiveTracker((message) => ws.broadcastNotification(message)) : null;
     this.prepareOnly = options?.prepareOnly ?? false;
-    this.recorder = options?.recorder ?? (db instanceof RealDbAdapter
-      ? new DirectSessionRecorderAdapter()
-      : new SparseSessionRecorderAdapter("mine", {}, "offline"));
+    this.recorder = options?.recorder ?? defaultRecorderFor(db);
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
     this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding, options?.racingLineMarkers ?? true);
@@ -510,6 +529,7 @@ export class LiveTelemetryPipeline {
     this._onSessionFinalized = options?.onSessionFinalized;
     this._experimentRuns = options?.experimentRuns ?? false;
     this._onTimelineReset = options?.onTimelineReset;
+    this._screenStandings = options?.screenStandings;
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
       isEnabled: () => !!this._lapDetectorGameId && this._isEngineerActive(this._lapDetectorGameId) &&
@@ -1045,6 +1065,13 @@ export class LiveTelemetryPipeline {
     this._broadcastSessionLaps();
   }
 
+  private _setTrackEdges(gameId: GameId, trackIdentity: SessionState["trackId"]): void {
+    const boundary = gameId === "ac-evo" || gameId === "fm-2023" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
+    const corridor = boundary?.source === "track-data" ? boundary.corridor : null;
+    this._gapTrend.setTrackCorridor(gameId === "ac-evo" ? corridor : null);
+    this._raceEventDetector.setTrackCorridor(gameId === "fm-2023" ? corridor : null);
+  }
+
   /** Trackers keyed by track and car; rerun when the detector backfills an identity the session started without. */
   private async _resetTrackTrackers(session: SessionState): Promise<void> {
     const { gameId, trackId: trackIdentity, carId: carIdentity } = session;
@@ -1058,8 +1085,7 @@ export class LiveTelemetryPipeline {
     // A recording split restarts the trackers within the same session.
     if (!isSameRun) this._resetHistories();
     this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
-    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
-    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
+    this._setTrackEdges(gameId, trackIdentity);
     this.inputMarkerTracker.reset({ gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
   }
 
@@ -1070,6 +1096,7 @@ export class LiveTelemetryPipeline {
     this._rivalSections.reset(this.segmentTracker.trackSegments);
     this._latestPacket = null;
     this._latestGapTrend = null;
+    this._screenStandings?.reset();
   }
 
   private _reportLapToHistories({ packets, lapNumber, lapTime, isValid, isPartial, classification, sectors }: LapCompleteEvent): void {
@@ -1104,7 +1131,7 @@ export class LiveTelemetryPipeline {
       }
       const flagMode = getFlagCalloutMode(gameId);
       this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
-      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter);
+      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter, this._screenStandings?.penalties);
       this._raceHistory.onEvents(batch);
       if (batch.timelineEpoch !== this._raceTimelineEpoch) {
         this._raceTimelineEpoch = batch.timelineEpoch;
@@ -1559,6 +1586,10 @@ export class LiveTelemetryPipeline {
   }
 
   private _publishPacket(packet: TelemetryPacket, adapter: ServerGameAdapter, detector: ILapDetector, currentSession: SessionState | null, frameTimeMs: number | undefined): void {
+    this._screenStandings?.observe(packet);
+    packet.screenTotalLaps = this._screenStandings?.totalLaps ?? packet.screenTotalLaps;
+    packet.screenPracticeTimeLeftS = this._screenStandings?.practiceTimeLeftS ?? undefined;
+    packet.screenTireCompound = this._screenStandings?.tireCompound ?? packet.screenTireCompound;
     const strategyIdentityMatches = this._strategyMatches(packet, currentSession);
     this._observeStrategy(packet, adapter, strategyIdentityMatches);
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
@@ -1657,8 +1688,10 @@ export class LiveTelemetryPipeline {
 
   private _feedGapTrend(packet: TelemetryPacket, projection: LiveProjection): LiveGapTrendData | null {
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
-    if (!projection.radarFrame) return null;
-    this._latestGapTrend = this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame));
+    this._latestGapTrend = projection.radarFrame
+      ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame))
+      : this._gapTrend.feedScreen(screenGapsOf(this._screenStandings?.standings ?? null), semanticFrameTimeMs(projection.semanticFrame), packet.LastLap);
+    this._screenStandings?.observeGaps(this._latestGapTrend);
     return this._latestGapTrend;
   }
 
@@ -1930,6 +1963,7 @@ function defaultPipeline(): LiveTelemetryPipeline {
       return callouts.raceEngineer || (callouts.spotter && SPOTTER_GAMES.has(gameId)) || hasRaceEngineerProvider() || wsManager.wantsDevEvents;
     },
     experimentRuns: true,
+    screenStandings: liveScreenStandings,
     onTimelineReset: () => radioOutput?.reset(),
     onSessionFinalized: async (sessionId, gameId) => {
       try {

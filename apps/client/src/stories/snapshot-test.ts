@@ -28,6 +28,7 @@ const jsonGetFixtures: Record<string, unknown> = {
   "/api/acc/cars": [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }],
   "/api/overlays/host": { state: "running", editing: true },
   "/api/overlays/presets": { presets: [] },
+  "/api/live/screen-standings/status": { state: "unsupported", gameId: null, latest: null },
   "/api/sessions": [],
   "/api/sessions/4/recap": null,
   "/api/race-plans/active": { plans: [] },

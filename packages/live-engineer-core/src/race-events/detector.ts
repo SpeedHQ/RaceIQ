@@ -1,4 +1,6 @@
+import { TrackCorridorIndex, type TrackEdges } from "../track-corridor";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import {
   RACE_ENGINEER_AUTOMATIC_EVENTS,
@@ -14,10 +16,10 @@ import type {
   RaceEventDraftV1,
   RaceEventV1,
   RaceEventDetectFunction,
-  RaceEventResultV1,
-} from "./contracts";
+  RaceEventResultV1, RaceEventContextV1 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
-import type { SpotterObservationV1 } from "./contracts";
+import type { ScreenPenaltyReading, SpotterObservationV1 } from "./contracts";
+import { isNearPitLane } from "./pit-lane";
 import { familyTrigger, supportedHandlers } from "./dispatch";
 import { SOURCE_IDS } from "./sources";
 import { RaceEventFrame, buildSemanticSlots } from "./frame";
@@ -245,9 +247,27 @@ export class RaceEventDetector {
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
   private flagSectorScope: FlagSectorScope = "all";
+  private trackCorridor: TrackCorridorIndex | null = null;
+  private pitLane: readonly Point[] | null = null;
   constructor(options: RaceEventDetectorOptions = {}) { this.options = options; }
   setFlagSectorScope(scope: FlagSectorScope): void {
     this.flagSectorScope = scope;
+  }
+
+  /** Without edges nothing that depends on them is called. */
+  setTrackCorridor(corridor: TrackEdges & { pitLane?: readonly Point[] | null } | null): void {
+    this.pitLane = corridor?.pitLane && corridor.pitLane.length > 1 ? corridor.pitLane : null;
+    this.trackCorridor = corridor && TrackCorridorIndex.build(corridor.leftEdge, corridor.rightEdge);
+  }
+
+  private addOutsideTrack(frame: RaceEventFrame, context: RaceEventContextV1): void {
+    const x = frame.ok("motion.position-x");
+    const z = frame.ok("motion.position-z");
+    if (!this.trackCorridor || typeof x !== "number" || typeof z !== "number") return;
+    const outsideTrackM = this.trackCorridor.distanceOutside(x, z);
+    if (outsideTrackM === null) return;
+    context.outsideTrackM = outsideTrackM;
+    if (this.pitLane && outsideTrackM > 0) context.pitLane = isNearPitLane(this.pitLane, x, z) ? "near" : "clear";
   }
 
   private startStream(key: string): void {
@@ -292,7 +312,7 @@ export class RaceEventDetector {
     return !wasReady && item.family !== "DamageReporting" ? [] : drafts;
   }
 
-  detect(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null, spotter?: SpotterObservationV1 | null): RaceEventBatchV1 {
+  detect(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null, spotter?: SpotterObservationV1 | null, screenPenalties?: readonly ScreenPenaltyReading[]): RaceEventBatchV1 {
     const key = `${source.simulator}/${source.sessionId ?? ""}/${source.streamId}`;
     if (key !== this.streamKey) this.startStream(key);
     this.observedGameId = source.simulator;
@@ -304,6 +324,8 @@ export class RaceEventDetector {
     if (gapTrend) context.gapTrend = gapTrend;
     if (radar) context.radar = radar;
     if (spotter) context.spotter = spotter;
+    if (screenPenalties?.length) context.screenPenalties = screenPenalties;
+    this.addOutsideTrack(frame, context);
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

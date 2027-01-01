@@ -795,6 +795,7 @@ export async function getLapsRaw(ids?: number[]) {
     isValid: laps.isValid,
     timingSource: laps.timingSource,
     sectorTimes: laps.sectorTimes,
+    tyreCompound: laps.tyreCompound,
     pi: laps.pi,
     rawByteOffset: laps.rawByteOffset,
     rawFrameCount: laps.rawFrameCount,

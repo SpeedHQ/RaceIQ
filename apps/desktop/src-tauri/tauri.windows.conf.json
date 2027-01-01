@@ -2,6 +2,7 @@
   "mainBinaryName": "raceiq-desktop",
   "bundle": {
     "targets": ["nsis"],
+    "resources": { "../standings-models/": "standings/" },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

@@ -5,40 +5,35 @@
   display: grid;
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "delta" "pit" "sectors" "inputs" "timeline" "laps";
+  grid-template-areas: "delta" "pit" "sectors" "stint" "timeline" "laps";
   /* Labels and small text of every first-screen card inherit this size. */
   font-size: clamp(0.875rem, min(1.2cqw, 1.75cqh), 1.25rem);
 }
-.live-unit { font-size: clamp(0.875rem, 3cqw, 1.375rem); }
 .live-grid > * { min-width: 0; min-height: 0; }
 .live-grid > [data-area="delta"] { grid-area: delta; height: 360px; }
 .live-grid > [data-area="pit"] { grid-area: pit; height: 240px; }
 .live-grid > [data-area="sectors"] { grid-area: sectors; height: 176px; }
-.live-grid > [data-area="inputs"] { grid-area: inputs; height: 196px; }
+.live-grid > [data-area="stint"] { grid-area: stint; }
 .live-grid > [data-area="timeline"] { grid-area: timeline; }
 .live-grid > [data-area="laps"] { grid-area: laps; height: 560px; }
 
-.live-delta, .live-sectors, .live-inputs, .live-laps { container-type: size; }
+.live-delta, .live-sectors, .live-laps { container-type: size; }
 .live-delta-value { font-size: min(42cqh, 26cqw); }
 .live-delta-time { font-size: min(14cqh, 9cqw); }
 .live-sector-time { font-size: clamp(0.875rem, min(calc(17cqw / var(--live-sector-count)), 34cqh), 3.25rem); }
-.live-gear { font-size: min(44cqh, 20cqw); }
-.live-speed { font-size: min(34cqh, 16cqw); }
 
 @container workspace (max-width: 767px) {
   .live-page { padding: 16px; }
 }
 @container workspace (min-width: 768px) {
+  /* The page fits its window, so that nothing needs scrolling while driving. */
+  .live-first { height: calc(100cqh - 56px); min-height: 480px; }
   .live-grid {
     grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 230px 170px 140px 240px;
-    grid-template-areas: "delta delta laps" "sectors sectors laps" "inputs inputs laps" "pit timeline timeline";
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.95fr) minmax(0, 1.15fr);
+    grid-template-areas: "delta delta laps" "sectors sectors laps" "stint stint laps" "pit timeline timeline";
   }
   .live-grid > [data-area] { height: auto; }
-  .live-gear { font-size: min(62cqh, 11cqw); }
-  .live-speed { font-size: min(46cqh, 8cqw); }
-}
-@container workspace (min-width: 1180px) {
-  .live-first { height: calc(100cqh - 56px); min-height: 720px; }
-  .live-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.82fr) minmax(168px, 1.15fr); }
 }

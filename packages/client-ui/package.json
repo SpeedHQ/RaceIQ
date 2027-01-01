@@ -23,6 +23,7 @@
     "./combobox-02": "./src/combobox-02.tsx",
     "./control-labels": "./src/control-labels.tsx",
     "./dialog": "./src/dialog.tsx",
+    "./dot-flag": "./src/dot-flag.tsx",
     "./dot-number": "./src/dot-number.tsx",
     "./empty-state-overlay": "./src/empty-state-overlay.tsx",
     "./field": "./src/field.tsx",

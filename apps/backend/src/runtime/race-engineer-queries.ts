@@ -2,10 +2,10 @@ import { Effect } from "effect";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import type { AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import {
-  answerEngineerQuery, historyResult, isLapAsked, joinedLateNote, readEngineerBrief, readEngineerLapInfo,
+  historyResult, isLapAsked, joinedLateNote,
   type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext,
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
-import { lapDetector, liveEngineerSession } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getRacePlanExecution, getStrategyStints } from "@raceiq/race-strategy-core/server";
@@ -13,24 +13,16 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { EngineerDynamics, EngineerLapTrace, EngineerQueryPort, EngineerSessionHistory, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
-import type { LiveWorkerCalls } from "../live-worker/protocol";
+import { engineerCalls, type EngineerCalls } from "../live-worker/engineer-calls";
 import { queryAllTimeBestLap, queryCarDynamics, queryLapTrace, type EngineerLapSource } from "../worker-pool/jobs/engineer-lap-runner";
 
 const RECENT_LAPS = 5;
 
-type LiveCalls = Pick<LiveWorkerCalls, "engineerBrief" | "engineerQuery" | "engineerLapInfo">;
-
-const thisThread: LiveCalls = {
-  engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
-  engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
-  engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
-};
-
-let worker: LiveCalls | null = null;
+let worker: EngineerCalls | null = null;
 /** The running live worker; the pipeline of this thread answers without one. */
-export function setEngineerWorker(calls: LiveCalls | null): void { worker = calls; }
+export function setEngineerWorker(calls: EngineerCalls | null): void { worker = calls; }
 
-const liveCalls = (): LiveCalls => worker && getRemoteLivePipeline()?.state.session ? worker : thisThread;
+const liveCalls = (): EngineerCalls => worker && getRemoteLivePipeline()?.state.session ? worker : engineerCalls;
 
 const unavailable = (reason: string): { status: "unavailable"; reason: string } => ({ status: "unavailable", reason });
 const NO_SESSION = unavailable("There is no live session.");
@@ -171,7 +163,7 @@ class AllTimeBest {
   }
 }
 
-export function createEngineerQueryPort(calls: () => LiveCalls = liveCalls, loadPlan: () => Promise<EngineerPlan | null> = activePlan): EngineerQueryPort {
+export function createEngineerQueryPort(calls: () => EngineerCalls = liveCalls, loadPlan: () => Promise<EngineerPlan | null> = activePlan): EngineerQueryPort {
   const readPlan = () => readOr("race plan", loadPlan, null);
   const allTimeBest = new AllTimeBest();
 

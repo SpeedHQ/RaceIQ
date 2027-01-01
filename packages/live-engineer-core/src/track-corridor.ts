@@ -177,6 +177,8 @@ class Edge {
  * Track edges as two independent polylines: the bundled left and right edges are not paired by index, so each
  * cross-section is rebuilt from geometry as the segment between the nearest points on both edges.
  */
+export interface TrackEdges { leftEdge: readonly Point[]; rightEdge: readonly Point[] }
+
 export class TrackCorridorIndex {
   private readonly left: Edge;
   private readonly right: Edge;
@@ -217,6 +219,12 @@ export class TrackCorridorIndex {
     const width2 = wx * wx + wz * wz;
     if (width2 === 0) return null;
     return { t: ((x - l.x) * wx + (z - l.z) * wz) / width2, widthM: Math.sqrt(width2), tangentX: l.tx, tangentZ: l.tz, crossX: wx / Math.sqrt(width2), crossZ: wz / Math.sqrt(width2) };
+  }
+
+  /** Metres from the point to the nearer edge, 0 between the edges; null when off the corridor. */
+  distanceOutside(x: number, z: number): number | null {
+    const fix = this.locate(x, z, 0, 0);
+    return fix && Math.max(0, -fix.t, fix.t - 1) * fix.widthM;
   }
 
   /** Lap fraction (0..1) of the corridor position nearest the point; null when no edge is within `maxDistM`. */

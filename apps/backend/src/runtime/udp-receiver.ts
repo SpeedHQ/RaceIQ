@@ -2,9 +2,11 @@ import { createSocket, type Socket } from "node:dgram";
 import { Data, Effect } from "effect";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
+import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { lapDetector, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
+import { withScreenReading } from "@raceiq/game-fm-2023/screen-reading";
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
 class PacketProcessingFailed extends Data.TaggedError("PacketProcessingFailed")<{ readonly cause: unknown }> {}
@@ -128,18 +130,21 @@ export class UdpReceiver implements UdpSource {
 
   private async process(datagram: Buffer, frameTimeMs: number): Promise<void> {
     if (!this.dumpOnly && getRunningGame()?.id === "fm-2023" && isForzaRaceOffPacket(datagram)) {
+      liveScreenStandings.raceOff("fm-2023");
       // FM emits the same zeroed packet during pit service and after the race.
       // Keep live ownership; a resumed race replaces this provisional snapshot.
       if (this.forzaRaceActive) await lapDetector.snapshotIncompleteLap();
       return;
     }
+    const frame = !this.dumpOnly && getRunningGame()?.id === "fm-2023"
+      ? withScreenReading(datagram, (progress) => liveScreenStandings.recordedReading(progress)) : datagram;
     // Returns null when another game is paused/in menus.
-    const packet = parsePacket(datagram, frameTimeMs);
+    const packet = parsePacket(frame, frameTimeMs);
     if (!packet) return;
     this.acceptedPackets++;
     this.gameId = packet.gameId;
     if (packet.gameId === "fm-2023") this.forzaRaceActive = true;
-    await this.ingest(packet, datagram, frameTimeMs);
+    await this.ingest(packet, frame, frameTimeMs);
     this.lastProcessingError = null;
   }
 

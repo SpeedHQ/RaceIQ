@@ -6,9 +6,11 @@ import { answerWithModel, engineerModelKey } from "./race-engineer-answer";
 import { RaceEngineerConversation } from "./race-engineer-conversation";
 import { createEngineerQueryPort } from "./race-engineer-queries";
 import { radioWorker } from "./radio";
+import { standingsQuestionAsked } from "./screen-standings";
 
 export const raceEngineerConversation = new RaceEngineerConversation({
   port: createEngineerQueryPort(),
+  questionAsked: standingsQuestionAsked,
   answer: answerWithModel,
   modelKey: engineerModelKey,
   liveGameId: () => lapDetector.session?.gameId ?? null,

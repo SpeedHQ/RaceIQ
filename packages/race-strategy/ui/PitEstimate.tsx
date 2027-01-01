@@ -73,7 +73,7 @@ export function AutoPlanState({ state }: { state: LiveStrategyState }) {
 }
 
 /** Fuel left, consumption and laps, without a frame. */
-export function FuelReadings({ fuel, fuelRate, fuelLapsRemaining, adherence, startingFuel, m }: {
+function FuelReadings({ fuel, fuelRate, fuelLapsRemaining, adherence, startingFuel, m }: {
   fuel: LiveFuel; fuelRate: string; fuelLapsRemaining: number | null; adherence?: AdherenceResource; startingFuel: string; m: RaceStrategyMessages;
 }) {
   const lapsRemaining = fuelLapsRemaining != null && Number.isFinite(fuelLapsRemaining) && fuelLapsRemaining >= 0 ? fuelLapsRemaining : null;
@@ -88,7 +88,7 @@ export function FuelReadings({ fuel, fuelRate, fuelLapsRemaining, adherence, sta
   </div>;
 }
 
-export function ReturnToOriginalPlan({ state }: { state: LiveStrategyState }) {
+function ReturnToOriginalPlan({ state }: { state: LiveStrategyState }) {
   const { gameId, identity } = state;
   const execution = state.snapshot?.execution;
   if (!execution?.replacement || !state.activePlan) return null;

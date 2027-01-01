@@ -78,9 +78,11 @@ function setup(...scripts: Script[]) {
   const published: EngineerConversationV1[] = [];
   const requests: EngineerAnswerRequest[] = [];
   const synthesized: string[] = [];
+  const order: string[] = [];
   const synthesize = (text: string, signal?: AbortSignal) => { synthesized.push(text); return state.synthesize(text, signal); };
   const conversation = new RaceEngineerConversation({
-    port: { brief: () => state.brief(), query: (() => state.query()) as never },
+    port: { brief: () => { order.push("brief"); return state.brief(); }, query: (() => state.query()) as never },
+    questionAsked: () => { order.push("asked"); },
     answer: (request) => {
       const script = scripts[Math.min(requests.length, scripts.length - 1)]!;
       requests.push(request);
@@ -105,7 +107,7 @@ function setup(...scripts: Script[]) {
   const plays = () => sent.filter((message) => message.action === "play");
   const status = (value: "finished" | "failed" | "muted", id = plays().at(-1)!.id) => conversation.lineEnded(id, value);
   return {
-    clock, state, sent, published, requests, synthesized, conversation, plays, status,
+    clock, state, sent, published, requests, synthesized, order, conversation, plays, status,
     last: () => published.at(-1)!,
     ask: async (text = "Gap ahead?") => { const id = conversation.ask(text, "f1-2025"); await clock.settle(); return id; },
     speaking: () => plays().at(-1)!.line,
@@ -143,6 +145,14 @@ test("the acknowledgement plays before the model answers, and its wording rotate
   expect(engineer.speaking()).toBe(checking[1]!);
 });
 
+test("a question is announced before the race is read, and not without a session", async () => {
+  const engineer = setup(slow(0, "Norris is 1.4 ahead."));
+  await engineer.ask();
+  expect(engineer.order.slice(0, 2)).toEqual(["asked", "brief"]);
+  engineer.order.length = 0;
+  engineer.conversation.ask("Gap ahead?", null);
+  expect(engineer.order).toEqual([]);
+});
 test("a callout during the acknowledgement stops it at once and it starts again", async () => {
   const engineer = setup(slow(3_000, "Done."));
   await engineer.ask();
