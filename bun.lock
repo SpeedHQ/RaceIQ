@@ -958,7 +958,7 @@
         "@hono/zod-validator": "0.9.3",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "@speedhq/live-client": "^0.3.0",
+        "@speedhq/live-client": "^0.4.0",
         "@tanstack/react-query": "^5.109.0",
         "compare-versions": "6.1.1",
         "effect": "4.2.2",
@@ -2505,7 +2505,7 @@
 
     "@solid-primitives/utils": ["@solid-primitives/utils@6.4.3", "", { "peerDependencies": { "solid-js": "^1.6.12" } }, "sha512-pA2KlF4s+tQEFWB403KY7+iRxykvd6GFjzTazgGSV54hi+p+Q52cChe4kU2+z0ietQu67VmHh7xxNmU1NEqUnw=="],
 
-    "@speedhq/live-client": ["@speedhq/live-client@0.3.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-6NEJmw1BDtNSecLHXiBRSWoeXkh0UWQBbNp676DqsDlGShXUd/KNfG5L4fglhom9voSazYePUyU+9hz2IC2ysg=="],
+    "@speedhq/live-client": ["@speedhq/live-client@0.4.0", "", { "dependencies": { "zod": "^4.6.7" } }, "sha512-5kqriNKSRrbKCLHhMZrP8TL+8zgswg671yr9g1YUe4ATGGkBJHFWGF+hCmbdjs8EGBj76yN/gOb/hQ/vKDMapw=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
