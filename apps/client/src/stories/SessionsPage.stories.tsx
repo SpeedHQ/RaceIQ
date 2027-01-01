@@ -139,6 +139,13 @@ function makeStint(sessionId: number, ordinal: number, firstLapNumber: number, l
   };
 }
 
+queryClient.setQueryData(queryKeys.sessionResult(1, gameId), {
+  sessionType: "race", classification: "finished", finishingPosition: 4, qualifyingPosition: null,
+  events: [
+    { sequence: 1, eventType: "position-change", lapNumber: 1, positionAfter: 6, service: "unknown" },
+    { sequence: 2, eventType: "penalty", lapNumber: 2, service: "unknown", source: { penaltyType: "time", penaltyTime: 2.5 } },
+  ],
+});
 queryClient.setQueryData(["session-recap", 1, gameId], { sessionId: 1, sectors: sectors([30.1, 33.5, 30.6], "session-best") });
 queryClient.setQueryData(["session-recap", 5, gameId], { sessionId: 5, sectors: sectors([29.4, 33.1, 30.3], "record") });
 queryClient.setQueryData(["session-recap", 2, gameId], { sessionId: 2, sectors: null });

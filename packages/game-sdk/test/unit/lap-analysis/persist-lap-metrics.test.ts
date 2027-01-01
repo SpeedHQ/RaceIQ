@@ -54,6 +54,11 @@ describe("persistLapMetrics", () => {
 describe("deriveTyreCompound", () => {
   const derive = (frame: object) => deriveTyreCompound([frame as TelemetryPacket]);
 
+  test("a lap keeps the compound it started on when Forza's screen shows another one in the pits", () => {
+    const frames = [{}, { screenTireCompound: "medium" }, { screenTireCompound: "wet" }] as TelemetryPacket[];
+    expect(deriveTyreCompound(frames)).toBe("medium");
+  });
+
   test("keeps the source's own compound string", () => {
     expect(derive({ acc: { tireCompound: "wet_compound" } })).toBe("wet_compound");
     expect(derive({ lmu: { frontTireCompound: "Medium", rearTireCompound: "Medium" } })).toBe("Medium");

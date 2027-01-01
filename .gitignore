@@ -104,6 +104,10 @@ packages/test-fixtures/e2e/output/
 /artifacts/ScribeDecrypt.cs.txt
 /apps/desktop/src-tauri/target/
 /apps/desktop/src-tauri/gen/
+# Downloaded by packages/tooling/desktop/standings-files.ts; the notice is tracked
+/apps/desktop/standings-models/*
+!/apps/desktop/standings-models/NOTICE.txt
+!/apps/desktop/standings-models/LICENSE-APACHE-2.0.txt
 /packages/test-fixtures/artifacts/model-evals/
 /packages/test-fixtures/artifacts/.raw/
 /packages/test-fixtures/artifacts/sessions/ac-evo-eifel-restart-2026-12-12.riqdump.gz

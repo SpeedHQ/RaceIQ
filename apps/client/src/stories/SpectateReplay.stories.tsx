@@ -46,6 +46,7 @@ function lapMeta(id: number, gameId: GameId, lap: SpectateLap): LapMeta {
   return {
     id, gameId, sessionId: 7, lapNumber: id, lapTime: lap.duration, isValid: true, classification: null, createdAt: "2026-12-01T12:00:00Z", carId: "1", trackId: "2",
     processing: { state: "ready", stage: null, error: null },
+    tyreCompound: id === 1 ? "hard" : "wet",
   } as LapMeta;
 }
 
@@ -139,6 +140,7 @@ export const TwoLaps: Story = {
     await userEvent.click(await canvas.findByRole("switch", { name: "Lock cars to same track position" }));
     await expect(canvas.getByRole("switch", { name: "Lock cars to same track position" })).not.toBeChecked();
     await expect(canvas.getByRole("region", { name: "Driver input comparison" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: /^A — .*Hard$/ })).toBeVisible();
   },
 };
 

@@ -8,10 +8,12 @@ import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { useState } from "react";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { ScreenStandingsGameSchema } from "@raceiq/shared/telemetry/live/screen-standings";
 import { GameInstallLocation } from "./GameInstallLocations";
 import { IRacingCapture } from "./IRacingCapture";
 import { TireThresholdControls } from "./TireThresholdControls";
 import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
+import { ScreenStandingsControls } from "./screen-standings/ScreenStandingsControls";
 import { settingRowId } from "./setting-focus";
 
 export function GamesSection() {
@@ -23,6 +25,7 @@ export function GamesSection() {
   const [shown, setShown] = useState<string>(games[0]!.id);
   const { id, displayName } = games.find((game) => game.id === shown)!;
   const gameId = GameIdSchema.parse(id);
+  const standingsGame = ScreenStandingsGameSchema.safeParse(id);
   const toggle = supportedGames.has(gameId) && <Switch aria-label={displayName} checked={!hiddenGames.includes(id)} onCheckedChange={(visible) => setVisible(id, visible)} />;
 
   function setVisible(gameId: string, visible: boolean) {
@@ -48,6 +51,7 @@ export function GamesSection() {
             {gameId === "gt7"
               ? <SettingRow id="game-visible" label={displayName}>{toggle}</SettingRow>
               : <GameInstallLocation gameId={gameId} name={displayName} toggle={toggle} />}
+            {standingsGame.success && <ScreenStandingsControls gameId={standingsGame.data} gameName={displayName} />}
             {gameId === "iracing" && <IRacingCapture />}
             {supportedGames.has(gameId) && <TireThresholdControls gameId={gameId} />}
           </TabsContent>

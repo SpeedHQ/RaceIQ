@@ -4,12 +4,25 @@ import type { CalloutSource } from "./types";
 
 export const SOURCE_IDS = {
   "gap-trend": {
-    "fm-2023": null,
+    /** From the board on the screen, see `screen-standings`. */
+    "fm-2023": [],
     "f1-2025": ["race.competitor.position", "timing.competitor.gap-to-ahead"],
     acc: ["timing.gap-ahead-ms", "timing.gap-behind-ms"],
     "ac-evo": ["motion.competitor.position-x", "motion.competitor.position-z", "identity.player-car-index"],
     iracing: ["timing.competitor.relative-gap"],
     lmu: ["timing.gap.car-ahead", "timing.gap.car-behind"],
+    ams2: null,
+    gt7: null,
+    raceroom: null,
+  },
+  /** The board is read from the screen, so no telemetry channel provides it. */
+  "screen-standings": {
+    "fm-2023": [],
+    "f1-2025": null,
+    acc: null,
+    "ac-evo": [],
+    iracing: null,
+    lmu: null,
     ams2: null,
     gt7: null,
     raceroom: null,

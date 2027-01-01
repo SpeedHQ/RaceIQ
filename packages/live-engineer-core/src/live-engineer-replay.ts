@@ -7,7 +7,7 @@ import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-pr
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { RACE_EVENT_DETECTORS, RaceEventDetector, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "./race-events/detector";
 import { LiveEngineerVoiceEngine } from "./live-engineer-voice-engine";
-import type { RaceEventBatchV1, RaceEventV1 } from "./race-events/contracts";
+import type { RaceEventBatchV1, RaceEventV1, ScreenPenaltyReading } from "./race-events/contracts";
 import { GapTrendTracker } from "./gap-trend";
 import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "./proximity-radar";
 import { renderOpponentPace } from "./live-engineer-renderer";
@@ -276,19 +276,27 @@ const replaySystemSpecs = ({ gameId, opponentSourceCapture }: LiveEngineerReplay
   ];
 };
 
+/** Of what the live board showed, a recording keeps only the driver's own penalty. */
+const recordedPenalty = ({ screenPenalty: penalty, RacePosition: position }: TelemetryPacket): ScreenPenaltyReading[] =>
+  penalty === undefined || !position ? [] : [{ role: "player", position, carKey: null, penalty }];
+
 class ReplayEventSource {
   private readonly detector = new RaceEventDetector({ allowUnsupportedGame: true });
   private readonly radar = new ProximityRadar();
   private readonly gapTrends = new GapTrendTracker();
-  constructor(trackCorridor: LiveEngineerSessionReplayInput["trackCorridor"]) { this.gapTrends.setTrackCorridor(trackCorridor ?? null); }
+  constructor(trackCorridor: LiveEngineerSessionReplayInput["trackCorridor"]) {
+    this.gapTrends.setTrackCorridor(trackCorridor ?? null);
+    this.detector.setTrackCorridor(trackCorridor ?? null);
+  }
 
   detect(semanticFrame: LiveResolvedSemanticFrame, projectedRadar: LiveResolvedSemanticFrame | undefined, packet: TelemetryPacket, distanceToPitEntryM: number | undefined): RaceEventBatchV1 {
-    if (!projectedRadar) return this.detector.detect(semanticFrame, distanceToPitEntryM, null);
+    const penalties = recordedPenalty(packet);
+    if (!projectedRadar) return this.detector.detect(semanticFrame, distanceToPitEntryM, null, null, null, penalties);
     const radarFrame = { ...projectedRadar, sequence: semanticFrame.sequence };
     const timeMs = semanticFrameTimeMs(radarFrame);
     const gapTrend = this.gapTrends.feed(radarFrame, timeMs);
     const { radar, spotter } = this.radar.feed(radarFrame, timeMs, undefined, isProximityMuted(packet));
-    return this.detector.detect(semanticFrame, distanceToPitEntryM, gapTrend, radar, spotter);
+    return this.detector.detect(semanticFrame, distanceToPitEntryM, gapTrend, radar, spotter, penalties);
   }
 }
 

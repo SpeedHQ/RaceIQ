@@ -1,12 +1,12 @@
-import { act, answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
+import { act, answerRequests, screen, waitFor } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/stores/telemetry";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { fakeF1SemanticFixture, fakeSectors, fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
+import { fakeSectors } from "@raceiq/overlays/sample-telemetry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { LivePage } from "../../src/components/live/LivePage";
-import { fakeAccSemanticFixture, fakeForzaSemanticFixture, fakeIRacingSemanticFixture } from "../../src/stories/fakeData";
+import { fakeForzaSemanticFixture, fakeIRacingSemanticFixture } from "../../src/stories/fakeData";
 import { renderPage } from "../support/app-page";
 
 const initial = telemetryStore.get();
@@ -22,8 +22,6 @@ function receive(view: LiveTelemetryView | null, state: Partial<TelemetryState> 
 }
 
 const withLapTime = (view: LiveTelemetryView, currentLapS: number): LiveTelemetryView => ({ ...view, timing: { ...view.timing, currentLapS } });
-// The shared sample leaves out suspension travel, which iRacing does send.
-const iracingView: LiveTelemetryView = { ...fakeIRacingSemanticFixture.view, tires: { ...fakeIRacingSemanticFixture.view.tires, suspensionTravelM: { fl: 0.025, fr: 0.026, rl: 0.028, rr: 0.027 } } };
 const openLive = (gameId?: GameId) => renderPage(() => <LivePage gameId={gameId} />, { path: gameId === "iracing" ? "/iracing/live" : "/live" });
 const heading = (name: string) => screen.queryByRole("heading", { name });
 
@@ -48,27 +46,16 @@ test("the iRacing page waits while another game sends", async () => {
   expect(heading(m.iracing_live_waiting_title())).not.toBeNull();
 });
 
-test("labels iRacing tire readings with their last-pit age and keeps the tires that have a value", async () => {
-  receive({ ...iracingView, lastPitTires: {
-    carcassMiddleC: { wheels: { fl: 42, fr: null, rl: 43, rr: 44 }, unchangedForMs: 120_000 },
-    wear: { wheels: { fl: 0.1, fr: 0.2, rl: 0.3, rr: 0.4 }, unchangedForMs: 3_725_000 },
-  } });
-  await openLive("iracing");
-  const temperatures = await screen.findByRole("group", { name: m.iracing_live_last_pit_carcass() });
-  for (const shown of [m.iracing_live_last_pit_reading({ age: "2:00" }), "FL42", "FR—", "RL43", "RR44"]) expect(temperatures.textContent).toContain(shown);
-  const wear = screen.getByRole("group", { name: m.iracing_live_last_pit_wear() });
-  for (const shown of [m.iracing_live_last_pit_reading({ age: "1:02:05" }), "FL10%", "FR20%", "RL30%", "RR40%"]) expect(wear.textContent).toContain(shown);
-});
-
-test.each([
-  ["f1-2025", fakeF1SemanticFixture.view, () => [m.f1live_section_weather(), m.f1live_section_electronics(), m.f1live_section_damage(), m.f1live_section_standings()]],
-  ["acc", fakeAccSemanticFixture.view, () => [m.f1live_section_damage()]],
-  ["iracing", iracingView, () => [m.iracing_live_title(), m.iracing_live_motion(), m.iracing_live_suspension()]],
-] as const)("%s keeps the values only it sends under the first screen", async (gameId, view, titles) => {
-  receive(view, { sessionLaps: fakeSessionLaps });
-  await openLive(gameId);
-  const more = within(await screen.findByTestId("live-more"));
-  for (const name of titles()) expect(more.getByRole("heading", { name })).toBeDefined();
+test("the page waits again when Le Mans Ultimate stops sending during a session", async () => {
+  await openLive("lmu");
+  receive({ ...fakeForzaSemanticFixture.view, simulator: "lmu" });
+  expect(screen.getByTestId("live-delta")).toBeDefined();
+  act(() => telemetryStore.actions.setLmuLiveContext({
+    schemaVersion: 1,
+    key: { sessionKey: "test", captureSequence: "2", frameTime: { domain: "session", milliseconds: 2000 } },
+    playerVehicleId: null, status: "unavailable", supplemental: [],
+  }));
+  expect(screen.queryByTestId("live-delta")).toBeNull();
 });
 
 test("shows a delta only when the server names the lap it compares with", async () => {
@@ -83,4 +70,49 @@ test("shows a delta only when the server names the lap it compares with", async 
   receive(view, { sectors: { ...fakeSectors, deltaToBest: 1.2, deltaReference: "best" } });
   expect(delta()).toBe("+1.20");
   expect(heading(m.live_delta_to_best())).not.toBeNull();
+});
+
+test("offers the standings setup only for a game with a readable board, on the PC that can read it", async () => {
+  const button = () => screen.queryByRole("button", { name: new RegExp(`^${m.settings_ocr_title()}`) });
+  const status = (state: string) => ({ "GET /api/live/screen-standings/status": () => ({ state, gameId: "ac-evo", latest: null }) });
+  const statusCalls = (calls: ReturnType<typeof answerRequests>) => calls.filter(({ path }) => path.endsWith("/screen-standings/status")).length;
+
+  const offered = answerRequests(status("off"));
+  const evo = await openLive("ac-evo");
+  await waitFor(() => expect(button()).not.toBeNull());
+  expect(statusCalls(offered)).toBe(1);
+  evo.unmount();
+
+  const elsewhere = answerRequests(status("unsupported"));
+  const remote = await openLive("ac-evo");
+  await waitFor(() => expect(statusCalls(elsewhere)).toBe(1));
+  expect(button()).toBeNull();
+  remote.unmount();
+
+  const other = answerRequests(status("off"));
+  await openLive("f1-2025");
+  expect(button()).toBeNull();
+  expect(statusCalls(other)).toBe(0);
+});
+
+test("the header shows Forza's race length once the lap counter on screen is read", async () => {
+  await openLive("fm-2023");
+  const { view } = fakeForzaSemanticFixture;
+  const lap = (view.timing.lapNumber ?? 0) + 1;
+  receive(view, { pit: { raceLapsRemaining: 10, raceLapsRemainingSource: "laps" } as TelemetryState["pit"] });
+  expect(screen.getByText(`${lap}/${lap + 9}`)).toBeDefined();
+  receive(view, { pit: { raceLapsRemaining: null, raceLapsRemainingSource: null } as TelemetryState["pit"] });
+  expect(screen.queryByText(`${lap}/${lap + 9}`)).toBeNull();
+});
+
+test("the header shows the practice time and the tires that were read from the game screen", async () => {
+  await openLive("fm-2023");
+  const { view } = fakeForzaSemanticFixture;
+  const frame = (context: object) => ({ telemetryFrame: { receivedAtMs: Date.now(), context } }) as Partial<TelemetryState>;
+  receive(view, frame({ practiceTimeLeftS: 740, tireCompound: "wet" }));
+  expect(screen.getByText("12:20")).toBeDefined();
+  expect(screen.getByText("Wet")).toBeDefined();
+  receive(view, frame({}));
+  expect(screen.queryByText("12:20")).toBeNull();
+  expect(screen.queryByText("Wet")).toBeNull();
 });

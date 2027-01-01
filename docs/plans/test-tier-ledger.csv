@@ -47,6 +47,7 @@ apps/backend/test/integration/live-strategy/acc-opponent-replay.test.ts,integrat
 apps/backend/test/integration/live-strategy/engineer-session-data-games.test.ts,integration,integration,core,@raceiq/backend,,,,,
 apps/backend/test/integration/live-strategy/race-lap-history.test.ts,integration,integration,core,@raceiq/backend,,,,,
 apps/backend/test/integration/live-strategy/race-time-left-pipeline.test.ts,integration,integration,core,@raceiq/backend,,Runs a template packet from an Evo recording through the pipeline,,,
+apps/backend/test/integration/live-strategy/screen-standings.test.ts,integration,integration,core,@raceiq/backend,,"Posts board reads, packets and edits through the backend routes",,,
 apps/backend/test/integration/live-strategy/segment-carousel-pipeline.test.ts,integration,integration,core,@raceiq/backend,,Replays an F1 recording and checks live segment timing,merge,Live segments or input markers are not published,Same assertions; now holds input-markers-pipeline.test.ts
 apps/backend/test/integration/live-strategy/segment-identity-backfill.test.ts,integration,integration,core,@raceiq/backend,,Runs recorded F1 packets through segment timing,,,
 apps/backend/test/integration/motec/motec-import.test.ts,integration,integration,core,@raceiq/backend,,The import tests use staging files and the database,shrink,"An import stores the wrong track, setup or laps",Same assertions; tests with the same input share one import
@@ -348,6 +349,7 @@ apps/e2e/tests/seeded/chats/streamed-setup.spec.ts,spec,integration,browser,race
 apps/e2e/tests/seeded/dash/replay.spec.ts,spec,integration,browser,raceiq-e2e,,Replays a recording into a browser dashboard,,,
 apps/e2e/tests/seeded/driver/profile.spec.ts,spec,integration,browser,raceiq-e2e,,Compares the driver profile page with its API,,,
 apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts,spec,integration,browser,raceiq-e2e,,,,,
+apps/e2e/tests/seeded/live/screen-standings.spec.ts,spec,integration,browser,raceiq-e2e,,,,,
 apps/e2e/tests/seeded/routes/health.spec.ts,spec,integration,browser,raceiq-e2e,,Opens every route in a browser; smoke scenario 9 checks only the game home pages,merge,A page crashes or overflows on a direct load,"Landing, dashboards, cars and driver pages run the same check in their own specs"
 apps/e2e/tests/setup/seeded-startup.spec.ts,spec,integration,browser,raceiq-e2e,,Setup step that finishes LMU indexing before seeded browser specs; not a check of a page,,,
 apps/e2e/tests/smoke/first-run.spec.ts,spec,smoke,,raceiq-e2e,,Smoke scenario 1: a new driver finishes the wizard on the compiled app,,,
@@ -485,6 +487,7 @@ packages/backend-core/test/unit/lap-analysis/recap/sectors.test.ts,unit,unit,,@r
 packages/backend-core/test/unit/lap-analysis/report.test.ts,unit,unit,,@raceiq/backend-core,,Formats tyre wear in the lap report,,,
 packages/backend-core/test/unit/live-strategy/input-markers.test.ts,unit,unit,,@raceiq/backend-core,,Extracts input markers from generated frames,,,
 packages/backend-core/test/unit/live-strategy/racing-line-markers.test.ts,unit,unit,,@raceiq/backend-core,,Computes racing line markers from a generated line,,,
+packages/backend-core/test/unit/live-strategy/screen-standings.test.ts,unit,unit,,@raceiq/backend-core,,Validates typed board reads with a set clock,,,
 packages/backend-core/test/unit/live-strategy/sector-tracker.test.ts,unit,unit,,@raceiq/backend-core,,Computes sector times and lap estimates from fixed values,,,
 packages/backend-core/test/unit/live-strategy/segment-tracker.test.ts,unit,unit,,@raceiq/backend-core,,Computes segment times from generated positions,,,
 packages/backend-core/test/unit/race-results/race-results-authority.test.ts,unit,unit,,@raceiq/backend-core,,Orders race result claims in memory,,,
@@ -861,6 +864,7 @@ packages/live-engineer-core/test/unit/race-events/strategy.fixtures.test.ts,unit
 packages/live-engineer-core/test/unit/race-events/strategy.handlers.test.ts,unit,unit,,@raceiq/live-engineer-core,,Runs strategy callout handlers on in-memory frames,,,
 packages/live-engineer-core/test/unit/race-events/timing-opponent-triggers.test.ts,unit,unit,,@raceiq/live-engineer-core,,Runs lap time and opponent callouts on in-memory frames,,,
 packages/live-engineer-core/test/unit/risk-level.test.ts,unit,unit,,@raceiq/live-engineer-core,,Computes driver risk levels from counts,,,
+packages/live-engineer-core/test/unit/screen-standings-callouts.test.ts,unit,unit,,@raceiq/live-engineer-core,,Runs penalty callouts on in-memory frames,,,
 packages/live-engineer-core/test/unit/spotter-observer.test.ts,unit,unit,,@raceiq/live-engineer-core,,Observes nearby cars on in-memory frames,,,
 packages/live-engineer-core/test/unit/spotter-pipeline.test.ts,unit,unit,,@raceiq/live-engineer-core,,Runs spotter callouts on in-memory frames,,,
 packages/live-engineer-replay-tests/test/integration/callout-baselines.test.ts,integration,integration,core,@raceiq/live-engineer-replay-tests,151,Replays recordings of six games and compares all callouts; stays in core because the recording lane does not run on pull requests,keep,A trigger or the spoken stream drifts over a whole session,
@@ -1063,6 +1067,7 @@ packages/settings/test/unit/recommended-model.test.ts,unit,unit,,@raceiq/setting
 packages/settings/test/unit/recording-layout-precedence.test.tsx,unit,unit,,@raceiq/settings,,,,,
 packages/settings/test/unit/recording-location.test.tsx,unit,unit,,@raceiq/settings,,,,,
 packages/settings/test/unit/recording-opponent-policy.test.tsx,unit,unit,,@raceiq/settings,,,,,
+packages/settings/test/unit/screen-standings-controls.test.tsx,unit,unit,,@raceiq/settings,,,,,
 packages/settings/test/unit/settings-sections.test.tsx,unit,unit,,@raceiq/settings,,,,,
 packages/settings/test/unit/storage-section.test.tsx,unit,unit,,@raceiq/settings,,,,,
 packages/settings/test/unit/tire-threshold-controls.test.tsx,unit,unit,,@raceiq/settings,,,,,

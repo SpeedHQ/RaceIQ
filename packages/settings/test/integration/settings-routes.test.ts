@@ -299,6 +299,22 @@ describe("settings with unit system", () => {
     expect(PartialSettingsSchema.safeParse({hudHostname: "http://pc.ts.net"}).success).toBe(false);
   });
 
+  test("switching screen standings for one game keeps the saved areas of both", async () => {
+    const region = { x: 0.1, y: 0.1, width: 0.2, height: 0.3 };
+    const lapRegion = { x: 0.5, y: 0.1, width: 0.1, height: 0.1 };
+    const forza = { enabled: false, region, lapRegion };
+    const acEvo = { enabled: true, region: { ...region, x: 0.4 } };
+    saveSettings({ ...loadSettings(), screenStandings: { "fm-2023": forza, "ac-evo": acEvo } });
+    const put = async (screenStandings: object) => (await settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screenStandings }),
+    })).status;
+    expect(await put({ "fm-2023": { enabled: true } })).toBe(200);
+    expect(loadSettings().screenStandings).toEqual({ "fm-2023": { ...forza, enabled: true }, "ac-evo": acEvo });
+    expect(await put({ "ac-evo": { region: null } })).toBe(200);
+    expect(loadSettings().screenStandings).toEqual({ "fm-2023": { ...forza, enabled: true }, "ac-evo": { enabled: true, region: null } });
+    expect(await put({ "ac-evo": { enabled: "yes" } })).toBe(400);
+  });
+
   test("saves one panel layout per workspace and rejects malformed layouts", async () => {
     const put = (key: string, body: unknown) => settingsRoutes.request(`/api/settings/panel-layouts/${key}`, {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

@@ -17,7 +17,6 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ComboDash } from "../../src/components/dashes/ComboDash";
 import { buildChartData } from "../../src/components/analyse/chart-data";
 import { AnalyseF1ErsPanel } from "../../src/components/analyse/AnalyseF1ErsPanel";
-import { F1LiveErsSection } from "../../src/components/f1/F1LiveCards";
 import { AnalyseDataContent, buildAnalyseClipboardJson } from "../../src/components/analyse/AnalyseDataPanel";
 import { AnalyseDynamicsPanel } from "../../src/components/analyse/AnalyseDynamicsPanel";
 import { MetricsPanel } from "../../src/components/analyse/AnalyseMetricsPanel";
@@ -207,32 +206,6 @@ function renderTireDiagram(value: TelemetryPacket): string {
 }
 
 describe("telemetry capability UI", () => {
-  test("2026 live energy stays in kJ and legacy DRS remains separate", () => {
-    const ers = { storeJ: 2_000_000, deployedThisLapJ: 0, deployMode: 3 };
-    const modern = renderToStaticMarkup(createElement(F1LiveErsSection, {
-      ers,
-      aero: { drsActive: true, activeAeroMode: 1, activeAeroAvailable: false, activeAeroActivationDistanceM: 0 },
-      electronics: { overtakeAvailable: false, overtakeActive: false, overtakeActivationDistanceM: 0 },
-      wireFormat: 2026,
-      regulations: true,
-    }));
-    expect(modern).toContain("2000 kJ");
-    expect(modern).toContain("0 kJ");
-    expect(modern).toContain("Boost");
-    expect(modern).toContain("Active aero");
-    expect(modern).toContain("Straight");
-    expect(modern).toContain("Unavailable");
-    expect(modern).toContain("Disabled");
-    expect(modern).not.toContain("50%");
-    expect(modern).not.toContain("OPEN");
-    const missing = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: {}, electronics: {}, wireFormat: 2026, regulations: true }));
-    expect(missing).toContain("Active aero");
-    expect(missing).toContain("—");
-    const oldCar = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: { drsActive: true }, wireFormat: 2026, regulations: false }));
-    expect(oldCar).toContain("OPEN");
-    const legacy = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: {}, wireFormat: 2025 }));
-    expect(legacy).toContain("50%");
-  });
   test("2026 wire identity reaches the actual live projection", () => {
     const sample = { ...fakeF1Packet, ErsDeployMode: 3, f1: { ...fakeF1Packet.f1, ersDeployMode: 3, packetFormat: 2026 as const, carTelemetry2: { activeAeroMode: 0, activeAeroAvailable: false, activeAeroActivationDistance: 0, overtakeAvailable: false, overtakeActive: false, overtakeActivationDistance: 0, regulations2026: true, drivingWrongWay: false } } };
     const { schema, frame } = new LiveTelemetryProjector().project({ packet: sample, receivedAtMs: 1000 });

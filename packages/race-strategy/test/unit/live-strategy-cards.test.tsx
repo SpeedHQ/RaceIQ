@@ -8,9 +8,9 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { PitCallCard } from "../../ui/PitCallCard";
 import { RacePlanControls } from "../../ui/RacePlanControls";
 import { RaceTimelineCard } from "../../ui/RaceTimelineCard";
-import { StrategyDetails } from "../../ui/StrategyDetails";
+import { FuelAndTiresCard } from "../../ui/FuelAndTiresCard";
 import { carId, fakeApi, gameId, renderRouted, restoreApi, trackId } from "../support/planner-ui";
-import { four, rate, strategySnapshot } from "../support/strategy-ui";
+import { strategySnapshot } from "../support/strategy-ui";
 
 beforeEach(() => { fakeApi({}); gameStore.actions.setGameId(gameId); });
 afterEach(() => { restoreApi(); telemetryStore.actions.clearTelemetry(); gameStore.actions.setGameId(null); });
@@ -44,6 +44,20 @@ test("the pit call follows the player's own pit status, not another car's", asyn
   expect((await screen.findByTestId("pit-call")).dataset.phase).toBe("pit");
 });
 
+test("a car that lasts to the finish gets the finish flag instead of a pit call", async () => {
+  const lasts = { ...pit, raceLapsRemaining: 5, raceLapsRemainingSource: "laps", pitRequired: false, pitInLaps: null, limitedBy: null } as LivePitData;
+  const { unmount } = renderRouted(<PitCallCard view={view()} pit={lasts} />);
+  const call = await screen.findByTestId("pit-call");
+  expect(within(call).getByTestId("dot-flag")).toBeTruthy();
+  expect(call.textContent).toContain("Laps to go");
+  expect(call.textContent).not.toContain("Pit in");
+  unmount();
+  renderRouted(<PitCallCard view={view()} pit={{ ...lasts, pitRequired: true, pitInLaps: 3, limitedBy: "fuel", fuelLapsRemaining: 3 }} />);
+  const stop = await screen.findByTestId("pit-call");
+  expect(stop.textContent).toContain("Pit in");
+  expect(within(stop).queryByTestId("dot-flag")).toBeNull();
+});
+
 test("the list names now, the stop, the fuel limit and the finish", async () => {
   loadPlan();
   renderRouted(<RaceTimelineCard view={view()} pit={pit} />);
@@ -67,6 +81,45 @@ test("the line marks the fuel limit only when the fuel ends before the finish", 
   expect(track()).toContain("Fuel limit");
 });
 
+test("the timeline shows the cliff and dead laps of the first tire, also when they come after the finish", async () => {
+  loadPlan();
+  const tireEstimates = { toCliff: [6, 3, 5, 5], toDead: [20, 12, 18, 18], wearPerLap: [0.02, 0.04, 0.03, 0.03] };
+  renderRouted(<RaceTimelineCard view={view()} pit={{ ...pit, tireEstimates } as LivePitData} />);
+  expect((await screen.findByTestId("race-timeline-cliff")).textContent).toContain("Lap 6");
+  expect(screen.getByTestId("race-timeline-dead").textContent).toContain("Lap 15");
+  expect(rows("tire-cliff")[0]).toContain("Lap 6");
+  expect(rows("tire-dead")[0]).toContain("Lap 15");
+});
+
+test("tires without a wear rate have no marks", async () => {
+  loadPlan();
+  renderRouted(<RaceTimelineCard view={view()} pit={pit} />);
+  await screen.findByTestId("race-timeline");
+  expect([...rows("tire-cliff"), ...rows("tire-dead")]).toEqual([]);
+});
+
+test("each tire shows its wear per lap and the laps it lasts, and only the first to reach its cliff stands out", async () => {
+  const tireEstimates = { toCliff: [6, 3.9, 5, 5], toDead: [20, 12, 18, 18], wearPerLap: [0.02, 0.041, 0.03, 0.03] };
+  const worn = view({ tires: { wear: { fl: 0.1, fr: 0.24, rl: 0.1, rr: 0.1 } } });
+  const { unmount } = renderRouted(<FuelAndTiresCard view={worn} pit={{ ...pit, tireEstimates } as LivePitData} />);
+  const first = await screen.findByTestId("tire-FR");
+  expect(first.textContent).toContain("4.1%");
+  expect([...first.querySelectorAll("dd")].slice(1).map((cell) => cell.textContent)).toEqual(["3 laps", "12 laps"]);
+  expect(screen.getByTestId("fuel-and-tires").querySelectorAll("[data-first]")).toHaveLength(1);
+  expect(first.dataset.first).toBe("true");
+  unmount();
+  renderRouted(<FuelAndTiresCard view={worn} pit={pit} />);
+  const unknown = await screen.findByTestId("tire-FR");
+  expect(unknown.textContent).toContain("—");
+  expect(screen.getByTestId("fuel-and-tires").querySelector("[data-first]")).toBeNull();
+});
+
+test("a game that sends no tire wear shows the fuel alone", async () => {
+  renderRouted(<FuelAndTiresCard view={view({ tires: {} })} pit={{ ...pit, fuelLapsRemaining: 7.4 }} />);
+  expect((await screen.findByTestId("fuel")).textContent).toContain("laps");
+  expect(screen.queryByTestId("tire-FL")).toBeNull();
+});
+
 test("without a plan the timeline says so and leaves the race plan button to the header", async () => {
   renderRouted(<><RacePlanControls view={view()} pit={pit} /><RaceTimelineCard view={view()} pit={pit} /></>);
   const card = await screen.findByTestId("race-timeline");
@@ -76,20 +129,13 @@ test("without a plan the timeline says so and leaves the race plan button to the
   expect(rows("finish")).toEqual([]);
 });
 
-test("fuel and wear the game does not send are named, never shown as zero", async () => {
+test("fuel the game does not send is named, never shown as zero", async () => {
   const silent = view({ fuel: {}, tires: {} });
   const noFuel = { ...pit, fuelLapsRemaining: null, pitInLaps: null, limitedBy: null } as LivePitData;
   const notSent = `Not sent by ${getGame(gameId).shortName}`;
-  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /><StrategyDetails view={silent} pit={noFuel} /></>);
+  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /></>);
   const call = await screen.findByTestId("pit-call");
   expect(call.textContent).toContain(notSent);
   expect(call.textContent!.replace(notSent, "")).not.toMatch(/\d/);
   expect(rows("fuel")[0]).toContain(notSent);
-  expect(screen.getByTestId("live-tires").textContent).toContain(notSent);
-});
-
-test("a strategy that could not be saved warns in the details", async () => {
-  const strategy = { sessionId: 7, driverKey: "local-player", stintId: "s1", revision: 1, historyRevision: 1, fuel: rate(0.05, "tankFraction/lap"), tires: four(rate(0.01, "wearFraction/lap")), baseline: null, persistence: "error" as const };
-  renderRouted(<StrategyDetails view={view()} pit={{ ...pit, strategy }} />);
-  expect((await screen.findByTestId("strategy-persistence-error")).getAttribute("role")).toBe("alert");
 });

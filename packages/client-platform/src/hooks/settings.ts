@@ -4,6 +4,7 @@ import type { ReplayPanelLayout } from "@raceiq/shared/platform/runtime/display-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { client } from "../rpc/platform-client";
 import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
+import type { ScreenStandingsGame, ScreenStandingsGameSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { localizeChatGptRecovery } from "../settings/chatgpt-recovery";
 import { queryKeys } from "../query/query-keys";
@@ -25,6 +26,22 @@ export function useSettings({ enabled = true }: { enabled?: boolean } = {}) {
   return { displaySettings, settingsLoaded: isSuccess };
 }
 
+export type ScreenStandingsSettingsUpdate = Partial<Record<ScreenStandingsGame, Partial<ScreenStandingsGameSettings>>>;
+type SavedSettings = Partial<Omit<DisplaySettings, "screenStandings">> & { screenStandings?: ScreenStandingsSettingsUpdate };
+
+/** Merges a save like the server, which keeps the standings settings that were not sent. */
+export function mergeSavedSettings(current: DisplaySettings, { screenStandings, ...saved }: SavedSettings): DisplaySettings {
+  const merged = { ...current, ...saved };
+  if (!screenStandings) return merged;
+  return {
+    ...merged,
+    screenStandings: {
+      "fm-2023": { ...current.screenStandings["fm-2023"], ...screenStandings["fm-2023"] },
+      "ac-evo": { ...current.screenStandings["ac-evo"], ...screenStandings["ac-evo"] },
+    },
+  };
+}
+
 export function useSaveSettings() {
   const qc = useQueryClient();
   return useMutation({
@@ -39,7 +56,7 @@ export function useSaveSettings() {
       return settings;
     },
     onSuccess: (savedSettings) => {
-      qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => ({ ...(current ?? DEFAULT_DISPLAY_SETTINGS), ...savedSettings }));
+      qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => mergeSavedSettings(current ?? DEFAULT_DISPLAY_SETTINGS, savedSettings));
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
     },
   });

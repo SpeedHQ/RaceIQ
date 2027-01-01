@@ -1,3 +1,4 @@
+import { getGame } from "../../games/registry";
 import type { TelemetryPacket } from "../../telemetry/types";
 
 const UNLIMITED_SESSION_SECONDS = 604800;
@@ -29,10 +30,16 @@ export function raceSessionKind(packet: TelemetryPacket): RaceSessionKind {
   return type === "race" ? "race" : "other";
 }
 
+/** The lap being driven as the driver counts it, from 1. */
+export function raceLap({ gameId, LapNumber }: Pick<TelemetryPacket, "gameId" | "LapNumber">): number {
+  return LapNumber + 1 - (getGame(gameId).telemetry.lapNumberBase ?? 1);
+}
+
 export function raceTotalLaps(packet: TelemetryPacket): number | null {
   const laps = packet.gameId === "ac-evo" ? packet.acc?.acEvo?.sessionTotalLaps ?? packet.acc?.totalLaps
     : packet.gameId === "acc" ? packet.acc?.totalLaps
     : packet.gameId === "f1-2025" ? packet.f1?.totalLaps
+    : packet.gameId === "fm-2023" ? packet.screenTotalLaps
     : null;
   return laps != null && Number.isFinite(laps) && laps > 0 ? laps : null;
 }
