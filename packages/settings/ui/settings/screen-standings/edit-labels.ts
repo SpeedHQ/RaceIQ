@@ -4,7 +4,6 @@ import type { ScreenStandingsEditLabels, ScreenStandingsGame } from "@raceiq/sha
 export function editLabels(gameId: ScreenStandingsGame): ScreenStandingsEditLabels {
   return {
     help: gameId === "fm-2023" ? m.settings_standings_edit_help_forza() : m.settings_standings_edit_help_evo(),
-    test: m.settings_standings_test(),
     testing: m.settings_standings_testing(),
     testEmpty: m.settings_standings_test_empty(),
     testError: m.settings_standings_test_error(),

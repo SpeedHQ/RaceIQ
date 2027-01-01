@@ -136,6 +136,8 @@ impl<W: NativeWindow> Session<W> {
 
     fn run(mut self, replies: &Receiver<Reply>, events: &Events) {
         let mut is_outdated = false;
+        let mut tested = self.editor.region();
+        events.send(EditorEvent::Moved(tested));
         loop {
             let event = self.window.next_event();
             loop {
@@ -173,6 +175,11 @@ impl<W: NativeWindow> Session<W> {
                         None => {}
                     }
                 }
+            }
+            let region = self.editor.region();
+            if region != tested {
+                tested = region;
+                events.send(EditorEvent::Moved(region));
             }
             // A failed picture is tried again with the next event.
             is_outdated = is_outdated && self.draw().is_err();

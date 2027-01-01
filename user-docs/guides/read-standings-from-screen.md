@@ -18,7 +18,7 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 2. In RaceIQ on the same PC, open **Live** and select **Standings** at the top right.
 3. Turn on **Read standings from the screen**. A box appears over the game.
 4. In the game, drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
-5. Select **Test** beside the box and compare the rows with the board. If a row is missing or wrong, move the box and test again.
+5. Compare the rows beside the box with the board. They update while you move the box. If a row is missing or wrong, move the box until it is right.
 6. Select **Save**. The box closes and RaceIQ starts to read the board.
 
 To move the box later, select **Edit window**. **Cancel** closes the box and keeps the area you saved before.

@@ -38,7 +38,7 @@ const REGION = { x: 0.02, y: 0.1, width: 0.2, height: 0.3 };
 const ROUTE = "/api/live/screen-standings";
 const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
 const NEW_REGION = { x: 0.1, y: 0.2, width: 0.18, height: 0.27 };
-const LABELS = { help: "Help", test: "Test", testing: "Testing", testEmpty: "Empty", testError: "Test error", reset: "Reset", cancel: "Cancel", save: "Save", saveError: "Save error" };
+const LABELS = { help: "Help", testing: "Testing", testEmpty: "Empty", testError: "Test error", reset: "Reset", cancel: "Cancel", save: "Save", saveError: "Save error" };
 
 type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer">;
 const row = ({ gapColor = null, offLap = null, isPlayer = null, ...cells }: Cells): ScreenRow => {

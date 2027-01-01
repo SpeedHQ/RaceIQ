@@ -73,7 +73,6 @@ const EditLabelSchema = z.string().min(1).max(300);
 /** Text the desktop app draws beside the box, in the language of the dashboard. */
 export const ScreenStandingsEditLabelsSchema = z.strictObject({
   help: EditLabelSchema,
-  test: EditLabelSchema,
   testing: EditLabelSchema,
   testEmpty: EditLabelSchema,
   testError: EditLabelSchema,

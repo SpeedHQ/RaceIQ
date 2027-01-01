@@ -45,7 +45,6 @@ pub struct EditRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Labels {
     pub help: String,
-    pub test: String,
     pub testing: String,
     pub test_empty: String,
     pub test_error: String,

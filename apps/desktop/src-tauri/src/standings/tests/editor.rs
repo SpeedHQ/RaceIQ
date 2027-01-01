@@ -343,11 +343,6 @@ fn tab_reaches_every_button_in_both_directions() {
     let region = editor.region();
     assert_eq!(editor.input(key(Key::Space)), None);
     editor.input(key(Key::Tab));
-    assert_eq!(
-        editor.input(key(Key::Space)),
-        Some(EditorEvent::Test(region))
-    );
-    editor.input(key(Key::Tab));
     editor.input(key(Key::Tab));
     assert_eq!(editor.input(key(Key::Enter)), Some(EditorEvent::Cancelled));
     editor.input(key(Key::Tab));
@@ -370,12 +365,6 @@ fn buttons_work_on_release_and_only_once_while_pending() {
     editor.input(Input::Press(save));
     assert_eq!(editor.input(Input::Release(Point { x: 0, y: 0 })), None);
 
-    let region = editor.region();
-    assert_eq!(
-        click(&mut editor, Button::Test),
-        Some(EditorEvent::Test(region))
-    );
-    assert_eq!(click(&mut editor, Button::Test), None);
     assert_eq!(click(&mut editor, Button::Reset), None);
     let reset = editor.region();
     assert_eq!(reset, arranged(None, FULL_HD).region());
@@ -414,33 +403,23 @@ fn row(position: &str, name: &str) -> Row {
 }
 
 #[test]
-fn a_test_result_is_shown_until_the_box_changes() {
+fn live_results_replace_each_other_without_moving_the_buttons() {
     let mut editor = arranged(None, FULL_HD);
-    click(&mut editor, Button::Test);
     assert!(shown_texts(&mut editor).contains(&"Reading".into()));
-    editor.reply(Reply::TestRows(vec![row("7", "Alex Example"), row("", "")]));
-    let texts = shown_texts(&mut editor);
-    assert!(
-        texts.contains(&"7".into()) && texts.contains(&"Alex Example".into()),
-        "{texts:?}"
-    );
-    editor.input(key(Key::Down));
-    assert!(!shown_texts(&mut editor).contains(&"Alex Example".into()));
-
-    click(&mut editor, Button::Test);
-    editor.reply(Reply::TestRows(vec![row("", "")]));
-    assert!(shown_texts(&mut editor).contains(&"Nothing read".into()));
-    click(&mut editor, Button::Test);
-    editor.reply(Reply::TestFailed);
-    assert!(shown_texts(&mut editor).contains(&"Could not read".into()));
-
-    click(&mut editor, Button::Test);
-    editor.input(key(Key::Down));
-    editor.reply(Reply::TestRows(vec![row("7", "Alex Example")]));
-    assert!(
-        !shown_texts(&mut editor).contains(&"Alex Example".into()),
-        "the rows are of the old place"
-    );
+    let save = editor.view().button(Button::Save);
+    let rows = vec![row("7", "Alex Example"), row("", ""), row("8", "Sam Sample")];
+    for (reply, shown) in [
+        (Reply::TestRows(rows), "Alex Example"),
+        (Reply::TestRows(vec![row("", "")]), "Nothing read"),
+        (Reply::TestFailed, "Could not read"),
+        (Reply::TestRows(vec![row("7", "Alex Example")]), "Alex Example"),
+    ] {
+        editor.reply(reply);
+        let texts = shown_texts(&mut editor);
+        assert!(texts.contains(&shown.into()), "{texts:?}");
+        assert!(!texts.contains(&"Reading".into()));
+        assert_eq!(editor.view().button(Button::Save), save);
+    }
 }
 
 #[test]
@@ -626,12 +605,15 @@ fn open_editor() -> OpenEditor {
     };
     let (sender, events) = Events::new(std::thread::current());
     let window = edit_window::open(request(None), sender, move |_| Ok(native)).unwrap();
-    OpenEditor {
+    let editor = OpenEditor {
         window,
         events,
         input,
         log,
-    }
+    };
+    let opened_at = arranged(None, FULL_HD).region();
+    assert_eq!(editor.next(), EditorEvent::Moved(opened_at));
+    editor
 }
 
 impl OpenEditor {
@@ -653,7 +635,7 @@ fn a_window_that_cannot_open_says_why() {
 fn the_window_reads_the_pointer_from_the_top_left_of_the_game() {
     let editor = open_editor();
     let expected = arranged(None, FULL_HD);
-    let button = center(&expected.view().button(Button::Test));
+    let button = center(&expected.view().button(Button::Save));
     let on_screen = Point {
         x: GAME_AREA.x + button.x,
         y: GAME_AREA.y + button.y,
@@ -666,7 +648,7 @@ fn the_window_reads_the_pointer_from_the_top_left_of_the_game() {
         .input
         .send(Event::Input(Input::Release(on_screen)))
         .unwrap();
-    assert_eq!(editor.next(), EditorEvent::Test(expected.region()));
+    assert_eq!(editor.next(), EditorEvent::Save(expected.region()));
     let view = expected.view().window;
     let first = editor.log.lock().unwrap().presented[0];
     assert_eq!(
@@ -676,6 +658,18 @@ fn the_window_reads_the_pointer_from_the_top_left_of_the_game() {
             y: GAME_AREA.y + view.y
         }
     );
+}
+
+#[test]
+fn the_window_says_where_its_box_is_only_when_it_moves() {
+    let editor = open_editor();
+    let mut expected = arranged(None, FULL_HD);
+    expected.input(key(Key::Down));
+    editor.input.send(Event::Tick).unwrap();
+    editor.input.send(Event::Input(key(Key::Down))).unwrap();
+    assert_eq!(editor.next(), EditorEvent::Moved(expected.region()));
+    editor.input.send(Event::Input(key(Key::Enter))).unwrap();
+    assert_eq!(editor.next(), EditorEvent::Save(expected.region()));
 }
 
 #[test]

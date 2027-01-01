@@ -34,7 +34,8 @@ const PANEL_WIDTH: f64 = 340.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EditorEvent {
-    Test(Region),
+    /// The box has a new place. The first one says where it opened.
+    Moved(Region),
     Save(Region),
     /// The driver cancelled, or the game window went away.
     Cancelled,
@@ -50,18 +51,16 @@ pub enum Reply {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
-    Test,
     Reset,
     Cancel,
     Save,
 }
 
 impl Button {
-    pub const ALL: [Self; 4] = [Self::Test, Self::Reset, Self::Cancel, Self::Save];
+    pub const ALL: [Self; 3] = [Self::Reset, Self::Cancel, Self::Save];
 
     fn label(self, labels: &Labels) -> &str {
         match self {
-            Self::Test => &labels.test,
             Self::Reset => &labels.reset,
             Self::Cancel => &labels.cancel,
             Self::Save => &labels.save,
@@ -149,8 +148,7 @@ pub struct Editor {
     grab: Option<Grab>,
     /// `None` when the box has the keyboard focus.
     focused: Option<Button>,
-    /// The region that is being read.
-    pending_test: Option<Region>,
+    /// Of the newest live test, which can be one test behind a moving box.
     test: TestResult,
     is_saving: bool,
     has_save_error: bool,
@@ -171,7 +169,6 @@ impl Editor {
             chosen: request.region.unwrap_or_else(|| limits.to_region(&board)),
             grab: None,
             focused: None,
-            pending_test: None,
             test: TestResult::None,
             is_saving: false,
             has_save_error: false,
@@ -199,7 +196,6 @@ impl Editor {
         self.limits = BoxLimits::new(self.game, window);
         self.board = self.limits.fitted(&self.chosen);
         self.grab = None;
-        self.test = TestResult::None;
     }
 
     fn place(&mut self, board: PixelRect) {
@@ -208,7 +204,6 @@ impl Editor {
         }
         self.board = board;
         self.chosen = self.region();
-        self.test = TestResult::None;
         self.has_save_error = false;
     }
 
@@ -337,7 +332,6 @@ impl Editor {
     fn move_focus(&mut self, backwards: bool) {
         let stops = [
             None,
-            Some(Button::Test),
             Some(Button::Reset),
             Some(Button::Cancel),
             Some(Button::Save),
@@ -350,21 +344,8 @@ impl Editor {
         self.focused = stops[(current + step) % stops.len()];
     }
 
-    fn is_enabled(&self, button: Button) -> bool {
-        !self.is_saving && (button != Button::Test || self.pending_test.is_none())
-    }
-
     fn press(&mut self, button: Button) -> Option<EditorEvent> {
-        if !self.is_enabled(button) {
-            return None;
-        }
         match button {
-            Button::Test => {
-                let region = self.region();
-                self.pending_test = Some(region);
-                self.test = TestResult::None;
-                Some(EditorEvent::Test(region))
-            }
             Button::Reset => {
                 self.place(self.limits.default_box());
                 None
@@ -380,20 +361,13 @@ impl Editor {
 
     pub fn reply(&mut self, reply: Reply) {
         match reply {
-            Reply::TestRows(rows) => self.finish_test(TestResult::Rows(row_texts(rows))),
-            Reply::TestFailed => self.finish_test(TestResult::Failed),
+            Reply::TestRows(rows) => self.test = TestResult::Rows(row_texts(rows)),
+            Reply::TestFailed => self.test = TestResult::Failed,
             Reply::SaveFailed => {
                 self.is_saving = false;
                 self.has_save_error = true;
             }
             Reply::Saved => self.is_saving = false,
-        }
-    }
-
-    /// The box may have moved since the test started.
-    fn finish_test(&mut self, result: TestResult) {
-        if self.pending_test.take() == Some(self.region()) {
-            self.test = result;
         }
     }
 
@@ -529,7 +503,7 @@ impl Editor {
                 width: button_width,
                 height,
             };
-            let is_enabled = self.is_enabled(button);
+            let is_enabled = !self.is_saving;
             let color = match button {
                 _ if !is_enabled => MUTED,
                 Button::Save => ON_ACCENT,
@@ -556,18 +530,18 @@ impl Editor {
         if self.has_save_error {
             panel.add_text(&self.labels.save_error, ERROR, measure);
         }
-        if self.pending_test.is_some() {
-            panel.add_text(&self.labels.testing, MUTED, measure);
-        } else {
-            match (&self.test, table) {
-                (TestResult::Failed, _) => panel.add_text(&self.labels.test_error, ERROR, measure),
-                (_, Some(table)) if table.rows.is_empty() => {
-                    panel.add_text(&self.labels.test_empty, MUTED, measure)
-                }
-                (_, Some(table)) => panel.add_table(&table),
-                _ => {}
+        // Room for every row, so that the buttons stay in place while live results come and go.
+        let row_height = measure("0", None).1;
+        let results_end = panel.y + self.game.layout().rows.count as i32 * row_height + gap;
+        match (&self.test, table) {
+            (TestResult::Failed, _) => panel.add_text(&self.labels.test_error, ERROR, measure),
+            (_, Some(table)) if table.rows.is_empty() => {
+                panel.add_text(&self.labels.test_empty, MUTED, measure)
             }
+            (_, Some(table)) => panel.add_table(&table),
+            _ => panel.add_text(&self.labels.testing, MUTED, measure),
         }
+        panel.y = panel.y.max(results_end);
         panel.area = Rect {
             x: 0,
             y: 0,

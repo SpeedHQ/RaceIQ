@@ -531,6 +531,7 @@ impl Reader for FakeReader {
 const QUICK: Timing = Timing {
     check: Duration::from_millis(40),
     second_read: Duration::from_millis(5),
+    live_test: Duration::from_millis(5),
     retry: Duration::from_millis(20),
 };
 /// The next regular check never comes, so any further check was asked for.
@@ -932,7 +933,7 @@ const EDITED: Region = Region {
 
 fn labels() -> Value {
     json!({
-        "help": "Drag the box", "test": "Test", "testing": "Reading", "testEmpty": "Nothing read",
+        "help": "Drag the box", "testing": "Reading", "testEmpty": "Nothing read",
         "testError": "Could not read", "reset": "Reset", "cancel": "Cancel", "save": "Save", "saveError": "Not saved",
     })
 }
@@ -1124,32 +1125,50 @@ fn an_edit_that_the_backend_forgot_closes() {
 }
 
 #[test]
-fn a_test_shows_the_rows_of_the_edited_region_and_then_releases_the_reader() {
-    let (backend, _) = edit_backend(config(false, edit("e1")), |_| 204);
+fn an_open_editor_is_tested_live_where_its_box_is() {
+    let (backend, current) = edit_backend(config(false, edit("e1")), |_| 204);
     let (editor, screen) = (FakeEditor::default(), FakeScreen::default());
     let loaded = AtomicU64::new(0);
     let open_reader = || {
         loaded.fetch_add(1, Ordering::SeqCst);
         open_fake_reader()
     };
+    let moved = Region { x: 0.25, ..EDITED };
     run_editing_worker(ONE_CHECK, &backend, &screen, open_reader, &editor, || {
         backend.wait_for("PUT edit/e1", 1);
-        for tests in 1..=2 {
-            editor.send(EditorEvent::Test(EDITED));
-            editor.wait_until(|log| log.replies.len() == tests);
-        }
+        editor.send(EditorEvent::Moved(EDITED));
+        editor.wait_until(|log| log.replies.len() >= 3);
+        editor.send(EditorEvent::Moved(moved));
+        editor.wait_until(|_| screen.0.lock().unwrap().shots.last() == Some(&(Game::Forza, moved)));
         screen.0.lock().unwrap().is_missing = true;
-        editor.send(EditorEvent::Test(EDITED));
-        editor.wait_until(|log| log.replies.len() == 3);
+        editor.wait_until(|log| log.replies.last() == Some(&Reply::TestFailed));
+        screen.0.lock().unwrap().is_missing = false;
+        editor.wait_until(|log| matches!(log.replies.last(), Some(Reply::TestRows(_))));
+        // The config is asked for again and again meanwhile, and must not drop the reader.
+        backend.settle();
+        assert_eq!(loaded.load(Ordering::SeqCst), 1);
+
+        editor.send(EditorEvent::Cancelled);
+        editor.wait_until(|log| log.open == 0);
+        let shots = screen.0.lock().unwrap().shots.len();
+        backend.settle();
+        assert_eq!(screen.0.lock().unwrap().shots.len(), shots);
+
+        *current.lock().unwrap() = config(false, edit("e2"));
+        backend.wait_for("PUT edit/e2", 1);
+        editor.send(EditorEvent::Moved(EDITED));
+        editor.wait_until(|_| screen.0.lock().unwrap().shots.len() > shots);
+        assert_eq!(
+            loaded.load(Ordering::SeqCst),
+            2,
+            "a closed editor releases the reader"
+        );
     });
     let log = editor.0.lock().unwrap();
     let Reply::TestRows(rows) = &log.replies[0] else {
         panic!("{:?}", log.replies)
     };
     assert_eq!(rows[0].name.as_ref().unwrap().text, "Test Driver");
-    assert_eq!(log.replies[2], Reply::TestFailed);
-    assert_eq!(loaded.load(Ordering::SeqCst), 3);
-    assert_eq!(screen.0.lock().unwrap().shots, [(Game::Forza, EDITED); 3]);
     assert!(backend.bodies("POST reads").is_empty());
 }
 

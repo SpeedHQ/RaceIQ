@@ -22,6 +22,8 @@ pub struct Timing {
     pub check: Duration,
     /// Between the two reads of a check, so that one can confirm the other.
     pub second_read: Duration,
+    /// Between two live tests of an open editor, so that a moving box never causes more of them.
+    pub live_test: Duration,
     /// Before asking for the config again after an error.
     pub retry: Duration,
 }
@@ -31,6 +33,7 @@ impl Default for Timing {
         Self {
             check: Duration::from_secs(5),
             second_read: Duration::from_millis(250),
+            live_test: Duration::from_millis(500),
             retry: Duration::from_secs(2),
         }
     }
@@ -62,6 +65,10 @@ struct Edit {
     game: Game,
     window: Box<dyn EditWindow>,
     events: Receiver<EditorEvent>,
+    /// Where the box is, once the window said so.
+    region: Option<Region>,
+    next_test: Instant,
+    has_test_failed: bool,
 }
 
 pub struct Worker<S, R, E> {
@@ -147,16 +154,20 @@ where
                 self.handle_edit_event(event);
                 continue;
             }
-            if self.live.is_none() {
-                std::thread::park();
-            } else if let Some(wait) = self
-                .next_read
-                .checked_duration_since(Instant::now())
-                .filter(|wait| !wait.is_zero())
-            {
-                std::thread::park_timeout(wait);
-            } else {
+            let now = Instant::now();
+            let next_read = self.live.map(|_| self.next_read);
+            let next_test = self
+                .edit
+                .as_ref()
+                .and_then(|edit| edit.region.map(|_| edit.next_test));
+            if next_test.is_some_and(|at| at <= now) {
+                self.test();
+            } else if next_read.is_some_and(|at| at <= now) {
                 self.continue_check();
+            } else if let Some(at) = next_read.into_iter().chain(next_test).min() {
+                std::thread::park_timeout(at - now);
+            } else {
+                std::thread::park();
             }
         }
     }
@@ -263,7 +274,7 @@ where
             return;
         }
         // The old window must be gone before another one opens.
-        self.edit = None;
+        self.close_editor();
         self.edit_report = None;
         self.edit_id = edit_id;
         let Some(request) = request else {
@@ -277,6 +288,9 @@ where
                     game,
                     window,
                     events,
+                    region: None,
+                    next_test: Instant::now(),
+                    has_test_failed: false,
                 });
                 EditReport::Open
             }
@@ -305,37 +319,50 @@ where
         if let Ok(is_wanted) = self.client.put_edit(edit_id, report) {
             self.edit_report = None;
             if !is_wanted {
-                self.edit = None;
+                self.close_editor();
             }
         }
     }
 
     fn handle_edit_event(&mut self, event: EditorEvent) {
         match event {
-            EditorEvent::Test(region) => self.test(region),
+            EditorEvent::Moved(region) => {
+                if let Some(edit) = &mut self.edit {
+                    edit.region = Some(region);
+                }
+            }
             EditorEvent::Save(region) => self.save(region),
             EditorEvent::Cancelled => {
-                self.edit = None;
+                self.close_editor();
                 self.report_edit(EditReport::Cancelled);
             }
         }
     }
 
-    fn test(&mut self, region: Region) {
-        let Some(game) = self.edit.as_ref().map(|edit| edit.game) else {
+    /// Shows in the editor what would be read at the place of its box.
+    fn test(&mut self) {
+        let Some((game, region)) = self
+            .edit
+            .as_ref()
+            .and_then(|edit| Some((edit.game, edit.region?)))
+        else {
             return;
         };
-        let reply = match self.try_test(game, region) {
+        let result = self.try_test(game, region);
+        let Some(edit) = &mut self.edit else {
+            return;
+        };
+        edit.next_test = Instant::now() + self.timing.live_test;
+        let had_failed = std::mem::replace(&mut edit.has_test_failed, result.is_err());
+        edit.window.reply(match result {
             Ok(rows) => Reply::TestRows(rows),
             Err(failure) => {
-                eprintln!("RaceIQ standings: the test failed: {failure:?}");
+                if !had_failed {
+                    eprintln!("RaceIQ standings: the test failed: {failure:?}");
+                }
                 Reply::TestFailed
             }
-        };
-        if self.live.is_none() {
-            self.release();
-        }
-        self.reply(reply);
+        });
     }
 
     fn try_test(&mut self, game: Game, region: Region) -> Result<Vec<Row>, Failure> {
@@ -356,7 +383,7 @@ where
                 if is_wanted {
                     self.reply(Reply::Saved);
                 }
-                self.edit = None;
+                self.close_editor();
                 self.edit_report = None;
             }
             Err(error) => {
@@ -393,8 +420,18 @@ where
         self.release();
     }
 
+    fn close_editor(&mut self) {
+        self.edit = None;
+        if self.live.is_none() {
+            self.release();
+        }
+    }
+
+    /// An open editor keeps the reader for its live tests.
     fn release(&mut self) {
-        self.reader = None;
+        if self.edit.is_none() {
+            self.reader = None;
+        }
         self.black_reads = 0;
     }
 }
