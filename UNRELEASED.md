@@ -127,3 +127,4 @@
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script.
 - Removed the trademark note from the RaceRoom logo source file.
 - Tests: the first-run and upgrade tests that run before a release match the setup steps and notices of release builds.
+- Tests: the recording tests on `main` pass again; live telemetry adds gaps and race data from the game screen only when the screen is being read.

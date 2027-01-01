@@ -1586,10 +1586,13 @@ export class LiveTelemetryPipeline {
   }
 
   private _publishPacket(packet: TelemetryPacket, adapter: ServerGameAdapter, detector: ILapDetector, currentSession: SessionState | null, frameTimeMs: number | undefined): void {
-    this._screenStandings?.observe(packet);
-    packet.screenTotalLaps = this._screenStandings?.totalLaps ?? packet.screenTotalLaps;
-    packet.screenPracticeTimeLeftS = this._screenStandings?.practiceTimeLeftS ?? undefined;
-    packet.screenTireCompound = this._screenStandings?.tireCompound ?? packet.screenTireCompound;
+    const screen = this._screenStandings;
+    if (screen) {
+      screen.observe(packet);
+      packet.screenTotalLaps = screen.totalLaps ?? packet.screenTotalLaps;
+      packet.screenPracticeTimeLeftS = screen.practiceTimeLeftS ?? undefined;
+      packet.screenTireCompound = screen.tireCompound ?? packet.screenTireCompound;
+    }
     const strategyIdentityMatches = this._strategyMatches(packet, currentSession);
     this._observeStrategy(packet, adapter, strategyIdentityMatches);
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
@@ -1688,9 +1691,11 @@ export class LiveTelemetryPipeline {
 
   private _feedGapTrend(packet: TelemetryPacket, projection: LiveProjection): LiveGapTrendData | null {
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
-    this._latestGapTrend = projection.radarFrame
-      ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame))
-      : this._gapTrend.feedScreen(screenGapsOf(this._screenStandings?.standings ?? null), semanticFrameTimeMs(projection.semanticFrame), packet.LastLap);
+    if (projection.radarFrame) {
+      this._latestGapTrend = this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame));
+    } else if (this._screenStandings) {
+      this._latestGapTrend = this._gapTrend.feedScreen(screenGapsOf(this._screenStandings.standings), semanticFrameTimeMs(projection.semanticFrame), packet.LastLap);
+    } else return null;
     this._screenStandings?.observeGaps(this._latestGapTrend);
     return this._latestGapTrend;
   }
