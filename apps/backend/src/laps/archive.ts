@@ -794,6 +794,10 @@ function describeSessionSource(row: RawLapRow, extension: ".ibt" | ".motec.zip" 
   };
 }
 
+function withDriverName(entry: ManifestEntry, row: RawLapRow, driverName: string): ManifestEntry {
+  return driverName && row.sessionOwnership === "mine" ? { ...entry, driverName } : entry;
+}
+
 function manifestLaps(rows: RawLapRow[]): ManifestLap[] {
   return rows.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes, tyreCompound: r.tyreCompound }));
 }
@@ -1056,7 +1060,7 @@ export async function buildLapsZip(
     }
     if (!exported) continue;
     Object.assign(files, exported.members);
-    entries.push(driverName && rows[0]!.sessionOwnership === "mine" ? { ...exported.entry, driverName } : exported.entry);
+    entries.push(withDriverName(exported.entry, rows[0]!, driverName));
   }
   if (entries.length === 0) {
     throw new Error("None of the selected laps have a raw capture available to export");
