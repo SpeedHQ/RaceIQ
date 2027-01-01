@@ -4,19 +4,17 @@ import { gameStore } from "@raceiq/client-platform/stores/game";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { RadioDock } from "@raceiq/live-engineer/ui";
-import { PitCallCard, RacePlanControls, RaceTimelineCard, StrategyDetails } from "@raceiq/race-strategy/ui";
+import { PitCallCard, RacePlanControls, RaceTimelineCard } from "@raceiq/race-strategy/ui";
 import { ScreenStandingsButton } from "@raceiq/settings/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { IRacingLiveWaiting } from "../iracing/IRacingLiveWaiting";
-import { LmuLiveOpponents } from "../lmu/LmuPlayerData";
+import { LmuLiveOpponents } from "../lmu/LmuLiveOpponents";
 import { NoDataView } from "../NoDataView";
 import { DeltaCard } from "./DeltaCard";
 import { InputsCard } from "./InputsCard";
 import { LapsCard } from "./LapsCard";
-import { liveGameCards } from "./live-game-cards";
 import { LiveHeading } from "./LiveHeader";
-import { PaceCard } from "./PaceCard";
 import { SectorsCard } from "./SectorsCard";
 import { useLiveView } from "./useLiveView";
 import "./live-page.css";
@@ -60,20 +58,6 @@ function FirstScreen({ view }: { view: LiveTelemetryView }) {
   );
 }
 
-function MoreCards({ view }: { view: LiveTelemetryView }) {
-  const sectors = useTelemetryStore((state) => state.sectors);
-  const pit = useTelemetryStore((state) => state.pit);
-  const game = liveGameCards(view);
-  const pace = <PaceCard view={view} sectors={sectors} />;
-  // Without cards of its own in the right column, the game's lap times balance the two columns.
-  return (
-    <div data-testid="live-more" className="grid grid-cols-1 gap-3.5">
-      <StrategyDetails view={view} pit={pit} left={game.right ? <>{pace}{game.left}</> : game.left} right={game.right ?? pace} />
-      {game.wide}
-    </div>
-  );
-}
-
 /** `gameId` pins the page to one game; without it the page follows the game that sends data. */
 export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
   const gameId = useLiveGame(routeGameId);
@@ -93,7 +77,6 @@ export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
         </header>
         {view ? <FirstScreen view={view} /> : <Waiting gameId={gameId} />}
       </div>
-      {view && <MoreCards view={view} />}
     </div>
   );
 }

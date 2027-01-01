@@ -12,7 +12,8 @@ import { StandingsTable } from "./StandingsTable";
 
 const STATUS_INTERVAL_MS = 1000;
 
-function gapText({ gapS, side }: ScreenCar): string | null {
+function gapText({ gapS, side, didNotFinish }: ScreenCar): string | null {
+  if (didNotFinish) return m.race_result_dnf();
   if (gapS === null) return null;
   const gap = gapS.toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return side === "ahead" ? m.settings_standings_gap_ahead({ gap }) : m.settings_standings_gap_behind({ gap });

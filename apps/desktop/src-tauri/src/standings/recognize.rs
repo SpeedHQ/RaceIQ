@@ -17,6 +17,7 @@ pub const NAME_MODEL: &str = "ch_PP-OCRv4_rec_infer.onnx";
 
 const INPUT_HEIGHT: u32 = 48;
 const WIDTH_STEP: u32 = 8;
+const DID_NOT_FINISH: &str = "DNF";
 const LONGEST_TEXT: usize = 80;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -71,7 +72,7 @@ impl Recognizer {
         } else {
             &mut self.numbers
         };
-        model.read(image, cell.allowed())
+        model.read(image, cell)
     }
 }
 
@@ -94,13 +95,16 @@ impl Model {
         Ok(Self { engine, characters })
     }
 
-    fn read(&mut self, image: &RgbImage, allowed: Option<&str>) -> Result<Option<OcrText>, String> {
+    fn read(&mut self, image: &RgbImage, cell: CellText) -> Result<Option<OcrText>, String> {
         let classes = self.characters.len() + 1;
         self.engine.run(model_input(image), |shape, scores| {
             if shape.last().copied() != i64::try_from(classes).ok() {
                 return Err("the recognition model does not match its character list".into());
             }
-            Ok(decode(scores, &self.characters, allowed))
+            Ok(match cell {
+                CellText::Gap => decode_gap(scores, &self.characters),
+                _ => decode(scores, &self.characters, cell.allowed()),
+            })
         })?
     }
 }
@@ -124,6 +128,16 @@ fn model_input(image: &RgbImage) -> Input {
         );
     }
     ([1, 3, INPUT_HEIGHT as usize, width as usize], values)
+}
+
+/// A gap cell holds a number or `DNF`. The letters are decoded apart from the digits, so that they
+/// can never replace one inside a number.
+pub fn decode_gap(scores: &[f32], characters: &[String]) -> Option<OcrText> {
+    let number = decode(scores, characters, CellText::Gap.allowed());
+    let confidence = number.as_ref().map_or(0.0, |number| number.confidence);
+    decode(scores, characters, Some(DID_NOT_FINISH))
+        .filter(|dnf| dnf.text == DID_NOT_FINISH && dnf.confidence > confidence)
+        .or(number)
 }
 
 /// Greedy CTC decoding. Class 0 is blank and class `n` is `characters[n - 1]`. The confidence is

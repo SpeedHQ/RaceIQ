@@ -29,16 +29,16 @@
   .live-page { padding: 16px; }
 }
 @container workspace (min-width: 768px) {
+  /* The page fits its window, so that nothing needs scrolling while driving. */
+  .live-first { height: calc(100cqh - 56px); min-height: 480px; }
   .live-grid {
     grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 230px 170px 140px 240px;
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.82fr) minmax(0, 1.15fr);
     grid-template-areas: "delta delta laps" "sectors sectors laps" "inputs inputs laps" "pit timeline timeline";
   }
   .live-grid > [data-area] { height: auto; }
   .live-gear { font-size: min(62cqh, 11cqw); }
   .live-speed { font-size: min(46cqh, 8cqw); }
-}
-@container workspace (min-width: 1180px) {
-  .live-first { height: calc(100cqh - 56px); min-height: 720px; }
-  .live-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.95fr) minmax(0, 0.82fr) minmax(168px, 1.15fr); }
 }

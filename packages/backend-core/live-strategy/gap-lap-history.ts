@@ -58,6 +58,7 @@ interface BoardEntry {
   side: CarRelation;
   /** Signed like `signedGapS`. Null when telemetry gives this car's gap, or the board shows none. */
   gapS: number | null;
+  didNotFinish: boolean;
   penalty: ScreenPenalty | null;
   /** Null when unclear, or when the board does not count stops. */
   pitStops: number | null;
@@ -263,7 +264,7 @@ function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null): Fie
   };
 }
 
-const boardEntry = ({ side, penalty, pitStops, offLap }: ScreenCar, gapS: number | null): BoardEntry => ({ side, gapS, penalty, pitStops, offLap });
+const boardEntry = ({ side, didNotFinish, penalty, pitStops, offLap }: ScreenCar, gapS: number | null): BoardEntry => ({ side, gapS, didNotFinish, penalty, pitStops, offLap });
 
 function boardCar(shown: ScreenCar): RaceCar {
   const gapS = shown.gapS === null || shown.side === "ahead" ? shown.gapS : -shown.gapS;
@@ -663,6 +664,7 @@ export class GapLapHistory {
       const own = field.player?.bestLapS ?? null;
       return { gapS: null, bestLapDeltaS: own === null || target.bestLapS === null ? null : target.bestLapS - own, catch: null, limitations: [] };
     }
+    if (target.board?.didNotFinish) return { gapS: null, bestLapDeltaS: null, catch: null, limitations: ["This car is out of the race (DNF), so it has no gap and is not a rival."] };
     const signed = signedGapS(field, target);
     const gapS = signed === null ? null : Math.abs(signed);
     const estimate = estimateCatch({

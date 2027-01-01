@@ -122,8 +122,10 @@ export interface ScreenCar {
   name: string | null;
   /** On track for AC Evo, in the race for Forza. */
   side: "ahead" | "behind";
-  /** Always >= 0; null when only the penalty was readable. */
+  /** Always >= 0; null when the board shows no readable gap. */
   gapS: number | null;
+  /** The board shows DNF instead of a gap. */
+  didNotFinish: boolean;
   penalty: ScreenPenalty | null;
   /** Null for AC Evo, whose board does not show it. */
   pitStops: number | null;

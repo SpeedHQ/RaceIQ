@@ -7,7 +7,7 @@
 
 ### Features
 
-- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read standings from the screen** from **Standings** on the Live page or in Settings > Games to ask about the gaps, names and penalties of the cars around you, and in Forza Motorsport how many pit stops they have made.
+- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read standings from the screen** from **Standings** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, and in Forza Motorsport how many pit stops they have made.
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
@@ -32,7 +32,7 @@
 - Tracks and Cars pages: see everything you have driven, longest time first, with your best lap, progress, every lap on a chart and new tracks to try. The pages no longer show setup counts, Forza spec tables, car comparison, F1 team profiles or tyre temperature guides.
 - Setups pages: pick a car, then a setup, and read its settings beside your fastest lap, sectors and lap count with it. **Compare** puts two to four setups of the same car side by side, and search also finds setup names.
 - Track pages: switch between a venue's layouts from a menu beside the title.
-- The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on the first screen, with values only some games send below. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on one screen without scrolling. Values that only some games send, such as tire and weather readings, are no longer on this page. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.

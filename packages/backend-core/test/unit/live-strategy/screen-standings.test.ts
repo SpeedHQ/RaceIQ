@@ -62,8 +62,8 @@ describe("Forza board", () => {
     expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
       gameId: "fm-2023", playerPosition: 9, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, penalty: null, pitStops: null, offLap: null },
-        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, penalty: null, pitStops: null, offLap: null },
+        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
+        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
       ],
     });
   });
@@ -84,6 +84,29 @@ describe("Forza board", () => {
   test("a stop count the reader was unsure of still counts when two reads agree", () => {
     const rows = forza().map((entry) => ({ ...entry, pitStops: cell("0", 0.3) }));
     expect(board("fm-2023", 9).feed(rows, rows)!.cars.map(({ pitStops }) => pitStops)).toEqual([0, 0]);
+  });
+
+  test("a car is out once two reads show DNF, and back in the race when a gap returns", () => {
+    const { feed } = board("fm-2023", 9);
+    const behind = (...reads: ScreenRow[][]) => {
+      const car = feed(...reads)?.cars.find(({ position }) => position === 10);
+      return car && [car.didNotFinish, car.gapS];
+    };
+    const out = forza({}, { gap: "DNF" });
+    expect(behind(forza(), forza())).toEqual([false, 0.2]);
+    expect(behind(out)).toEqual([false, 0.2]);
+    expect(behind(out)).toEqual([true, null]);
+    expect(behind(forza({}, { gap: null }))).toEqual([true, null]);
+    expect(behind(forza(), forza())).toEqual([false, 0.2]);
+  });
+
+  test("an uncertain DNF does not count, and a board where every rival is out stays readable", () => {
+    const unclear = forza({}, { gap: "DNF", confidence: 0.5 });
+    expect(board("fm-2023", 9).feed(unclear, unclear)!.cars.map(({ position }) => position)).toEqual([8]);
+    const { feed, live } = board("fm-2023", 9);
+    const allOut = forza({ gap: "DNF" }, { gap: "DNF" });
+    expect(feed(allOut, allOut, allOut, allOut)!.cars.map(({ position, didNotFinish }) => [position, didNotFinish])).toEqual([[8, true], [10, true]]);
+    expect(live.state.unreadable).toBe(false);
   });
 
   test("E5: one read is not enough", () => {

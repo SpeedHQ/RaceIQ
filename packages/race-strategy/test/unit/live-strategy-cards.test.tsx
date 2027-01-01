@@ -8,9 +8,8 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { PitCallCard } from "../../ui/PitCallCard";
 import { RacePlanControls } from "../../ui/RacePlanControls";
 import { RaceTimelineCard } from "../../ui/RaceTimelineCard";
-import { StrategyDetails } from "../../ui/StrategyDetails";
 import { carId, fakeApi, gameId, renderRouted, restoreApi, trackId } from "../support/planner-ui";
-import { four, rate, strategySnapshot } from "../support/strategy-ui";
+import { strategySnapshot } from "../support/strategy-ui";
 
 beforeEach(() => { fakeApi({}); gameStore.actions.setGameId(gameId); });
 afterEach(() => { restoreApi(); telemetryStore.actions.clearTelemetry(); gameStore.actions.setGameId(null); });
@@ -76,20 +75,13 @@ test("without a plan the timeline says so and leaves the race plan button to the
   expect(rows("finish")).toEqual([]);
 });
 
-test("fuel and wear the game does not send are named, never shown as zero", async () => {
+test("fuel the game does not send is named, never shown as zero", async () => {
   const silent = view({ fuel: {}, tires: {} });
   const noFuel = { ...pit, fuelLapsRemaining: null, pitInLaps: null, limitedBy: null } as LivePitData;
   const notSent = `Not sent by ${getGame(gameId).shortName}`;
-  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /><StrategyDetails view={silent} pit={noFuel} /></>);
+  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /></>);
   const call = await screen.findByTestId("pit-call");
   expect(call.textContent).toContain(notSent);
   expect(call.textContent!.replace(notSent, "")).not.toMatch(/\d/);
   expect(rows("fuel")[0]).toContain(notSent);
-  expect(screen.getByTestId("live-tires").textContent).toContain(notSent);
-});
-
-test("a strategy that could not be saved warns in the details", async () => {
-  const strategy = { sessionId: 7, driverKey: "local-player", stintId: "s1", revision: 1, historyRevision: 1, fuel: rate(0.05, "tankFraction/lap"), tires: four(rate(0.01, "wearFraction/lap")), baseline: null, persistence: "error" as const };
-  renderRouted(<StrategyDetails view={view()} pit={{ ...pit, strategy }} />);
-  expect((await screen.findByTestId("strategy-persistence-error")).getAttribute("role")).toBe("alert");
 });

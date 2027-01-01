@@ -14,6 +14,8 @@ interface CarCells extends Pick<ValidatedCar, "name" | "penalty" | "pitStops"> {
 interface CarState {
   side: Side;
   offLap: boolean | null;
+  /** Reads in a row that show DNF; unreadable ones do not count. */
+  dnfReads: number;
   gap: GapFilter;
   seenAtMs: number;
   /** AC Evo: the number two reads in a row agreed on. */
@@ -22,6 +24,8 @@ interface CarState {
   /** Reads in a row without the confirmed number. */
   unconfirmedReads: number;
 }
+
+const hasRetired = ({ dnfReads }: CarState): boolean => dnfReads >= 2;
 
 interface ReadContext { gameId: ScreenStandingsGame; playerPosition: number; capturedAtMs: number }
 
@@ -65,6 +69,7 @@ export class ScreenStandingsTracker {
   private addCar(car: ValidatedCar, carNumber: string | null, gameId: ScreenStandingsGame, atMs: number): void {
     const state = this.stateOf(car, atMs);
     state.gap.add(car.gapS, atMs);
+    if (car.didNotFinish !== null) state.dnfReads = car.didNotFinish ? state.dnfReads + 1 : 0;
     const previous = state.lastCells;
     const cells = state.lastCells = { carNumber, name: car.name, penalty: car.penalty, pitStops: car.pitStops };
     const isNewlyConfirmed = gameId === "ac-evo" && this.confirmNumber(car, state, carNumber, previous?.carNumber ?? null);
@@ -83,7 +88,7 @@ export class ScreenStandingsTracker {
   private stateOf({ position, side, offLap }: ValidatedCar, atMs: number): CarState {
     let state = this.cars.get(position);
     if (!state || state.side !== side) {
-      state = { side, offLap: null, gap: new GapFilter(), seenAtMs: atMs, carNumber: null, lastCells: null, unconfirmedReads: 0 };
+      state = { side, offLap: null, dnfReads: 0, gap: new GapFilter(), seenAtMs: atMs, carNumber: null, lastCells: null, unconfirmedReads: 0 };
       this.cars.set(position, state);
     }
     state.seenAtMs = atMs;
@@ -142,15 +147,16 @@ export class ScreenStandingsTracker {
     return ![...this.cars.values()].some((state: CarState) => state.gap.isHolding && state.seenAtMs === this.lastReadAtMs);
   }
 
-  /** Null until a gap or a penalty was accepted, and once none is left. */
+  /** Null until a gap, a penalty or a DNF was accepted, and once none is left. */
   standings(nowMs: number): ScreenStandings | null {
     const { gameId, playerPosition } = this;
     if (gameId === null || playerPosition === null) return null;
     const cars = this.shownCars(nowMs).flatMap(({ position, state, votes }): ScreenCar[] => {
       const latest = state.gap.latest;
-      const gapS = latest && nowMs - latest.atMs <= READ_EXPIRES_MS ? latest.gapS : null;
+      const didNotFinish = hasRetired(state);
+      const gapS = !didNotFinish && latest && nowMs - latest.atMs <= READ_EXPIRES_MS ? latest.gapS : null;
       const penalty = votes?.penalty.penalty ?? null;
-      return gapS === null && penalty === null ? [] : [{ position, name: votes?.name.name ?? null, side: state.side, gapS, penalty, pitStops: votes?.pitStops.pitStops ?? null, offLap: state.offLap }];
+      return gapS === null && penalty === null && !didNotFinish ? [] : [{ position, name: votes?.name.name ?? null, side: state.side, gapS, didNotFinish, penalty, pitStops: votes?.pitStops.pitStops ?? null, offLap: state.offLap }];
     });
     const isFresh = nowMs - this.lastReadAtMs <= READ_EXPIRES_MS;
     const playerPenalty = isFresh ? this.playerPenalty.penalty : null;
@@ -169,7 +175,7 @@ export class ScreenStandingsTracker {
     };
     push(this.playerPenalty, { role: "player", position: playerPosition, carKey: null });
     for (const { position, state, votes } of this.shownCars(nowMs)) {
-      if (!votes || Math.abs(position - playerPosition) !== 1) continue;
+      if (!votes || hasRetired(state) || Math.abs(position - playerPosition) !== 1) continue;
       push(votes.penalty, { role: position < playerPosition ? "ahead" : "behind", position, carKey: state.carNumber ?? votes.name.key });
     }
     return readings;

@@ -10,6 +10,7 @@ const FORZA_GAP = /^[+-]\d{1,3}\.\d$/;
 /** The sign is often lost at low resolution; the side comes from the color and the row's place. */
 const AC_EVO_GAP = /^[+-]?\d{1,3}\.\d$/;
 const AC_EVO_PLAYER_GAP = /^\+?0\.0$/;
+const DID_NOT_FINISH = "DNF";
 const LAP_TIME = /^\d{1,2}:\d{2}\.\d{3}$/;
 const POSITION = /^\d{1,2}$/;
 const CAR_NUMBER = /^\d{1,4}$/;
@@ -27,6 +28,8 @@ export interface ValidatedCar {
   side: Side;
   /** Null when the cell holds a lap time or cannot be used. */
   gapS: number | null;
+  /** Null when the gap cell is unreadable. */
+  didNotFinish: boolean | null;
   name: OcrText | null;
   carNumber: string | null;
   penalty: PenaltyCell;
@@ -69,8 +72,10 @@ function penaltyOf(cell: OcrText | null, gameId: ScreenStandingsGame): PenaltyCe
 
 function carOf({ row, position }: PlacedRow, side: Side, gapS: number | null, gameId: ScreenStandingsGame): ValidatedCar {
   const number = textOf(row.carNumber, POSITION_CONFIDENCE);
+  const gap = textOf(row.gap, GAP_CONFIDENCE);
   return {
     position, side, gapS,
+    didNotFinish: gap === null ? null : gap === DID_NOT_FINISH,
     name: row.name,
     carNumber: number !== null && CAR_NUMBER.test(number) ? number : null,
     penalty: penaltyOf(row.penalty, gameId),
@@ -78,6 +83,8 @@ function carOf({ row, position }: PlacedRow, side: Side, gapS: number | null, ga
     offLap: gameId === "ac-evo" ? row.offLap : null,
   };
 }
+
+const isGapUnderstood = ({ gapS, didNotFinish }: ValidatedCar): boolean => gapS !== null || didNotFinish === true;
 
 function placedRows(rows: readonly ScreenRow[]): PlacedRow[] | null {
   const placed = rows.flatMap((row, index) => {
@@ -109,7 +116,7 @@ function validateForza({ gameId, rows }: ScreenStandingsRead, placed: readonly P
     return [carOf(entry, side, Math.abs(places) === 1 ? forzaGap(row.gap, side) : null, gameId)];
   });
   const isAlone = rows.every((row) => row === player.row || isBlank(row));
-  return { playerPenalty: penaltyOf(player.row.penalty, gameId), playerPitStops: player.row.pitStops, cars, readable: isAlone || cars.some(({ gapS }) => gapS !== null) };
+  return { playerPenalty: penaltyOf(player.row.penalty, gameId), playerPitStops: player.row.pitStops, cars, readable: isAlone || cars.some(isGapUnderstood) };
 }
 
 const SIDE_COLOR = { ahead: "green", behind: "red" } as const;
@@ -158,7 +165,7 @@ function validateAcEvo({ gameId, rows }: ScreenStandingsRead, placed: readonly P
   };
   const cars = [...sideCars("ahead"), ...sideCars("behind")];
   const others = rows.filter((row) => row !== player.row && !isBlank(row));
-  const readable = others.length === 0 || cars.some(({ gapS }) => gapS !== null) || others.some(({ gap }) => gap !== null && LAP_TIME.test(gap.text));
+  const readable = others.length === 0 || cars.some(isGapUnderstood) || others.some(({ gap }) => gap !== null && LAP_TIME.test(gap.text));
   return { playerPenalty: penaltyOf(player.row.penalty, gameId), playerPitStops: player.row.pitStops, cars, readable };
 }
 

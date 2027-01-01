@@ -18,9 +18,9 @@ queryClient.setQueryData(["car-name", "lamborghini_huracan_gt3_evo2", "ac-evo"],
 const board = (enabled: boolean): StandingsBoard => ({
   gameId: "ac-evo", enabled, playerPosition: 4,
   cars: [
-    { position: 3, name: "Test Ahead", side: "ahead", gapS: 0.9, penalty: null, pitStops: null, offLap: false },
-    { position: 5, name: "Test Behind", side: "behind", gapS: 9.6, penalty: null, pitStops: null, offLap: false },
-    { position: 6, name: "Test Third", side: "behind", gapS: 17.4, penalty: { kind: "time", seconds: 5 }, pitStops: null, offLap: false },
+    { position: 3, name: "Test Ahead", side: "ahead", gapS: 0.9, didNotFinish: false, penalty: null, pitStops: null, offLap: false },
+    { position: 5, name: "Test Behind", side: "behind", gapS: 9.6, didNotFinish: false, penalty: null, pitStops: null, offLap: false },
+    { position: 6, name: "Test Third", side: "behind", gapS: 17.4, didNotFinish: false, penalty: { kind: "time", seconds: 5 }, pitStops: null, offLap: false },
   ],
 });
 

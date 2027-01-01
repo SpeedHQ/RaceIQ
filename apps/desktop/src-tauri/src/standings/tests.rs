@@ -6,7 +6,7 @@ use super::layout::{Board, Cell, Game, Region};
 use super::pixels::{to_rgb, PixelFormat};
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Reader, Row};
-use super::recognize::{decode, OcrText, Recognizer, NAME_MODEL};
+use super::recognize::{decode, decode_gap, OcrText, Recognizer, NAME_MODEL};
 use super::worker::{Timing, Worker};
 use image::{Rgb, RgbImage};
 use serde_json::{json, Value};
@@ -221,6 +221,36 @@ fn recognizes_every_character_of_both_boards() {
             json!(["6", "Sam Demo", "18", "+18.2", "red", null, null, false, false]),
         ]
     );
+}
+
+#[test]
+fn reads_dnf_in_a_gap_cell_and_keeps_the_other_gaps() {
+    let Some(models) = models() else { return };
+    let image = fixture("forza-dnf.png");
+    let board = Board::new(Game::Forza, &WHOLE_WINDOW, image.dimensions(), &image).unwrap();
+    let rows = Recognizer::open(&models).unwrap().rows(&board).unwrap();
+    let gaps = [0, 1, 3].map(|row: usize| rows[row].gap.clone().unwrap());
+    assert_eq!(
+        gaps.each_ref().map(|gap| gap.text.as_str()),
+        ["+26.2", "+0.9", "DNF"]
+    );
+    assert!(gaps[2].confidence >= 0.8, "{}", gaps[2].confidence);
+}
+
+#[test]
+fn a_gap_is_dnf_only_when_the_letters_are_clearer_than_a_number() {
+    let characters: Vec<String> = ["D", "N", "F", "1", "0"].map(String::from).to_vec();
+    let read = |letters: f32, digits: f32| {
+        let scores = [
+            [0.0, letters, 0.0, 0.0, 0.0, digits],
+            [0.0, 0.0, letters, 0.0, digits, 0.0],
+            [0.0, 0.0, 0.0, letters, 0.0, digits],
+        ]
+        .concat();
+        decode_gap(&scores, &characters).unwrap().text
+    };
+    assert_eq!(read(0.9, 0.1), "DNF");
+    assert_eq!(read(0.4, 0.6), "010");
 }
 
 #[test]

@@ -11,7 +11,6 @@ export { PitFuelGauge, PitTireGauges } from "./StrategyGauges";
 export { PitCallCard } from "./PitCallCard";
 export { RaceTimelineCard } from "./RaceTimelineCard";
 export { RacePlanControls } from "./RacePlanControls";
-export { StrategyDetails } from "./StrategyDetails";
 export { PitWindow } from "./PitWindow";
 export { RaceStatusPanel, type RaceStatusPanelProps } from "./RaceStatusPanel";
 export { strategyKeys, noteStrategyHistoryRevision, isStrategyHistoryCurrent } from "./stint-strategy";

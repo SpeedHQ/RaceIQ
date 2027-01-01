@@ -86,6 +86,8 @@ export interface EngineerGap {
   penalty?: EngineerPenalty | null;
   /** Stops this car has made, when the standings board counts them. */
   pitStops?: number | null;
+  /** Only set when the standings board shows that this car is out of the race. */
+  didNotFinish?: true;
   gapScope?: "race" | "on-track";
   penaltyEffect?: "player-inside-penalty" | "position-at-risk" | null;
   carId: string | null;

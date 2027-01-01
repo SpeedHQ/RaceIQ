@@ -106,22 +106,24 @@ test("the preview shows each accepted car with its gap and penalty", async () =>
     latest: {
       gameId: "ac-evo", playerPosition: 4, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 12, name: "Test Lapped", side: "ahead", gapS: 16.6, penalty: { kind: "time", seconds: 5 }, pitStops: null, offLap: true },
-        { position: 5, name: null, side: "behind", gapS: null, penalty: { kind: "distance", value: 0.009, unit: "mi" }, pitStops: null, offLap: null },
+        { position: 12, name: "Test Lapped", side: "ahead", gapS: 16.6, didNotFinish: false, penalty: { kind: "time", seconds: 5 }, pitStops: null, offLap: true },
+        { position: 5, name: null, side: "behind", gapS: null, didNotFinish: false, penalty: { kind: "distance", value: 0.009, unit: "mi" }, pitStops: null, offLap: null },
+        { position: 6, name: "Test Retired", side: "behind", gapS: null, didNotFinish: true, penalty: null, pitStops: null, offLap: null },
       ],
     },
   }, { "ac-evo": { enabled: true, region: REGION } });
-  const [, first, second] = within(await screen.findByRole("table")).getAllByRole("row");
+  const [, first, second, third] = within(await screen.findByRole("table")).getAllByRole("row");
   const cells = (row: HTMLElement | undefined) => within(row!).getAllByRole("cell").map(({ textContent }) => textContent);
   const lapped = cells(first);
   expect(lapped.slice(0, 2)).toEqual(["12", "Test Lapped"]);
   expect(lapped[2]).toContain("16.6");
   expect(lapped[3]).toContain("5.0");
   expect(cells(second)).toEqual(["5", "–", "–", "0.009 mi"]);
+  expect(cells(third)).toEqual(["6", "Test Retired", m.race_result_dnf(), "–"]);
 });
 
 test("the Forza preview also shows the stops of each car", async () => {
-  const car = { side: "ahead", gapS: 1.1, penalty: null, offLap: null } as const;
+  const car = { side: "ahead", gapS: 1.1, didNotFinish: false, penalty: null, offLap: null } as const;
   openControls("fm-2023", {
     state: "reading",
     latest: { gameId: "fm-2023", playerPosition: 7, playerPenalty: null, playerPitStops: 0, cars: [{ ...car, position: 6, name: "Test Stopped", pitStops: 1 }, { ...car, position: 5, name: "Test Unclear", pitStops: null }] },

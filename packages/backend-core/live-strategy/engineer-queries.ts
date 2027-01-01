@@ -144,11 +144,12 @@ function penaltyEffectOf(field: RaceField, car: RaceCar, relation: CarRelation, 
   return relation === "ahead" ? "player-inside-penalty" : "position-at-risk";
 }
 
-function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): Pick<EngineerGap, "penalty" | "pitStops" | "gapScope" | "penaltyEffect"> {
+function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): Pick<EngineerGap, "penalty" | "pitStops" | "didNotFinish" | "gapScope" | "penaltyEffect"> {
   if (!field.standings) return {};
   return {
     penalty: engineerPenalty(car.board?.penalty ?? null),
     ...pitStopsOf(field, car.board?.pitStops ?? null),
+    ...(car.board?.didNotFinish && { didNotFinish: true as const }),
     ...(gapS !== null && { gapScope: isOnlyOnTrack(field, car, gapS) ? "on-track" as const : "race" as const }),
     penaltyEffect: penaltyEffectOf(field, car, relation, gapS),
   };

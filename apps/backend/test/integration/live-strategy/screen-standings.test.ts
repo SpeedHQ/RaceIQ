@@ -161,6 +161,16 @@ test("the engineer knows the stops made in Forza, and says nothing about them in
   expect(evo.ask("next").data).not.toHaveProperty("pitStops");
 });
 
+test("the engineer says that a car on the board is out of the race", async () => {
+  const { watch, ask } = await race("fm-2023", 9);
+  const board = forzaBoard().map((entry) => entry.position?.text === "10" ? { ...entry, gap: { text: "DNF", confidence: 0.95 } } : entry);
+  await watch(board, board);
+  const behind = ask("behind");
+  expect(behind.data).toMatchObject({ name: "DriverBehind34", position: 10, gapS: null, catch: null, didNotFinish: true });
+  expect(behind.limitations.join(" ")).toContain("out of the race");
+  expect(ask("next").data).not.toHaveProperty("didNotFinish");
+});
+
 test("a time penalty longer than the gap says what it changes", async () => {
   const { watch, ask } = await race("ac-evo", 4);
   const board = acEvoBoard.map((entry, index) => index === 1 || index === 2 ? { ...entry, penalty: { text: "+20.0s", confidence: 0.95 } } : entry);
