@@ -1181,43 +1181,48 @@ function restoreCaptureBytes(
   return joinArchiveOpponentCompanion(decompressed, decodeStoredBytes(Buffer.from(companionBytes)));
 }
 
-async function restoreExportedLapTimings(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {
+async function updateMatchedLaps(
+  imported: readonly ImportedLap[],
+  exportedLaps: ManifestLap[],
+  update: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], lap: ImportedLap, metadata: ManifestLap) => Promise<void>,
+): Promise<void> {
   await withDatabaseWrite(() => db.transaction(async (tx) => {
     for (const lap of imported) {
       const matches = exportedLaps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
       if (matches.length !== 1) continue;
-      const metadata = matches[0]!;
-      if (!isValidExportedLapTiming(metadata)) throw new Error("Invalid exported lap timing or validity");
-      // Detector owns frame windows; archive metadata preserves saved timing/validity,
-      // including finish timing reported after the selected native artifact ends.
-      const sectorTimes = restorableSectorTimes(metadata);
-      await tx.update(storedLaps).set({
-        lapTime: metadata.lapTime, isValid: metadata.isValid,
-        timingSource: metadata.timingSource === "native" || metadata.timingSource === "derived-boundary" ? metadata.timingSource : null,
-        ...(sectorTimes ? { sectorTimes } : {}),
-        ...(metadata.isValid ? { invalidReason: null } : {}),
-      }).where(eq(storedLaps.id, lap.lapId)).run();
-      lap.lapTime = metadata.lapTime;
-      lap.isValid = metadata.isValid;
+      await update(tx, lap, matches[0]!);
     }
   }));
+}
+
+async function restoreExportedLapTimings(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {
+  await updateMatchedLaps(imported, exportedLaps, async (tx, lap, metadata) => {
+    if (!isValidExportedLapTiming(metadata)) throw new Error("Invalid exported lap timing or validity");
+    // Detector owns frame windows; archive metadata preserves saved timing/validity,
+    // including finish timing reported after the selected native artifact ends.
+    const sectorTimes = restorableSectorTimes(metadata);
+    await tx.update(storedLaps).set({
+      lapTime: metadata.lapTime, isValid: metadata.isValid,
+      timingSource: metadata.timingSource === "native" || metadata.timingSource === "derived-boundary" ? metadata.timingSource : null,
+      ...(sectorTimes ? { sectorTimes } : {}),
+      ...(metadata.isValid ? { invalidReason: null } : {}),
+    }).where(eq(storedLaps.id, lap.lapId)).run();
+    lap.lapTime = metadata.lapTime;
+    lap.isValid = metadata.isValid;
+  });
 }
 
 /** Portable identity has no timing source or tyre compound, so they come from the archive metadata. */
 async function restoreMissingLapDetails(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {
   if (!Array.isArray(exportedLaps)) return;
-  await withDatabaseWrite(() => db.transaction(async (tx) => {
-    for (const lap of imported) {
-      const matches = exportedLaps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
-      if (matches.length !== 1) continue;
-      const { timingSource, tyreCompound } = matches[0]!;
-      if (typeof tyreCompound === "string") {
-        await tx.update(storedLaps).set({ tyreCompound }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.tyreCompound))).run();
-      }
-      if (timingSource !== "native" && timingSource !== "derived-boundary") continue;
-      await tx.update(storedLaps).set({ timingSource }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.timingSource))).run();
+  await updateMatchedLaps(imported, exportedLaps, async (tx, lap, metadata) => {
+    const { timingSource, tyreCompound } = metadata;
+    if (typeof tyreCompound === "string") {
+      await tx.update(storedLaps).set({ tyreCompound }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.tyreCompound))).run();
     }
-  }));
+    if (timingSource !== "native" && timingSource !== "derived-boundary") return;
+    await tx.update(storedLaps).set({ timingSource }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.timingSource))).run();
+  });
 }
 
 /** An archive with portable identity: saved windows, timing and attribution are registered without a detector run. */

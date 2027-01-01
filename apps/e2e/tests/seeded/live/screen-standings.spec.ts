@@ -60,7 +60,9 @@ test("a driver places the board area on the game and sees the cars RaceIQ reads"
         const savedArea = async () => (await (await page.request.get(`${server.apiURL}/api/settings`)).json() as { screenStandings: ScreenStandingsSettings }).screenStandings[gameId];
         const adjusting = `Line up the box with the board in ${name}, then select Save in the game.`;
         await page.goto(`${server.baseURL}/settings/games`, { waitUntil: "domcontentloaded" });
-        const game = page.getByRole("region", { name, exact: true });
+        const openGame = () => page.getByRole("tab").and(page.getByTitle(name, { exact: true })).click({ timeout: 30_000 });
+        const game = page.getByRole("tabpanel");
+        await openGame();
         const toggle = game.getByRole("switch", { name: "Read the game screen (OCR)", exact: true });
         await expect(toggle).toBeEnabled({ timeout: 30_000 });
         await expect(toggle).not.toBeChecked();
@@ -94,6 +96,7 @@ test("a driver places the board area on the game and sees the cars RaceIQ reads"
         };
         await expectPreview();
         await page.reload({ waitUntil: "domcontentloaded" });
+        await openGame();
         await expect(toggle).toBeChecked({ timeout: 30_000 });
         await expectPreview();
 
