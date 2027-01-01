@@ -48,7 +48,7 @@ function serveSettings({ settings, loaded = true, saveMode = "succeeds" }: { set
   return () => { window.fetch = browserFetch; };
 }
 
-const CONTROLS = { tire: TireThresholdControls, pit: PitTimeFallbackControls, retention: RecordingRetentionControls } as const;
+const CONTROLS = { tire: () => <TireThresholdControls gameId={getAllGames()[0]!.id} />, pit: PitTimeFallbackControls, retention: RecordingRetentionControls } as const;
 type ControlName = keyof typeof CONTROLS;
 
 function StrategySettingsStory({ control, settings, loaded }: {
@@ -164,7 +164,6 @@ export const TireThresholdsLoading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByLabelText(m.threshold_cliff_label())).toBeDisabled();
-    await expect(canvas.getByLabelText(m.threshold_game_label())).toBeDisabled();
     await expect(canvas.getByRole("button", { name: m.common_save() })).toBeDisabled();
   },
 };

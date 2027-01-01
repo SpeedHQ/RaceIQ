@@ -154,7 +154,7 @@ describe("computeCornerMetrics", () => {
     expect(filtered).toEqual([metrics[1]]);
   });
 
-  test("a brake zone that crosses the boundary of touching corners is available to the next corner", () => {
+  test("braking at 990 m through the 1000 m entry belongs only to T2", () => {
     const previous: CornerDef = { index: 1, label: "T1", distanceStart: 800, distanceEnd: 1000 };
     const next: CornerDef = { index: 2, label: "T2", distanceStart: 1000, distanceEnd: 1100 };
     const packets = [
@@ -166,7 +166,30 @@ describe("computeCornerMetrics", () => {
       pkt({ DistanceTraveled: 1070, TimestampMS: 21_400 }),
       pkt({ DistanceTraveled: 1100, TimestampMS: 22_000 }),
     ];
-    expect(computeCornerMetrics(packets, [previous, next]).map(({ brakeOnsetDistanceM }) => brakeOnsetDistanceM)).toEqual([-190, 10]);
+    expect(computeCornerMetrics(packets, [previous, next]).map(({ brakeOnsetDistanceM }) => brakeOnsetDistanceM)).toEqual([null, 10]);
+    const [first] = computeCornerMetrics(packets, [previous, next], "mph", undefined, ({ index }) => index === 1);
+    expect(first.brakeOnsetDistanceM).toBeNull();
+    const prompt = buildCornerData(packets, [previous, next]);
+    expect(prompt).toMatch(/^T1 .*\|\s*unknown \|/m);
+    expect(prompt).toMatch(/^T2 .*\|\s*\+10 \|/m);
+    expect(prompt).not.toContain("-190");
+  });
+
+  test("a sustained brake zone belongs to the first touching corner entered under braking", () => {
+    const corners = [
+      { index: 1, label: "T1", distanceStart: 800, distanceEnd: 1000 },
+      { index: 2, label: "T2", distanceStart: 1000, distanceEnd: 1100 },
+    ];
+    const offsets = (start: number, release: number, last = 1100) => {
+      const packets = [0, 790, 800, 990, 1000, 1060, 1100].filter((distance) => distance <= last).map((distance) =>
+        pkt({ DistanceTraveled: distance, TimestampMS: distance * 20, Brake: distance >= start && distance < release ? 150 : 0 }));
+      return computeCornerMetrics(packets, corners).map(({ brakeOnsetDistanceM }) => brakeOnsetDistanceM);
+    };
+    expect(offsets(790, 1100)).toEqual([10, null]);
+    expect(offsets(800, 1100)).toEqual([0, null]);
+    expect(offsets(990, 1000)).toEqual([-190, null]);
+    expect(offsets(1000, 1100)).toEqual([null, 0]);
+    expect(offsets(1000, 1100, 1000)).toEqual([null, 0]);
   });
 
   test("does not infer an onset when recording starts under braking", () => {

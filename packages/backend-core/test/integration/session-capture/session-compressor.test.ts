@@ -4,14 +4,19 @@
  */
 import { describe, test, expect, afterEach, beforeEach, spyOn } from "bun:test";
 import * as fs from "node:fs";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { client, db } from "@raceiq/db";
+import { db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
-import { runCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { runCompressionNow, runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { hashRawCapture } from "@raceiq/backend-core/session-capture/identity";
+import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
+import * as durableDirectory from "@raceiq/capture-formats/session/durable-directory";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
+import { isZstdPieces } from "@raceiq/capture-formats/session/zstd-pieces";
 import { writeVerifiedZstd } from "@raceiq/capture-formats/session/zstd-writer";
 import { cleanupOrphanSessionFiles, listSessionCaptureFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
@@ -41,6 +46,8 @@ const storedMinutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60
 const OLD_DATE = storedMinutesAgo(31);
 const NEW_DATE = storedMinutesAgo(29);
 
+const RECORDED = Buffer.from(Array.from({ length: 5_000 }, (_, packet) => `packet ${packet} speed ${(packet * 7_919) % 10_007} `).join(""));
+
 describe("session-compressor", () => {
   let tmpDir: string;
   let sessionId: number | null = null;
@@ -57,19 +64,87 @@ describe("session-compressor", () => {
     }
   });
 
-  test("compresses old .bin file, deletes original, updates DB path", async () => {
-    const binPath = join(tmpDir, "session.bin");
-    writeFileSync(binPath, Buffer.from("hello world"));
-
-    sessionId = await insertSession(binPath, OLD_DATE);
+  test.each([
+    ["plain", "session.bin", (bytes: Buffer) => bytes],
+    ["whole gzip", "session.bin.gz", (bytes: Buffer) => gzipSync(bytes)],
+    ["gzip under a .bin name", "session.bin", (bytes: Buffer) => gzipSync(bytes)],
+    ["gzip of several members", "session.bin", (bytes: Buffer) => Buffer.concat([gzipSync(bytes.subarray(0, 5_000)), gzipSync(bytes.subarray(5_000))])],
+  ] as const)("stores a %s recording as zstd under the same path", async (_name, file, encode) => {
+    const path = join(tmpDir, file);
+    writeFileSync(path, encode(RECORDED));
+    const hash = await hashRawCapture(path);
+    sessionId = await insertSession(path, OLD_DATE);
+    const row = await db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
     await runCompressionNow();
 
-    const gzPath = `${binPath}.gz`;
-    expect(existsSync(gzPath)).toBe(true);
-    expect(existsSync(binPath)).toBe(false);
+    expect(isZstdPieces(readFileSync(path))).toBe(true);
+    expect(decodeStoredBytes(readFileSync(path)).equals(RECORDED)).toBe(true);
+    expect(await hashRawCapture(path)).toBe(hash);
+    expect(readdirSync(tmpDir)).toEqual([file]);
+    expect(await db.select().from(sessions).where(eq(sessions.id, sessionId)).get()).toEqual(row);
 
-    const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-    expect(row?.rawFile).toBe(gzPath);
+    const stored = statSync(path);
+    await runCompressionNow();
+    expect([statSync(path).ino, statSync(path).mtimeMs]).toEqual([stored.ino, stored.mtimeMs]);
+  });
+
+  test("a zstd recording that RaceIQ 0.29 wrapped in gzip becomes readable again", async () => {
+    const path = join(tmpDir, "session.bin.gz");
+    const zstd = join(tmpDir, "source");
+    await writeVerifiedZstd(zstd, RECORDED.length, [RECORDED]);
+    const stored = readFileSync(zstd);
+    rmSync(zstd);
+    writeFileSync(path, gzipSync(stored));
+    sessionId = await insertSession(path, OLD_DATE);
+    await runCompressionNow();
+    expect(readFileSync(path)).toEqual(stored);
+    expect(decodeStoredBytes(readFileSync(path)).equals(RECORDED)).toBe(true);
+    expect(readdirSync(tmpDir)).toEqual(["session.bin.gz"]);
+  });
+
+  test("a damaged gzip recording stays as it is and does not stop the others", async () => {
+    const damagedPath = join(tmpDir, "damaged.bin.gz");
+    const healthyPath = join(tmpDir, "healthy.bin.gz");
+    const compressed = gzipSync(RECORDED);
+    const damaged = Buffer.concat([compressed.subarray(0, compressed.length >> 1), compressed.subarray(-4)]);
+    writeFileSync(damagedPath, damaged);
+    writeFileSync(healthyPath, compressed);
+    sessionId = await insertSession(damagedPath, OLD_DATE);
+    const healthyId = await insertSession(healthyPath, OLD_DATE);
+    try {
+      await runCompressionNow();
+    } finally {
+      await deleteSession(healthyId);
+    }
+    expect(readFileSync(damagedPath)).toEqual(damaged);
+    expect(decodeStoredBytes(readFileSync(healthyPath)).equals(RECORDED)).toBe(true);
+    expect(isZstdPieces(readFileSync(healthyPath))).toBe(true);
+    expect(readdirSync(tmpDir).sort()).toEqual(["damaged.bin.gz", "healthy.bin.gz"]);
+  });
+
+  test("an interrupted pass leaves only temporary files, which the next pass removes", async () => {
+    const path = join(tmpDir, "session.bin.gz");
+    writeFileSync(path, gzipSync(RECORDED));
+    for (const name of [`${path}.${crypto.randomUUID()}.tmp`, `${path}.${crypto.randomUUID()}.zst.tmp`]) writeFileSync(name, "partial");
+    sessionId = await insertSession(path, OLD_DATE);
+    await runCompressionNow();
+    expect(readdirSync(tmpDir)).toEqual(["session.bin.gz"]);
+    expect(decodeStoredBytes(readFileSync(path)).equals(RECORDED)).toBe(true);
+  });
+
+  test("a user-triggered pass that a session blocks says so and changes nothing", async () => {
+    const path = join(tmpDir, "session.bin");
+    writeFileSync(path, RECORDED);
+    sessionId = await insertSession(path, OLD_DATE);
+    const active = spyOn(livePipeline, "isSessionActive").mockReturnValue(true);
+    try {
+      expect(await runUserCompressionNow()).toContain("session is active");
+    } finally {
+      active.mockRestore();
+    }
+    expect(readFileSync(path)).toEqual(RECORDED);
+    expect(await runUserCompressionNow()).toBeNull();
+    expect(isZstdPieces(readFileSync(path))).toBe(true);
   });
 
   test("leaves a downsampled recording that is already stored as zstd under its own name", async () => {
@@ -88,13 +163,12 @@ describe("session-compressor", () => {
 
   test("skips .bin files newer than 30 minutes", async () => {
     const binPath = join(tmpDir, "new-session.bin");
-    writeFileSync(binPath, Buffer.from("new data"));
+    writeFileSync(binPath, RECORDED);
 
     sessionId = await insertSession(binPath, NEW_DATE);
     await runCompressionNow();
 
-    expect(existsSync(binPath)).toBe(true);
-    expect(existsSync(`${binPath}.gz`)).toBe(false);
+    expect(readFileSync(binPath)).toEqual(RECORDED);
   });
 
   test("skips gracefully when .bin file is missing from disk", async () => {
@@ -109,20 +183,6 @@ describe("session-compressor", () => {
     expect(row?.rawFile).toBe(binPath);
   });
 
-  test("skips already-compressed .bin.gz files", async () => {
-    const gzPath = join(tmpDir, "session.bin.gz");
-    writeFileSync(gzPath, Buffer.from("already compressed"));
-
-    // rawFile already points to .gz — should not appear as an uncompressed candidate
-    sessionId = await insertSession(gzPath, OLD_DATE);
-    await runCompressionNow();
-
-    // gz file untouched
-    expect(existsSync(gzPath)).toBe(true);
-    const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-    expect(row?.rawFile).toBe(gzPath);
-  });
-
   test("round-trips payloads larger than a stream chunk", async () => {
     const binPath = join(tmpDir, "session.bin");
     const payload = Buffer.alloc(1024 * 1024 + 17);
@@ -134,8 +194,9 @@ describe("session-compressor", () => {
     sessionId = await insertSession(binPath, OLD_DATE);
     await runCompressionNow();
 
-    expect(gunzipSync(readFileSync(`${binPath}.gz`))).toEqual(payload);
-    expect(readdirSync(tmpDir)).toEqual(["session.bin.gz"]);
+    expect(isZstdPieces(readFileSync(binPath))).toBe(true);
+    expect(decodeStoredBytes(readFileSync(binPath)).equals(payload)).toBe(true);
+    expect(readdirSync(tmpDir)).toEqual(["session.bin"]);
   });
 
   test("removes partial temporary output after a source read failure", async () => {
@@ -170,43 +231,21 @@ describe("session-compressor", () => {
     expect(row?.rawFile).toBe(binPath);
   });
 
-  test("keeps source and DB path when completed gzip cannot be published", async () => {
-    const binPath = join(tmpDir, "session.bin");
-    const payload = Buffer.from("preserve source after rename failure");
-    writeFileSync(binPath, payload);
-    mkdirSync(`${binPath}.gz`);
-    sessionId = await insertSession(binPath, OLD_DATE);
-
-    await runCompressionNow();
-
-    expect(readFileSync(binPath)).toEqual(payload);
-    expect(readdirSync(tmpDir).sort()).toEqual(["session.bin", "session.bin.gz"]);
-    expect(readdirSync(`${binPath}.gz`)).toEqual([]);
-    const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-    expect(row?.rawFile).toBe(binPath);
-  });
-
-  test("does not delete source before the DB update succeeds", async () => {
-    const binPath = join(tmpDir, "session.bin");
-    const payload = Buffer.from("preserve source after DB failure");
-    writeFileSync(binPath, payload);
-    sessionId = await insertSession(binPath, OLD_DATE);
-    const trigger = `compressor_update_failure_${sessionId}`;
-    await client.execute(`
-      CREATE TRIGGER ${trigger} BEFORE UPDATE OF raw_file ON sessions
-      WHEN OLD.id = ${sessionId}
-      BEGIN SELECT RAISE(ABORT, 'Injected session update failure'); END
-    `);
+  test("keeps the source when the compressed file cannot replace it", async () => {
+    const path = join(tmpDir, "session.bin");
+    writeFileSync(path, RECORDED);
+    sessionId = await insertSession(path, OLD_DATE);
+    const replace = spyOn(durableDirectory, "replaceFile").mockImplementation(async () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); });
     try {
       await runCompressionNow();
+      expect(replace).toHaveBeenCalled();
     } finally {
-      await client.execute(`DROP TRIGGER ${trigger}`);
+      replace.mockRestore();
     }
-
-    expect(readFileSync(binPath)).toEqual(payload);
+    expect(readFileSync(path)).toEqual(RECORDED);
     expect(readdirSync(tmpDir)).toEqual(["session.bin"]);
-    const row = await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-    expect(row?.rawFile).toBe(binPath);
+    await runCompressionNow();
+    expect(isZstdPieces(readFileSync(path))).toBe(true);
   });
 });
 

@@ -61,7 +61,7 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
     "gear, nearest brake onset offset from corner entry (positive before, negative after), time in corner, average throttle and brake, throttle-on " +
     "distance, and a balance verdict (oversteer/understeer/neutral). Pass a `cornerId` " +
     "(1-based, matching the T1/T2/... labels) to narrow to a single corner. Use this to " +
-    "ground tuning suggestions in what the car actually did through each corner. Brake onset is the nearest significant pedal transition in the approach (after the previous corner) or corner, signed from corner entry (positive before, negative after); null means no onset was observed. If " +
+    "ground tuning suggestions in what the car actually did through each corner. Brake onset is the nearest significant pedal transition in the approach (after the previous corner) or corner, signed from corner entry (positive before, negative after); a zone spanning touching corners belongs only to the first entry it crosses. null means no onset was attributed to this corner. If " +
     "`available` is false, report the returned reason. Do not invent corner metrics " +
     "or replace the requested measurements with other corners, lap-wide values, or heuristic tuning advice.",
   inputSchema: z.object({

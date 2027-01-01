@@ -92,3 +92,13 @@ test("a measured zero and a late brake onset remain distinct from missing data",
   const afterEntry = await measure(drive((_, metre) => ({ Brake: metre >= 1020 && metre < 1050 ? 200 : 0 })));
   expect(afterEntry.pass.brakingPointM).toBe(-20);
 });
+
+test("separate corner reads assign a shared brake zone to just one entry", async () => {
+  const first: ComparedCorner = { ...corner, start: 0.4, end: 0.5, touchesNext: true };
+  const second: ComparedCorner = { ...corner, label: "T2", previousStart: first.start, previousEnd: first.end };
+  for (const [onset, expected] of [[990, [null, 10]], [790, [10, null]]] as const) {
+    const packets = drive((_, metre) => ({ Brake: metre >= onset && metre <= 1060 ? 150 : 0 }));
+    const results = await Promise.all([measure(packets, first), measure(packets, second)]);
+    expect(results.map(({ pass }) => pass.brakingPointM)).toEqual([...expected]);
+  }
+});

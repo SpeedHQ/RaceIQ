@@ -136,8 +136,11 @@ export function createCompareCornerTool(dependencies: CompareCornerDependencies)
         return { available: false as const, reason, corners: (matches.length ? matches : corners).map(displayName) };
       }
       const [{ label, unit, start, end }] = matches as [NamedCorner];
-      const previousEnd = corners.reduce<number | undefined>((previous, candidate) => candidate.start < start ? Math.max(previous ?? -Infinity, candidate.end) : previous, undefined);
-      const corner: ComparedCorner = { label, unit, start, end, previousEnd };
+      const previous = corners.filter((candidate) => candidate.start < start).sort((a, b) => b.end - a.end)[0];
+      const corner: ComparedCorner = {
+        label, unit, start, end, previousStart: previous?.start, previousEnd: previous?.end,
+        touchesNext: corners.some((candidate) => candidate.start === end),
+      };
       const speedUnit = loadSettings().unit === "metric" ? "kmh" as const : "mph" as const;
       const assumedLapMetres = getTrackLengthMeters(gameId, trackId) ?? TYPICAL_LAP_METRES;
       const outcomes = await runLapRangeJob(cornerPassJob, {

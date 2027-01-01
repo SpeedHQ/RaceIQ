@@ -156,68 +156,90 @@ function useStorageLock() {
 type StorageStats = ReturnType<typeof useSessionStorageStats>;
 type StorageLock = ReturnType<typeof useStorageLock>;
 
-function StorageFilesSection({ stats: { data, isLoading, isError, refetch }, lock: { operationBlocked, movingDirectory } }: { stats: StorageStats; lock: StorageLock }) {
-  const compress = useMutation({
-    mutationFn: async () => {
-      const response = await authenticatedFetch("/api/storage/compress", { method: "POST" });
-      if (!response.ok) {
-        const body: unknown = await response.json().catch(() => null);
-        const message = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
-          ? body.error
-          : `${response.status} ${response.statusText}`;
-        throw new Error(message);
-      }
-      return response.json();
-    },
-    onSuccess: () => void refetch(),
-  });
-  const gameEntries = data?.byGame
-    ? Object.entries(data.byGame).filter(([, stats]) => stats.binCount + stats.gzCount > 0)
-    : [];
+const fileSummary = (count: number, bytes: number) => count > 0 ? `${count} ${m.storage_file_count()} — ${formatBytes(bytes)}` : m.label_none();
 
+function StorageTotals({ data }: { data: SessionStorageStats }) {
   return (
-    <SettingGroup title={m.storage_recording_files_title()} description={data && !isLoading && m.storage_recording_summary({ files: data.total, size: formatBytes(data.totalBytes) })}>
-      <RecordingDirectoryControl disabled={isLoading || isError || operationBlocked || movingDirectory} />
+    <div className={FACTS}>
+      <StatRow label={m.storage_total_size()} value={formatBytes(data.totalBytes)} />
+      <StatRow label={m.storage_uncompressed()} value={fileSummary(data.binCount, data.binBytes)} />
+      <StatRow label={m.storage_compressed()} value={fileSummary(data.gzCount, data.gzBytes)} />
+      {data.binCount > 0 && data.gzCount > 0 && <StatRow label={m.storage_space_saved()} value={`${((1 - data.gzBytes / (data.gzBytes + data.binBytes)) * 100).toFixed(0)}%`} />}
+      {data.diskTotal > 0 && (
+        <>
+          <StatRow label={m.storage_disk_total()} value={formatBytes(data.diskTotal)} />
+          <StatRow label={m.storage_disk_free()} value={formatBytes(data.diskFree)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function StorageByGame({ byGame }: { byGame: SessionStorageStats["byGame"] }) {
+  const gameEntries = Object.entries(byGame).filter(([, stats]) => stats.binCount + stats.gzCount > 0);
+  if (gameEntries.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-app-detail text-app-text-secondary">{m.storage_by_game()}</p>
+      <div className={`${FACTS} space-y-4`}>
+        {gameEntries.map(([gameId, stats]) => <GameBreakdown key={gameId} gameId={gameId} stats={stats} />)}
+      </div>
+    </div>
+  );
+}
+
+function StorageContents({ data }: { data: SessionStorageStats }) {
+  return (
+    <>
+      <StorageTotals data={data} />
+      <StorageByGame byGame={data.byGame} />
+      {data.total === 0 && <p className="text-app-detail text-app-text-secondary">{m.storage_no_files()}</p>}
+    </>
+  );
+}
+
+async function compressRecordings(): Promise<unknown> {
+  const response = await authenticatedFetch("/api/storage/compress", { method: "POST" });
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const message = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
+      ? body.error
+      : `${response.status} ${response.statusText}`;
+    throw new Error(message);
+  }
+  return response.json();
+}
+
+function CompressRecordingsRow({ hasUncompressed, disabled, onSettled }: { hasUncompressed: boolean; disabled: boolean; onSettled: () => void }) {
+  const compress = useMutation({ mutationFn: compressRecordings, onSettled });
+  return (
+    <div className="space-y-2">
+      <SettingRow id="compress-recordings" label={m.storage_compress_now()} help={m.storage_recording_files_desc_suffix()}>
+        {hasUncompressed && (
+          <Button variant="outline" className="!rounded-full" onClick={() => compress.mutate()} disabled={compress.isPending || disabled}>
+            {compress.isPending && <Loader2 className="size-3 animate-spin" />}
+            {m.storage_compress_now()}
+          </Button>
+        )}
+      </SettingRow>
+      {hasUncompressed && compress.isSuccess && <p className="text-app-detail text-status-success">{m.storage_compress_complete()}</p>}
+      {hasUncompressed && compress.isError && <p role="alert" className="text-app-detail text-status-danger">{compress.error.message}</p>}
+    </div>
+  );
+}
+
+function StorageFilesSection({ stats: { data, isLoading, isError, refetch }, lock: { operationBlocked, movingDirectory } }: { stats: StorageStats; lock: StorageLock }) {
+  const isLocked = operationBlocked || movingDirectory;
+  return (
+    <SettingGroup title={m.storage_recording_files_title()} description={data && m.storage_recording_summary({ files: data.total, size: formatBytes(data.totalBytes) })}>
+      <RecordingDirectoryControl disabled={isLoading || isError || isLocked} />
       <fieldset disabled={operationBlocked} className="min-w-0 empty:hidden">
         <RecordingLayoutMigration compact row />
       </fieldset>
       {isLoading && <p className="text-app-detail text-app-text-secondary">{m.common_loading()}</p>}
       {isError && <p className="text-app-detail text-status-danger" role="alert">{m.storage_load_failed()}</p>}
-      {data && (
-        <div className={FACTS}>
-          <StatRow label={m.storage_total_size()} value={formatBytes(data.totalBytes)} />
-          <StatRow label={m.storage_uncompressed()} value={data.binCount > 0 ? `${data.binCount} ${m.storage_file_count()} — ${formatBytes(data.binBytes)}` : m.label_none()} />
-          <StatRow label={m.storage_compressed()} value={data.gzCount > 0 ? `${data.gzCount} ${m.storage_file_count()} — ${formatBytes(data.gzBytes)}` : m.label_none()} />
-          {data.binCount > 0 && data.gzCount > 0 && <StatRow label={m.storage_space_saved()} value={`${((1 - data.gzBytes / (data.gzBytes + data.binBytes)) * 100).toFixed(0)}%`} />}
-          {data.diskTotal > 0 && (
-            <>
-              <StatRow label={m.storage_disk_total()} value={formatBytes(data.diskTotal)} />
-              <StatRow label={m.storage_disk_free()} value={formatBytes(data.diskFree)} />
-            </>
-          )}
-        </div>
-      )}
-      {gameEntries.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-app-detail text-app-text-secondary">{m.storage_by_game()}</p>
-          <div className={`${FACTS} space-y-4`}>
-            {gameEntries.map(([gameId, stats]) => <GameBreakdown key={gameId} gameId={gameId} stats={stats} />)}
-          </div>
-        </div>
-      )}
-      {data && data.total === 0 && <p className="text-app-detail text-app-text-secondary">{m.storage_no_files()}</p>}
-      <div className="space-y-2">
-        <SettingRow id="compress-recordings" label={m.storage_compress_now()} help={m.storage_recording_files_desc_suffix()}>
-          {data && data.binCount > 0 && (
-            <Button variant="outline" className="!rounded-full" onClick={() => compress.mutate()} disabled={compress.isPending || movingDirectory || operationBlocked}>
-              {compress.isPending && <Loader2 className="size-3 animate-spin" />}
-              {m.storage_compress_now()}
-            </Button>
-          )}
-        </SettingRow>
-        {data && data.binCount > 0 && compress.isSuccess && <p className="text-app-detail text-status-success">{m.storage_compress_complete()}</p>}
-        {data && data.binCount > 0 && compress.isError && <p role="alert" className="text-app-detail text-status-danger">{compress.error.message}</p>}
-      </div>
+      {data && <StorageContents data={data} />}
+      <CompressRecordingsRow hasUncompressed={!!data && data.binCount > 0} disabled={isLocked} onSettled={() => void refetch()} />
     </SettingGroup>
   );
 }

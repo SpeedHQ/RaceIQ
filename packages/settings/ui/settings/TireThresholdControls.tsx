@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getAllGames } from "@raceiq/shared/games/registry";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { compoundLabel } from "@raceiq/client-platform/format/compound-label";
 import { m } from "@raceiq/client-platform/messages";
@@ -96,16 +95,7 @@ function ThresholdMessages({ invalid, error, saved }: { invalid: boolean; error:
   </>;
 }
 
-function GamePicker({ gameId, locked, onGame }: { gameId: GameId; locked: boolean; onGame(gameId: GameId): void }) {
-  return <SettingRow id="tire-game" htmlFor="tire-threshold-game" label={m.threshold_game_label()}>
-    <NativeSelect id="tire-threshold-game" value={gameId} disabled={locked} onChange={(event) => onGame(event.target.value as GameId)} className="w-65 max-w-full">
-      {getAllGames().map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
-    </NativeSelect>
-  </SettingRow>;
-}
-
-export function TireThresholdControls() {
-  const [gameId, setGameId] = useState<GameId>(getAllGames()[0]!.id);
+export function TireThresholdControls({ gameId }: { gameId: GameId }) {
   const { displaySettings, settingsLoaded } = useSettings();
   const status = useThresholdPersistence();
   const overrides = displaySettings.tireThresholdOverrides ?? {};
@@ -138,7 +128,6 @@ export function TireThresholdControls() {
 
   return (
     <SettingGroup title={m.threshold_games_title()} description={m.threshold_settings_title()}>
-      <GamePicker gameId={gameId} locked={locked} onGame={(next) => { setGameId(next); setCompound("default"); }} />
       <CompoundPicker gameId={gameId} compound={compound} compoundOptions={compoundOptions} locked={locked} onCompound={setCompound} />
       <p className="text-app-detail text-app-text-secondary">{m.threshold_effective_values({ cliff: effective.cliffPct, dead: effective.deadPct })}</p>
       <ThresholdInputs gameId={gameId} draft={draft} locked={locked} onChange={editDraft} />

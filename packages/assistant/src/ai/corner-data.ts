@@ -8,6 +8,8 @@ export interface CornerDef {
   distanceEnd: number;
   /** Preceding corner end when only a single definition is available. */
   previousEnd?: number;
+  previousStart?: number;
+  touchesNext?: boolean;
 }
 
 export interface CornerMetrics {
@@ -105,15 +107,27 @@ function mostCommonGear(packets: TelemetryPacket[]): number {
   return gear;
 }
 
+function brakingWindow(corner: CornerDef, corners: CornerDef[], approachMetres: number) {
+  const previous = corners.filter((candidate) => candidate.distanceStart < corner.distanceStart)
+    .sort((a, b) => b.distanceEnd - a.distanceEnd)[0];
+  const previousEnd = Math.max(previous?.distanceEnd ?? -Infinity, corner.previousEnd ?? -Infinity);
+  const previousStart = previous?.distanceStart ?? corner.previousStart;
+  return {
+    approachStart: Math.max(corner.distanceStart - approachMetres, previousEnd),
+    touchingStart: previousEnd === corner.distanceStart ? previousStart : undefined,
+    touchesNext: corner.touchesNext ?? corners.some((candidate) => candidate.distanceStart === corner.distanceEnd),
+  };
+}
+
 function brakeOnsetOffset(brakeZones: readonly SignificantBrakeZone[], corner: CornerDef, corners: CornerDef[], approachMetres: number): number | null {
-  // Only consider approach after the prior corner, including when the caller
-  // asks for a single corner. A flat-out corner must not inherit earlier braking.
-  const precedingEnd = corners.reduce((end, candidate) => candidate.distanceStart < corner.distanceStart
-    ? Math.max(end, candidate.distanceEnd) : end, corner.previousEnd ?? -Infinity);
-  const approachStart = Math.max(corner.distanceStart - approachMetres, precedingEnd);
+  const { approachStart, touchingStart, touchesNext } = brakingWindow(corner, corners, approachMetres);
   let nearest: number | null = null;
   for (const { onset, releaseDistance } of brakeZones) {
     if (onset == null || onset > corner.distanceEnd || (onset < approachStart && releaseDistance <= approachStart)) continue;
+    // A continuous zone belongs to the first entry it crosses. A release at the boundary stays with the earlier turn.
+    if (touchingStart != null && onset <= touchingStart) continue;
+    if (touchesNext && onset === corner.distanceEnd) continue;
+    if (touchesNext && onset > corner.distanceStart && releaseDistance > corner.distanceEnd) continue;
     const offset = corner.distanceStart - onset;
     if (nearest == null || Math.abs(offset) < Math.abs(nearest)) nearest = offset;
   }
@@ -203,7 +217,7 @@ export function buildCornerData(
     const brakeOnset = m.brakeOnsetDistanceM == null ? "unknown" : `${m.brakeOnsetDistanceM >= 0 ? "+" : ""}${m.brakeOnsetDistanceM.toFixed(0)}`;
     out += `${m.label.padEnd(6)} | ${m.entrySpeed.toFixed(0).padStart(9)} | ${m.minSpeed.toFixed(0).padStart(7)} | ${m.exitSpeed.toFixed(0).padStart(8)} | ${m.gear.toString().padStart(4)} | ${brakeOnset.padStart(13)} | ${m.timeInCorner.toFixed(1).padStart(6)} | ${m.avgThrottle.toFixed(0).padStart(9)} | ${m.avgBrake.toFixed(0).padStart(5)} | ${m.throttleOnDist.toFixed(0).padStart(12)} | ${m.balance}\n`;
   }
-  out += "* Brake onset offset from corner entry; positive = before entry, negative = after entry. Unknown = no significant pedal onset observed for braking that overlaps the approach (up to 300 m, after the previous corner) or corner.\n";
+  out += "* Brake onset offset from corner entry; positive = before entry, negative = after entry. A zone spanning touching corners counts only at the first entry it crosses. Unknown = no significant onset attributed to this approach (up to 300 m, after the previous corner) or corner.\n";
 
   const ranked = metrics.filter(m => Number.isFinite(m.minSpeed)).sort((a, b) => a.minSpeed - b.minSpeed);
   if (ranked.length) {

@@ -14,6 +14,8 @@ export interface ComparedCorner {
   readonly end: number;
   /** End of the preceding corner, in the same unit as start/end. */
   readonly previousEnd?: number;
+  readonly previousStart?: number;
+  readonly touchesNext?: boolean;
 }
 
 interface CornerPassParams {
@@ -49,7 +51,8 @@ export function cornerPassRange(corner: ComparedCorner, lapMetres: number, appro
   return {
     axis: "distance",
     start: Math.min(1, Math.max(0, corner.start * scale - approachMetres / lapMetres)),
-    end: Math.min(1, corner.end * scale),
+    // Read past a shared entry so a held pedal is distinguishable from release at the boundary.
+    end: Math.min(1, corner.end * scale + (corner.touchesNext ? 1 / lapMetres : 0)),
   };
 }
 
@@ -109,9 +112,11 @@ function cornerBounds({ facts, axisAvailable }: LapRangeResult, corner: Compared
 /** Reads further back only for an initially clipped braking zone that reaches the relevant approach. */
 async function readCornerWithBraking(firstRead: LapRangeResult, { corner, speedUnit, assumedLapMetres }: CornerPassParams, bounds: CornerBounds, read: RangeReader): Promise<{ found: LapRangeResult; metrics: CornerMetrics }> {
   const { firstDistance, lapMetres, startMetres, endMetres } = bounds;
-  const previousEnd = corner.previousEnd == null ? -Infinity : corner.previousEnd * (corner.unit === "fraction" ? lapMetres : 1);
+  const scale = corner.unit === "fraction" ? lapMetres : 1;
+  const previousEnd = (corner.previousEnd ?? -Infinity) * scale;
+  const previousStart = corner.previousStart == null ? undefined : corner.previousStart * scale;
   const approachStart = Math.max(startMetres - BRAKING_SEARCH_METRES, previousEnd);
-  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres, previousEnd };
+  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres, previousEnd, previousStart, touchesNext: corner.touchesNext };
   let loaded = cornerPassRange(corner, assumedLapMetres);
   let found = firstRead;
   for (let approach = BRAKING_SEARCH_METRES; ; approach *= 2) {

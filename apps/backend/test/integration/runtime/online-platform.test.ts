@@ -24,7 +24,7 @@ test("development never reaches the live server or a look-alike address", () => 
 
 test("production uses the live server whatever the environment says and E2E reuses the strict test platform", () => {
   expect(resolveOnlinePlatform({ NODE_ENV: "production", RACEIQ_DEV_ONLINE_ORIGIN: "https://production.example" }))
-    .toEqual({ kind: "production", baseUrl: "https://online.getraceiq.com" });
+    .toEqual({ kind: "production", baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" });
   expect(() => resolveOnlinePlatform({ NODE_ENV: "production", RACEIQ_E2E: "1" })).toThrow();
   expect(resolveOnlinePlatform({ NODE_ENV: "test", RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:22345" }))
     .toMatchObject({ kind: "local", baseUrl: "http://127.0.0.1:22345" });
