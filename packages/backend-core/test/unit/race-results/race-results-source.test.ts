@@ -15,16 +15,17 @@ const packet = (overrides: Partial<TelemetryPacket> = {}): TelemetryPacket => ({
 } as TelemetryPacket);
 
 describe("race result source extraction", () => {
-  test("a penalty on Forza's screen counts once, also when it is unreadable in between", () => {
+  test("a penalty on Forza's screen counts only when it goes up, not when it is served or unreadable in between, as in a pause", () => {
     const frame = (screenPenalty?: TelemetryPacket["screenPenalty"], lap = 4) => packet({ gameId: "fm-2023", LapNumber: lap, screenPenalty, screenTireCompound: "hard" });
     const time = (seconds: number) => ({ kind: "time" as const, seconds });
     const source = extractRaceSource("fm-2023", [
       frame(), frame(null), frame(time(2)), frame(), frame(time(2)), frame(time(1)), frame(time(3), 5), frame(null),
       frame({ kind: "distance", value: 0.25, unit: "mi" }, 6), frame({ kind: "distance", value: 0.1, unit: "mi" }, 6),
+      frame(undefined, 7), frame({ kind: "distance", value: 0.1, unit: "mi" }, 7), frame({ kind: "distance", value: 0.6, unit: "mi" }, 7), frame({ kind: "distance", value: 0.5, unit: "mi" }, 8),
     ]);
     const { events, tyreStrategy } = deriveRaceResult(source);
     expect(events.map(({ eventType, lapNumber, source: from }) => [eventType, lapNumber, from.penaltyType, from.penaltyTime])).toEqual([
-      ["penalty", 4, "time", 2], ["penalty", 5, "time", 3], ["penalty", 6, "0.25 mi", 0],
+      ["penalty", 4, "time", 2], ["penalty", 5, "time", 3], ["penalty", 6, "0.25 mi", 0], ["penalty", 7, "0.6 mi", 0],
     ]);
     expect(tyreStrategy).toBe("hard");
     expect(extractRaceSource("fm-2023", [frame(), frame(null)]).penalties).toEqual([]);

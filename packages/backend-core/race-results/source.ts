@@ -71,6 +71,11 @@ function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPack
   return penaltyEvent(packet, sequence, { channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown", penaltyTime });
 }
 
+function penaltyAmount(penalty: ScreenPenalty): number {
+  if (penalty.kind === "time") return penalty.seconds;
+  return penalty.kind === "distance" ? penalty.value : 0;
+}
+
 function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, sequence: number): PitEvent {
   return penaltyEvent(packet, sequence, {
     channel: "screen.penalty", penalty,
@@ -159,8 +164,7 @@ export class RaceSourceAccumulator {
     const { screenPenalty } = packet;
     if (screenPenalty === undefined) return;
     const active = this.activeScreenPenalty;
-    const isLonger = screenPenalty?.kind === "time" && active?.kind === "time" && screenPenalty.seconds > active.seconds;
-    if (screenPenalty && (screenPenalty.kind !== active?.kind || isLonger)) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, index + 1));
+    if (screenPenalty && (screenPenalty.kind !== active?.kind || penaltyAmount(screenPenalty) > penaltyAmount(active))) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, index + 1));
     this.activeScreenPenalty = screenPenalty;
   }
 
