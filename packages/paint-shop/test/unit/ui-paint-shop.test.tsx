@@ -163,12 +163,12 @@ test("E2 a car without a paint area is marked as unsupported", async () => {
 
 test.each([
   { garage: "empty", savedCars: [] },
-  { garage: "without the plain version", savedCars: [savedCar(1, { takesLivery: false })] },
-])("E8 with a garage that is $garage the dialog says to save the plain version", async ({ savedCars }) => {
+  { garage: "without a version that takes liveries", savedCars: [savedCar(1, { takesLivery: false })] },
+])("E8 with a garage that is $garage the dialog says which version to save", async ({ savedCars }) => {
   const { createStage } = fakeStage();
   openPaintShop({ [`GET ${SAVED_CARS}`]: { savedCars } }, createStage);
   await openExport();
-  expect(await screen.findByText(/save the plain version of this car to My cars/)).toBeTruthy();
+  expect(await screen.findByText(/usually called Single Colour. Select Add to Garage/)).toBeTruthy();
   expect(screen.queryAllByRole<HTMLInputElement>("radio").map(({ disabled, checked }) => ({ disabled, checked }))).toEqual(savedCars.map(() => ({ disabled: true, checked: false })));
   expect((await exportButton()).disabled).toBe(true);
 });

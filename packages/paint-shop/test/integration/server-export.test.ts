@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXPORT_SHEETS, type ExportSheet, type PaintDesign, type PaintError, type SavedCarList } from "../../contracts";
+import { readImage } from "../../server/image";
 import { newDesign, sendChange, withGame } from "../support/paint-api";
 
 const PLAIN = "content\\cars\\ks_box\\presets\\plain.visualcarpreset";
@@ -68,9 +69,10 @@ function addForeignLivery(folder: string, json: string) {
 
 function expectExported(mark: number) {
   const folder = join(liveries, OWN);
-  expect(readdirSync(folder).toSorted()).toEqual([...Object.values(EXPORT_SHEETS), "external_livery.json"].toSorted());
+  expect(readdirSync(folder).toSorted()).toEqual([...Object.values(EXPORT_SHEETS), "EXT_Skin_D.png", "external_livery.json"].toSorted());
   const written = sheetsMarked(mark);
   for (const sheet of SHEETS) expect(new Uint8Array(readFileSync(join(folder, EXPORT_SHEETS[sheet])))).toEqual(written[sheet]!);
+  expect(readImage(readFileSync(join(folder, "EXT_Skin_D.png")))).toMatchObject({ mediaType: "image/png", width: 256, height: 256 });
 }
 
 const workFolders = () => readdirSync(savedGames).filter(name => name.startsWith("."));
@@ -135,7 +137,7 @@ describe("livery export", () => {
       clearcoat_replacement_texture_path: "EXT_Skin_CC.png",
     };
     expect(readFileSync(join(liveries, OWN, "external_livery.json")).toString("latin1")).toBe(JSON.stringify({
-      car_guid: ID, materials: [{ batch_name: "EXT_SKIN", base }, { batch_name: "EXT_SKIN_2", base }],
+      car_guid: ID, materials: [{ batch_name: "EXT_SKIN", base, splat_map_replacement_texture_path: "EXT_Skin_D.png" }, { batch_name: "EXT_SKIN_2", base, splat_map_replacement_texture_path: "EXT_Skin_D.png" }],
     }));
     expect(workFolders()).toEqual([]);
   });

@@ -13,6 +13,9 @@ const SHEETS = Object.keys(EXPORT_SHEETS) as ExportSheet[];
 const MAX_SHEET_BYTES = 32 * 1024 * 1024;
 /** Room for the multipart headers and the two text fields beside the sheets. */
 export const MAX_EXPORT_BYTES = SHEETS.length * MAX_SHEET_BYTES + 64 * 1024;
+const PAINT_MASK_FILE = "EXT_Skin_D.png";
+/** A black 256 px PNG. The mask says where the car's own red, green and blue paint layers cover the livery; black keeps them all off. */
+const PAINT_MASK = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAA1UlEQVR42u3BMQEAAADCoPVP7WULoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAGwEtAAGey8LtAAAAAElFTkSuQmCC", "base64");
 const MIN_SIDE = 256;
 const MAX_SIDE = 4096;
 
@@ -46,7 +49,7 @@ function liveryJson(savedCarId: string, slots: readonly string[]): string {
     metalness_replacement_texture_path: EXPORT_SHEETS.metalness,
     clearcoat_replacement_texture_path: EXPORT_SHEETS.clearcoat,
   };
-  return JSON.stringify({ car_guid: savedCarId, materials: slots.map(batch_name => ({ batch_name, base })) });
+  return JSON.stringify({ car_guid: savedCarId, materials: slots.map(batch_name => ({ batch_name, base, splat_map_replacement_texture_path: PAINT_MASK_FILE })) });
 }
 
 const io = <T>(operation: () => Promise<T>) => Effect.tryPromise({ try: operation, catch: cause => cause });
@@ -91,6 +94,7 @@ function writeLivery(savedGames: string, savedCarId: string, slots: readonly str
     yield* remove(staged);
     yield* io(() => fs.mkdir(staged));
     yield* Effect.forEach(SHEETS, sheet => io(() => fs.writeFile(join(staged, EXPORT_SHEETS[sheet]), sheets[sheet])));
+    yield* io(() => fs.writeFile(join(staged, PAINT_MASK_FILE), PAINT_MASK));
     yield* io(() => fs.writeFile(join(staged, LIVERY_FILE), liveryJson(savedCarId, slots)));
   });
   const swap = Effect.gen(function* () {
@@ -132,7 +136,7 @@ export function createLiveryExport(loadCarLivery: CarLiveryLoader = loadInstalle
       const livery = yield* readCarLivery(loadCarLivery, design.carId);
       const savedCar = (yield* listSavedCars(savedGames, livery)).find(({ id }) => id === savedCarId);
       if (!savedCar) return yield* new PaintFailure({ code: "saved_car_not_found", message: "This saved car no longer exists. Choose another one." });
-      if (!savedCar.takesLivery) return yield* new PaintFailure({ code: "car_takes_no_livery", message: "This saved car cannot show a livery. Save the plain version of the car in the game first." });
+      if (!savedCar.takesLivery) return yield* new PaintFailure({ code: "car_takes_no_livery", message: "This version of the car cannot show a livery. Save it without a racing design, usually called Single Colour, in the game first." });
       return yield* writeLivery(savedGames, savedCar.id, livery.slots, sheets);
     })),
   };

@@ -5,7 +5,7 @@ export const SavedCarSchema = z.object({
   /** The game's id for this one saved car, from its file name. */
   id: z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
   savedAt: z.string().describe("ISO time the game last saved the car"),
-  /** Only the plain version of a car shows external liveries. */
+  /** Only versions without a racing design, which the game usually calls Single Colour, show external liveries. */
   takesLivery: z.boolean(),
   /** A livery folder from elsewhere that is already made for this car. */
   otherLivery: z.string().nullable(),

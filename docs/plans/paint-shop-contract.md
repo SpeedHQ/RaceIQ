@@ -44,7 +44,8 @@ The 3D model is the existing `GET /api/replay/evo-scene/car.glb?detail=full&carI
 - The game binds a livery to one saved car: `car_guid` is the id at the end of `Saved Games/ACE/ProfileData/<profile>/OpenData/SavedCars/<model>_<id>.carfinalstatewithconsumable`.
 - Only a visual preset with `is_externally_customizable` (field 19) shows external liveries. The saved car's preset path is in its file; the flag is in the game package.
 - The livery folder is `Saved Games/ACE/ExternalLiveries/raceiq-<savedCarId>`: `external_livery.json` as UTF-8 without BOM, and the four files of `EXPORT_SHEETS`, square PNGs with a power-of-two side of 4096 at most.
-- `external_livery.json` is the game's own `ExternalLiveryData` in snake case: `{ car_guid, materials: [{ batch_name, base: { base_color_replacement_texture_path, roughness_replacement_texture_path, metalness_replacement_texture_path, clearcoat_replacement_texture_path } }] }`, with one entry per `EXT_SKIN*` name in the car's `.actor` and file names as paths.
+- `external_livery.json` is the game's own `ExternalLiveryData` in snake case: `{ car_guid, materials: [{ batch_name, base: { base_color_replacement_texture_path, roughness_replacement_texture_path, metalness_replacement_texture_path, clearcoat_replacement_texture_path }, splat_map_replacement_texture_path }] }`, with one entry per `EXT_SKIN*` name in the car's `.actor` and file names as paths.
+- `EXT_Skin_D.png` is the mask that says where the car's own paint layers cover the livery. RaceIQ writes a black one; without it the game keeps showing the factory colour.
 - The game reads the folder at start, so a driver must restart it.
 - `GET /api/replay/evo-scene/livery.json?carId=` returns `{ model, slots, presets }`: the car's folder name, its `EXT_SKIN*` batch names and the paths of its customizable visual presets.
 - Export is a driver's action. The AI has no tool for it.
@@ -78,7 +79,7 @@ Exactly eight: `get_design`, `list_zones`, `set_base_paint`, `add_layer`, `updat
 |E5|No AI provider|Manual editing works|P2|
 |E6|Graphics context lost|Sheet repainted from saved layers|P2, P5|
 |E7|Overlapping livery sheet|Warning, paint still applied|P8|
-|E8|No saved car, or none of the plain version|The dialog says to save the plain version in the game; export stays off|P6|
+|E8|No saved car, or none in a version that takes liveries|The dialog says to add the car without a racing design (usually called Single Colour) to the garage; export stays off|P6|
 |E9|Exported again for the same saved car|RaceIQ replaces its own folder only|P6|
 |E10|Another livery already names that car|Shown before export; the other folder is never touched|P6|
 |E11|Writing fails part way|The previous export stays complete; no half-written folder is left|P6|

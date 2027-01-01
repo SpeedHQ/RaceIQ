@@ -242,7 +242,7 @@ export const ExportNoSavedCar: Story = {
   render: exportPage({ savedCars: garage() }),
   play: async (context) => {
     await openExport(context);
-    await expect(await screen.findByText(/save the plain version/)).toBeVisible();
+    await expect(await screen.findByText(/usually called Single Colour/)).toBeVisible();
     await expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
   },
 };
