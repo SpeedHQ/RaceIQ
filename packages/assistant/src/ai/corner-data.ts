@@ -107,27 +107,29 @@ function mostCommonGear(packets: TelemetryPacket[]): number {
   return gear;
 }
 
-function brakingWindow(corner: CornerDef, corners: CornerDef[], approachMetres: number) {
+function brakeZoneFilter(corner: CornerDef, corners: CornerDef[], approachMetres: number) {
   const previous = corners.filter((candidate) => candidate.distanceStart < corner.distanceStart)
     .sort((a, b) => b.distanceEnd - a.distanceEnd)[0];
   const previousEnd = Math.max(previous?.distanceEnd ?? -Infinity, corner.previousEnd ?? -Infinity);
   const previousStart = previous?.distanceStart ?? corner.previousStart;
-  return {
-    approachStart: Math.max(corner.distanceStart - approachMetres, previousEnd),
-    touchingStart: previousEnd === corner.distanceStart ? previousStart : undefined,
-    touchesNext: corner.touchesNext ?? corners.some((candidate) => candidate.distanceStart === corner.distanceEnd),
+  const approachStart = Math.max(corner.distanceStart - approachMetres, previousEnd);
+  const touchesPrevious = previousEnd === corner.distanceStart && previousStart != null;
+  const touchesNext = corner.touchesNext ?? corners.some((candidate) => candidate.distanceStart === corner.distanceEnd);
+
+  // A continuous zone belongs to the first entry it crosses. Releasing at the boundary keeps it with the earlier turn.
+  return function belongsToCorner(onset: number, releaseDistance: number): boolean {
+    if (onset > corner.distanceEnd || (onset < approachStart && releaseDistance <= approachStart)) return false;
+    if (touchesPrevious && onset <= previousStart) return false;
+    if (!touchesNext || onset <= corner.distanceStart) return true;
+    return onset < corner.distanceEnd && releaseDistance <= corner.distanceEnd;
   };
 }
 
 function brakeOnsetOffset(brakeZones: readonly SignificantBrakeZone[], corner: CornerDef, corners: CornerDef[], approachMetres: number): number | null {
-  const { approachStart, touchingStart, touchesNext } = brakingWindow(corner, corners, approachMetres);
+  const belongsToCorner = brakeZoneFilter(corner, corners, approachMetres);
   let nearest: number | null = null;
   for (const { onset, releaseDistance } of brakeZones) {
-    if (onset == null || onset > corner.distanceEnd || (onset < approachStart && releaseDistance <= approachStart)) continue;
-    // A continuous zone belongs to the first entry it crosses. A release at the boundary stays with the earlier turn.
-    if (touchingStart != null && onset <= touchingStart) continue;
-    if (touchesNext && onset === corner.distanceEnd) continue;
-    if (touchesNext && onset > corner.distanceStart && releaseDistance > corner.distanceEnd) continue;
+    if (onset == null || !belongsToCorner(onset, releaseDistance)) continue;
     const offset = corner.distanceStart - onset;
     if (nearest == null || Math.abs(offset) < Math.abs(nearest)) nearest = offset;
   }
