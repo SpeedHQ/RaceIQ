@@ -128,3 +128,4 @@
 - Removed the trademark note from the RaceRoom logo source file.
 - Online, still off in releases: signing in from the setup wizard or the login page of the desktop app opens your browser, and account actions such as signing out work in the development app.
 - Tests: the first-run and upgrade tests that run before a release match the setup steps and notices of release builds.
+- Tests: the recording tests on `main` pass again; live telemetry adds gaps and race data from the game screen only when the screen is being read.
