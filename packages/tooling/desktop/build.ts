@@ -14,6 +14,7 @@ const distDir = join(root, "dist");
 const backendEntitlements = join(root, "apps/desktop/src-tauri/entitlements/backend.plist");
 const identity = process.env.APPLE_SIGNING_IDENTITY || "-";
 // Bun loads .env.development into every repo-root process, so installers override it with the production flags.
+if (process.env.TAURI_SIGNING_PRIVATE_KEY && !process.env.RACEIQ_UPLOAD_SIGNING_KEY) throw new Error("A signed release needs RACEIQ_UPLOAD_SIGNING_KEY");
 const productionEnv = parseEnv(readFileSync(join(root, ".env.production"), "utf8"));
 const env: Record<string, string | undefined> = { ...process.env, ...productionEnv, APPLE_SIGNING_IDENTITY: identity };
 

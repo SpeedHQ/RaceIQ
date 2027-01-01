@@ -67,15 +67,15 @@ A default seed (every game, no fixture overrides) into a `DATA_DIR` without a da
 
 ## Local Online services
 
-Source development uses the development leaderboard server set in `.env.development`. It never uses the production server or production credentials from the OS keystore.
+`bun run dev` and `bun run dev:tauri` start a fake RaceIQ Online server on this computer. Sign-in needs no account, the leaderboard holds one sample lap, and uploads are taken but never checked or ranked. The fake forgets everything when it stops. Development never uses the production server or production credentials from the OS keystore.
 
-To run against a local server, start `apps/leaderboard` from the `online` repository and set its address:
+To use the real server code instead, start `apps/leaderboard` from the `online` repository and set its address in `.env`:
 
 ```dotenv
 RACEIQ_DEV_ONLINE_ORIGIN=http://127.0.0.1:8787
 ```
 
-Remove the variable to turn RaceIQ Online off. Offline telemetry, recordings and the local dashboard work without it. Development sign-ins are kept in memory only.
+`bun run dev:server` on its own starts no fake, so RaceIQ Online is off unless the variable is set. Offline telemetry, recordings and the local dashboard work without it. Development sign-ins are kept in memory only.
 
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken

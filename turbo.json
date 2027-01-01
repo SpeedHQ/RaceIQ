@@ -446,7 +446,8 @@
       "cache": false,
       "env": [
         "RACEIQ_DOCKER_BUILD",
-        "RACEIQ_RELEASE_BUILD"
+        "RACEIQ_RELEASE_BUILD",
+        "RACEIQ_UPLOAD_SIGNING_KEY"
       ],
       "passThroughEnv": [
         "RACEIQ_FORCE_BUILD"

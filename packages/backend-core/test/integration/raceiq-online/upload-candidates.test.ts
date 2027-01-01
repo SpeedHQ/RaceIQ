@@ -279,7 +279,7 @@ function uploadRuntime(server: ReturnType<typeof leaderboardServer>, accountId: 
   const dispatch = createOnlineUploadDispatcher({
     getContext: async () => context,
     isAuthorized: () => true,
-    sendLap: (input) => Effect.runPromise(sendLap(server.api, "token", input)),
+    sendLap: (input) => Effect.runPromise(sendLap(server.api, "token", input, accountId)),
     async prepareRecording(lapId) {
       const lap = (await readOnlineLapUpload(lapId))!;
       return { gameId: "ac-evo", trackId: lap.trackId, carId: lap.carId, lapId, lapTimeMs: lap.lapTimeMs, ownerUserId: accountId, lapGuid: lap.lapGuid,

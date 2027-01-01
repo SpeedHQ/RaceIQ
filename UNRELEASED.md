@@ -7,6 +7,7 @@
 - RaceIQ now comes as a desktop app on Windows, macOS and Linux; the version that runs in your browser is only available as a Docker image. On Windows, installing the update replaces the browser version with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
 
 ### Features
+- Assetto Corsa EVO and F1 25: in **Settings → Online**, drivers with a RaceIQ Online account can sign in and share their best laps on the **Leaderboard**. New accounts are closed for now.
 - In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
@@ -189,6 +190,8 @@
 
 ### Internal
 
+- `bun run dev` starts a fake RaceIQ Online server on this computer instead of using the hosted development server.
+- Release builds sign the laps they share. Builds without the `RACEIQ_UPLOAD_SIGNING_KEY` release secret send them unsigned.
 - Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. `RaceIQ-Setup-v<version>.exe` is now the desktop installer, so installed servers find it and replace themselves; the desktop AppImage takes over the server AppImage's name and `.zsync` file for the same reason.

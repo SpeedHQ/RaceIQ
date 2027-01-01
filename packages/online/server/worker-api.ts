@@ -49,6 +49,7 @@ export interface WorkerUploadRequest {
   sha256: string;
   setup?: { content: string; sha256: string };
   appVersion: string;
+  signature?: string;
 }
 
 const FAILURES: Record<string, { code: OnlineFailureCode; retryable: boolean }> = {

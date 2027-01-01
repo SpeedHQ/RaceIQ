@@ -117,6 +117,7 @@ jobs:
       - name: Build Windows desktop app
         env:
           RACEIQ_PACKED_BUILD: "1"
+          RACEIQ_UPLOAD_SIGNING_KEY: ${{ secrets.RACEIQ_UPLOAD_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build
@@ -162,6 +163,7 @@ jobs:
       - name: Build Linux desktop app
         env:
           RACEIQ_PACKED_BUILD: "1"
+          RACEIQ_UPLOAD_SIGNING_KEY: ${{ secrets.RACEIQ_UPLOAD_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build
@@ -247,6 +249,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RACEIQ_UPLOAD_SIGNING_KEY: ${{ secrets.RACEIQ_UPLOAD_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build

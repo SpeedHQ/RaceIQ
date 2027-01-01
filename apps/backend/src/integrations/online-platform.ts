@@ -2,7 +2,6 @@ import type { OnlineKeystore } from "@raceiq/online/contracts";
 import { createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform, type OnlineTestPlatform } from "./online-test-platform";
 
 const PRODUCTION = { baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" };
-const DEVELOPMENT_ORIGIN = "https://raceiq-leaderboard-dev.snazzieops.workers.dev";
 
 type OnlinePlatform =
   | { kind: "production"; baseUrl: string; signInOrigin: string }
@@ -17,11 +16,10 @@ export class OnlinePlatformConfigurationError extends Error {
 }
 
 function developmentOrigin(value: string): string {
-  if (value === DEVELOPMENT_ORIGIN) return value;
   const url = URL.parse(value);
   if (!url || !["http:", "https:"].includes(url.protocol) || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
     || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new OnlinePlatformConfigurationError("RACEIQ_DEV_ONLINE_ORIGIN must be a literal loopback HTTP(S) origin or the approved development API origin");
+    throw new OnlinePlatformConfigurationError("RACEIQ_DEV_ONLINE_ORIGIN must be a literal loopback HTTP(S) origin");
   }
   return url.origin;
 }

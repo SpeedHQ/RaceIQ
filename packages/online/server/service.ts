@@ -595,7 +595,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       if (!api || !token || !isAuthorized()) throw new OnlineAdapterError("not_connected", true);
       try {
         const setup = sharesSetups() ? input.setup : null;
-        return await withSession(token, sendLap(api, token, { ...input, setup, isCurrent: async () => isAuthorized() && await input.isCurrent() && isAuthorized() }));
+        return await withSession(token, sendLap(api, token, { ...input, setup, isCurrent: async () => isAuthorized() && await input.isCurrent() && isAuthorized() }, context.accountId));
       } catch (cause) {
         // The driver can change sharing on the website, so a refusal means this PC's settings are old.
         if (cause instanceof OnlineAdapterError && ACCOUNT_REFUSALS.has(cause.code)) await readAccount();

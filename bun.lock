@@ -1314,6 +1314,7 @@
         "@babel/parser": "^8.1.9",
         "@playwright/test": "1.66.1",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/online": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/tooling-build": "workspace:*",
