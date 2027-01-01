@@ -46,6 +46,18 @@ test("the iRacing page waits while another game sends", async () => {
   expect(heading(m.iracing_live_waiting_title())).not.toBeNull();
 });
 
+test("the page waits again when Le Mans Ultimate stops sending during a session", async () => {
+  await openLive("lmu");
+  receive({ ...fakeForzaSemanticFixture.view, simulator: "lmu" });
+  expect(screen.getByTestId("live-delta")).toBeDefined();
+  act(() => telemetryStore.actions.setLmuLiveContext({
+    schemaVersion: 1,
+    key: { sessionKey: "test", captureSequence: "2", frameTime: { domain: "session", milliseconds: 2000 } },
+    playerVehicleId: null, status: "unavailable", supplemental: [],
+  }));
+  expect(screen.queryByTestId("live-delta")).toBeNull();
+});
+
 test("shows a delta only when the server names the lap it compares with", async () => {
   const { view } = fakeForzaSemanticFixture;
   receive(view, { sectors: { ...fakeSectors, deltaToBest: -0.35 } });

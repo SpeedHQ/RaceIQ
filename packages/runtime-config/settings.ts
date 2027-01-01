@@ -425,8 +425,16 @@ export function setCommunityTunesSyncState(version: string): void {
   saveSettings(s);
 }
 
+/** A client sends only what it changes, and a default would reset the rest. */
+const partialScreenStandingsGame = ScreenStandingsSettingsSchema.shape["fm-2023"].unwrap().extend({
+  enabled: z.boolean(),
+  region: ScreenStandingsSettingsSchema.shape["fm-2023"].unwrap().shape.region.unwrap(),
+}).partial();
+const PartialScreenStandingsSchema = z.object({ "fm-2023": partialScreenStandingsGame, "ac-evo": partialScreenStandingsGame }).partial();
+export type PartialScreenStandings = z.infer<typeof PartialScreenStandingsSchema>;
+
 /**
  * Schema for partial updates from the API. The server sets `setupVersion` itself. Overlay fields are omitted (and so stripped):
  * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ setupVersion: true, overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ setupVersion: true, overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional(), screenStandings: PartialScreenStandingsSchema.optional() });

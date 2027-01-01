@@ -2,7 +2,7 @@ import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { enumCode } from "../common";
-import type { ScreenPenaltyReading } from "../contracts";
+import type { RaceEventContextV1, ScreenPenaltyReading } from "../contracts";
 import { IRSDK_FLAGS } from "../status";
 import { defineHandler, type Emit, type HandlerContext, type HandlerFrame, type Payload } from "../types";
 
@@ -77,7 +77,6 @@ const isRespelled = (called: CalledPenalty, { carKey, position, penalty }: Scree
 const calledCar = (cars: readonly CalledPenalty[], reading: ScreenPenaltyReading): CalledPenalty | undefined => {
   const { carKey, position } = reading;
   return cars.find((car) => carKey !== null && car.carKey === carKey) ??
-  cars.find((car) => carKey !== null && car.carKey === carKey) ??
     cars.find((car) => car.position === position && (carKey === null || car.carKey === null)) ??
     cars.find((car) => isRespelled(car, reading));
 };
@@ -238,10 +237,46 @@ const TRACK_EDGE_MARGIN_M = 1.5;
 /** The edges have single wrong points. */
 const TRACK_EDGE_SETTLE_MS = 300;
 
-interface TrackEdgeState { lap?: unknown; reported: boolean; wasOnTrack: boolean; outsideSinceMs?: number }
+/** A recorded Forza pit visit kept the car outside the edges for 36 seconds; real cuts took up to 9. */
+const PIT_VISIT_MIN_MS = 10_000;
 
-const isOutsideTrack = ({ outsideTrackM = 0, pit, formation }: { outsideTrackM?: number; pit: boolean; formation: boolean }): boolean =>
+interface TrackEdgeState {
+  lap?: unknown;
+  reported: boolean;
+  wasOnTrack: boolean;
+  outsideSinceMs?: number;
+  /** A cut on a track without a known pit lane, which may still turn out to be a pit visit. */
+  held?: { lap: number; sinceMs: number };
+}
+type TrackEdgeContext = Pick<RaceEventContextV1, "outsideTrackM" | "pitLane" | "pit" | "formation">;
+
+const isOutsideTrack = ({ outsideTrackM = 0, pit, formation }: TrackEdgeContext): boolean =>
   outsideTrackM > TRACK_EDGE_MARGIN_M && !pit && !formation;
+
+/** Returns the lap of a held cut once the car is back soon enough for it not to be a pit visit. */
+const returnToTrack = (state: TrackEdgeState, sessionTimeMs: number): number | null => {
+  const { held } = state;
+  state.held = undefined;
+  state.wasOnTrack = true;
+  if (!held || sessionTimeMs - held.sinceMs >= PIT_VISIT_MIN_MS) return null;
+  if (held.lap === state.lap) state.reported = true;
+  return held.lap;
+};
+
+/** Returns the lap of a cut that cannot be the way into the pits. */
+const stayOutside = (state: TrackEdgeState, pitLane: TrackEdgeContext["pitLane"], sessionTimeMs: number): number | null => {
+  state.outsideSinceMs ??= sessionTimeMs;
+  if (pitLane === "near") state.wasOnTrack = false;
+  const isSettled = sessionTimeMs - state.outsideSinceMs >= TRACK_EDGE_SETTLE_MS;
+  if (!isSettled || !state.wasOnTrack || state.reported || !finite(state.lap)) return null;
+  if (pitLane === undefined) {
+    state.held ??= { lap: state.lap, sinceMs: state.outsideSinceMs };
+    return null;
+  }
+  state.reported = true;
+  state.wasOnTrack = false;
+  return state.lap;
+};
 
 export const trackCutFromTrackEdges = defineHandler({
   event: "track-cut", method: "car centre stays outside the mapped track edges, once per lap",
@@ -252,17 +287,14 @@ export const trackCutFromTrackEdges = defineHandler({
     const lap = frame.ok("timing.lap-number");
     const hasPosition = finite(frame.ok("motion.position-x")) && finite(frame.ok("motion.position-z"));
     if (lap !== state.lap) Object.assign(state, { lap, reported: false });
-    if (context.outsideTrackM === 0) state.wasOnTrack = true;
-    if (!hasPosition || !isOutsideTrack(context)) {
+    if (context.pit || context.formation) state.held = undefined;
+    let cutLap: number | null = null;
+    if (hasPosition && isOutsideTrack(context)) cutLap = stayOutside(state, context.pitLane, sessionTimeMs);
+    else {
       state.outsideSinceMs = undefined;
-      return;
+      if (context.outsideTrackM === 0) cutLap = returnToTrack(state, sessionTimeMs);
     }
-    state.outsideSinceMs ??= sessionTimeMs;
-    const isSettled = sessionTimeMs - state.outsideSinceMs >= TRACK_EDGE_SETTLE_MS;
-    if (!isSettled || !state.wasOnTrack || state.reported || !finite(lap)) return;
-    state.reported = true;
-    state.wasOnTrack = false;
-    emit("track-cut", { lap }, ["motion.position-x", "motion.position-z", "timing.lap-number"]);
+    if (cutLap !== null) emit("track-cut", { lap: cutLap }, ["motion.position-x", "motion.position-z", "timing.lap-number"]);
   },
 });
 

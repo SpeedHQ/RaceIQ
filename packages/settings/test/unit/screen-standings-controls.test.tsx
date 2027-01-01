@@ -1,6 +1,7 @@
-import { answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
-import { afterEach, expect, mock, test } from "bun:test";
+import { act, answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
+import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { getLocale, locales, overwriteGetLocale } from "@raceiq/client-platform/runtime";
 import { DEFAULT_SCREEN_STANDINGS_SETTINGS, SCREEN_STANDINGS_GAMES, ScreenStandingsEditLabelsSchema, ScreenStandingsEditRequestSchema, type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsSettings, type ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
 import { editLabels } from "../../ui/settings/screen-standings/edit-labels";
@@ -17,15 +18,31 @@ const EDIT = `${API}/edit/box`;
 /** Longer than the time between two questions about the edit. */
 const NEXT_ANSWER = { timeout: 3_000 };
 
+/** A save keeps the standings settings that were not sent, as on the server. */
+function savedStandings(chosen: Partial<ScreenStandingsSettings>) {
+  const { settings, routes } = savedSettings({ screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, ...chosen } });
+  return {
+    settings,
+    routes: {
+      ...routes,
+      "PUT /api/settings": ({ body }: { body: { screenStandings: Partial<ScreenStandingsSettings> } }) => {
+        const standings = settings.screenStandings as ScreenStandingsSettings;
+        settings.screenStandings = Object.fromEntries(SCREEN_STANDINGS_GAMES.map((game) => [game, { ...standings[game], ...body.screenStandings[game] }]));
+        return { ok: true };
+      },
+    },
+  };
+}
+
 function openControls(gameId: ScreenStandingsGame, status: Partial<ScreenStandingsStatus> | Response, chosen: Partial<ScreenStandingsSettings> = {}, routes: Parameters<typeof answerRequests>[0] = {}) {
-  const saved = savedSettings({ screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, ...chosen } });
+  const saved = savedStandings(chosen);
   const calls = answerRequests({
     ...saved.routes,
     [`GET ${API}/status`]: () => status instanceof Response ? status : { state: "off", gameId, latest: null, ...status },
     ...routes,
   });
-  const { user, unmount } = renderSettings(<ScreenStandingsControls gameId={gameId} gameName="Test Game" />, saved.settings);
-  return { user, unmount, calls, saved, toggle: screen.getByRole("switch") as HTMLButtonElement };
+  const { user, unmount, queryClient } = renderSettings(<ScreenStandingsControls gameId={gameId} gameName="Test Game" />, saved.settings);
+  return { user, unmount, queryClient, calls, saved, toggle: screen.getByRole("switch") as HTMLButtonElement };
 }
 
 /** Answers for one edit, whose state the test changes. */
@@ -65,6 +82,60 @@ test("turning reading on with a saved board area starts no edit", async () => {
   await waitFor(() => expect(isOn(toggle)).toBe(true));
   await waitFor(() => expect(isDisabled(toggle)).toBe(false));
   expect(calls.some(({ path }) => path === `${API}/edit`)).toBe(false);
+});
+
+test("the switch sends only its own change, and the page keeps every saved board area", async () => {
+  const chosen = { "fm-2023": { enabled: false, region: REGION }, "ac-evo": { enabled: true, region: NEW_REGION } };
+  const { user, calls, toggle, queryClient } = openControls("fm-2023", {}, chosen, { "GET /api/settings": () => Response.json({}, { status: 500 }) });
+  await user.click(toggle);
+  await waitFor(() => expect(isOn(toggle)).toBe(true));
+  expect(calls.find(({ method }) => method === "PUT")?.body).toEqual({ screenStandings: { "fm-2023": { enabled: true } } });
+  expect(queryClient.getQueryData(queryKeys.settings)).toMatchObject({ screenStandings: { ...chosen, "fm-2023": { enabled: true, region: REGION } } });
+});
+
+/** Runs the slow polls by hand, so that the test does not wait for them. */
+function slowPolls() {
+  const polls: Array<() => void> = [];
+  const start = globalThis.setInterval;
+  const record = (poll: () => void, delay?: number) => {
+    if (delay !== undefined && delay >= 10_000) polls.push(poll);
+    return start(poll, delay);
+  };
+  spyOn(globalThis, "setInterval").mockImplementation(record as typeof setInterval);
+  return polls;
+}
+
+test("with reading off, a screen that becomes readable enables the switch again", async () => {
+  const polls = slowPolls();
+  let state: ScreenStandingsStatus["state"] = "unsupported";
+  const { toggle } = openControls("ac-evo", {}, {}, { [`GET ${API}/status`]: () => ({ state, gameId: "ac-evo", latest: null }) });
+  await waitFor(() => expect(isDisabled(toggle)).toBe(true));
+  state = "off";
+  await waitFor(() => expect(polls).not.toHaveLength(0));
+  act(() => polls.at(-1)!());
+  await waitFor(() => expect(isDisabled(toggle)).toBe(false));
+});
+
+test("another device does not ask again after it was refused", async () => {
+  const polls = slowPolls();
+  const { toggle } = openControls("ac-evo", Response.json({}, { status: 403 }));
+  await waitFor(() => expect(isDisabled(toggle)).toBe(true));
+  expect(polls).toHaveLength(0);
+});
+
+test("a later failed status keeps the Live page button and its open dialog, and says so", async () => {
+  let isDown = false;
+  const saved = savedStandings({ "ac-evo": { enabled: true, region: REGION } });
+  answerRequests({ ...saved.routes, [`GET ${API}/status`]: () => isDown ? Response.json({}, { status: 500 }) : { state: "waiting-for-race", gameId: "ac-evo", latest: null } });
+  const { user } = renderSettings(<ScreenStandingsButton gameId="ac-evo" />, saved.settings);
+  await user.click(await screen.findByRole("button"));
+  await screen.findByRole("dialog");
+  isDown = true;
+  const error = await within(screen.getByRole("dialog")).findByRole("alert", undefined, NEXT_ANSWER);
+  expect(error.textContent).toBe(m.settings_standings_status_error());
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("button").getAttribute("aria-label")).toContain(m.settings_standings_status_error());
 });
 
 test("a PC that cannot read the screen, or another device, disables the switch and says why", async () => {
@@ -179,7 +250,7 @@ test("an edit that cannot be started shows an error until the next try works", a
 
 test("closing the Live page dialog leaves the edit open, and the area saved in the game is kept", async () => {
   const { edit, routes } = boardEdit();
-  const saved = savedSettings({ screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, "ac-evo": { enabled: true, region: null } } });
+  const saved = savedStandings({ "ac-evo": { enabled: true, region: null } });
   const calls = answerRequests({ ...saved.routes, ...routes, [`GET ${API}/status`]: () => ({ state: "waiting-for-race", gameId: "ac-evo", latest: null }) });
   const { user } = renderSettings(<ScreenStandingsButton gameId="ac-evo" />, saved.settings);
   const trigger = await screen.findByRole("button");

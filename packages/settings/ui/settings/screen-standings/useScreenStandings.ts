@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import type { ScreenStandingsGame, ScreenStandingsGameSettings, ScreenStandingsState, ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
-import { fetchScreenStandingsStatus } from "./requests";
+import { fetchScreenStandingsStatus, type StandingsStatusAnswer } from "./requests";
 
 export const STANDINGS_STATUS_KEY = "screen-standings-status";
+const UNSUPPORTED_INTERVAL_MS = 30_000;
 
 /** Saved settings win over a status that was read before the save. */
 function shownState(gameId: ScreenStandingsGame, { enabled, region }: ScreenStandingsGameSettings, status: ScreenStandingsStatus | undefined): ScreenStandingsState | null {
@@ -17,12 +18,15 @@ function shownState(gameId: ScreenStandingsGame, { enabled, region }: ScreenStan
 
 export function useScreenStandings(gameId: ScreenStandingsGame, intervalMs: number) {
   const { displaySettings, settingsLoaded } = useSettings();
-  const saved = displaySettings.screenStandings;
-  const settings = saved[gameId];
-  const status = useQuery({
+  const settings = displaySettings.screenStandings[gameId];
+  const status = useQuery<StandingsStatusAnswer>({
     queryKey: [STANDINGS_STATUS_KEY, gameId],
     queryFn: () => fetchScreenStandingsStatus(gameId),
-    refetchInterval: settings.enabled ? intervalMs : false,
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.isForbidden) return false;
+      if (settings.enabled) return intervalMs;
+      return data?.state === "unsupported" ? UNSUPPORTED_INTERVAL_MS : false;
+    },
   });
-  return { settings, saved, settingsLoaded, status, state: shownState(gameId, settings, status.isError ? undefined : status.data) };
+  return { settings, settingsLoaded, status, state: shownState(gameId, settings, status.isError ? undefined : status.data) };
 }

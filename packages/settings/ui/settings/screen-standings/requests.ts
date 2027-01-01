@@ -5,10 +5,12 @@ import type { ScreenStandingsRoutes } from "../../../server";
 
 const api = createRpcClient<ScreenStandingsRoutes>().api.live["screen-standings"];
 
-export async function fetchScreenStandingsStatus(gameId: ScreenStandingsGame): Promise<ScreenStandingsStatus> {
+export interface StandingsStatusAnswer extends ScreenStandingsStatus { isForbidden?: boolean }
+
+export async function fetchScreenStandingsStatus(gameId: ScreenStandingsGame): Promise<StandingsStatusAnswer> {
   const response = await api.status.$get({ query: { gameId } });
   // Other devices on the network may not read the screen of this PC.
-  if ((response.status as number) === 403) return { state: "unsupported", gameId: null, latest: null };
+  if ((response.status as number) === 403) return { state: "unsupported", gameId: null, latest: null, isForbidden: true };
   return rpcJson<ScreenStandingsStatus>(response);
 }
 

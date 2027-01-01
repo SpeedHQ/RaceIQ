@@ -447,7 +447,7 @@ const lmuTrackCutScenarios: Scenario[] = [
 ];
 
 const ON_LAP_3: Values = { "motion.position-x": 0, "motion.position-z": 0, "timing.lap-number": 3 };
-const outsideBy = (ms: number, outsideTrackM: number, context = {}) => ({ ms, values: ON_LAP_3, context: { outsideTrackM, ...context } });
+const outsideBy = (ms: number, outsideTrackM: number, context = {}) => ({ ms, values: ON_LAP_3, context: { outsideTrackM, pitLane: "clear" as const, ...context } });
 const trackEdgeScenarios: Scenario[] = [
   fire("track-cut", [
     outsideBy(0, 0),
@@ -457,6 +457,7 @@ const trackEdgeScenarios: Scenario[] = [
   ]),
   silent("track-cut", [outsideBy(0, 0), outsideBy(100, 1.5), outsideBy(5000, 1.5)]),
   silent("track-cut", [outsideBy(0, 0), outsideBy(100, 5, { pit: true }), outsideBy(5000, 5, { pit: true })]),
+  silent("track-cut", [outsideBy(0, 0), outsideBy(100, 2, { pitLane: "near" }), outsideBy(400, 2, { pitLane: "near" }), outsideBy(5000, 12)]),
 ];
 
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([

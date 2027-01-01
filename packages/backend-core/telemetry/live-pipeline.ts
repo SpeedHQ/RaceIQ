@@ -142,6 +142,12 @@ function screenGapsOf(standings: ScreenStandings | null): ScreenGaps | null {
   return standings && { ahead: gapOn("ahead"), behind: gapOn("behind") };
 }
 
+function defaultRecorderFor(db: DbAdapter): SessionRecorderAdapter {
+  return db instanceof RealDbAdapter
+    ? new DirectSessionRecorderAdapter()
+    : new SparseSessionRecorderAdapter("mine", {}, "offline");
+}
+
 function derivedLiveContext(radarResult: ReturnType<ProximityRadar["feed"]> | null, gapTrend: LiveGapTrendData | null): LiveContext["derived"] {
   return { ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) };
 }
@@ -180,7 +186,7 @@ export class LiveTelemetryPipeline {
   private readonly _engineerEnabled: boolean | ((gameId: GameId) => boolean);
   private readonly prepareOnly: boolean;
   private readonly _onTimelineReset?: () => void;
-  private readonly _screenStandings: LiveScreenStandings | null;
+  private readonly _screenStandings?: LiveScreenStandings;
   private _raceTimelineEpoch: number | null = null;
   private projector: LiveTelemetryProjector;
   private _sessionLaps: LapMeta[] = [];
@@ -514,9 +520,7 @@ export class LiveTelemetryPipeline {
     this._nativeBindingCandidates = options?.nativeBindingCandidates ?? null;
     this.strategy = db instanceof RealDbAdapter ? raceStrategyRuntime().createLiveTracker((message) => ws.broadcastNotification(message)) : null;
     this.prepareOnly = options?.prepareOnly ?? false;
-    this.recorder = options?.recorder ?? (db instanceof RealDbAdapter
-      ? new DirectSessionRecorderAdapter()
-      : new SparseSessionRecorderAdapter("mine", {}, "offline"));
+    this.recorder = options?.recorder ?? defaultRecorderFor(db);
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
     this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding, options?.racingLineMarkers ?? true);
@@ -525,7 +529,7 @@ export class LiveTelemetryPipeline {
     this._onSessionFinalized = options?.onSessionFinalized;
     this._experimentRuns = options?.experimentRuns ?? false;
     this._onTimelineReset = options?.onTimelineReset;
-    this._screenStandings = options?.screenStandings ?? null;
+    this._screenStandings = options?.screenStandings;
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
       isEnabled: () => !!this._lapDetectorGameId && this._isEngineerActive(this._lapDetectorGameId) &&

@@ -8,7 +8,7 @@ import type { PitEvent, RaceSourceObservation, ResultClassification } from "./ty
 import { createRaceResultProvenance } from "./provenance";
 import { resolveRaceResultAuthorityFromSourceStatus } from "./authority";
 
-const SOURCE_EXTRACTOR = { id: "race-result-source", version: "5" } as const;
+const SOURCE_EXTRACTOR = { id: "race-result-source", version: "6" } as const;
 
 function classifyF1Result(status: number | undefined): ResultClassification | null {
   switch (status) {
@@ -58,7 +58,9 @@ function fastestGridLap(grid: readonly F1GridEntry[]): number | null {
   return fastest;
 }
 
-function penaltyEvent(packet: TelemetryPacket, sequence: number, source: PitEvent["source"]): PitEvent {
+type EventFrame = Pick<TelemetryPacket, "LapNumber" | "CurrentRaceTime">;
+
+function penaltyEvent(packet: EventFrame, sequence: number, source: PitEvent["source"]): PitEvent {
   return {
     eventType: "penalty", sequence,
     lapNumber: positive(packet.LapNumber), elapsedSeconds: positive(packet.CurrentRaceTime),
@@ -67,8 +69,22 @@ function penaltyEvent(packet: TelemetryPacket, sequence: number, source: PitEven
   };
 }
 
-function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPacket["acc"]>, penaltyTime: number, sequence: number): PitEvent {
-  return penaltyEvent(packet, sequence, { channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown", penaltyTime });
+/** ACC reports a running total in `penaltyTime`; `penaltyAdded` is what this event added to it. */
+function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPacket["acc"]>, penaltyTime: number, shownTime: number, sequence: number): PitEvent {
+  return penaltyEvent(packet, sequence, {
+    channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown",
+    penaltyTime, penaltyAdded: Number((penaltyTime - shownTime).toFixed(3)),
+  });
+}
+
+/** Longer than the 5 seconds between two reads of the screen, so a value from one misread is not stored. */
+const SCREEN_PENALTY_HOLD_MS = 7_000;
+
+interface ScreenPenaltyStep {
+  frame: EventFrame;
+  atMs: number;
+  sequence: number;
+  penalty: ScreenPenalty | null;
 }
 
 function penaltyAmount(penalty: ScreenPenalty): number {
@@ -77,7 +93,7 @@ function penaltyAmount(penalty: ScreenPenalty): number {
 }
 
 /** The screen shows a running total, so the event holds only what was added to it. */
-function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, active: ScreenPenalty | null, sequence: number): PitEvent {
+function screenPenaltyEvent(packet: EventFrame, penalty: ScreenPenalty, active: ScreenPenalty | null, sequence: number): PitEvent {
   const shown = active?.kind === penalty.kind ? penaltyAmount(active) : 0;
   const added = Number((penaltyAmount(penalty) - shown).toFixed(3));
   const event = penaltyEvent(packet, sequence, {
@@ -86,6 +102,28 @@ function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, act
     ...(penalty.kind === "distance" && { penaltyDistance: added, penaltyDistanceUnit: penalty.unit }),
   });
   return { ...event, lapNumber: packet.LapNumber };
+}
+
+/** Above zero for a rise or another kind, below zero for a fall. */
+function penaltyChange(from: ScreenPenalty | null, to: ScreenPenalty | null): number {
+  if (to === null) return from === null ? 0 : -1;
+  return from?.kind === to.kind ? Math.sign(penaltyAmount(to) - penaltyAmount(from)) : 1;
+}
+
+/** Of steps that all rise above `active`, or all fall below it, only the smallest change was shown the whole time. */
+function settleScreenPenalty(steps: readonly ScreenPenaltyStep[], active: ScreenPenalty | null): { event: PitEvent | null; penalty: ScreenPenalty | null; rest: ScreenPenaltyStep[] } {
+  const first = steps[0]!;
+  const isRise = penaltyChange(active, first.penalty) > 0;
+  let smallest = 0;
+  for (let index = 1; index < steps.length; index++) {
+    const change = penaltyChange(steps[smallest]!.penalty, steps[index]!.penalty);
+    if (isRise ? change <= 0 : change >= 0) smallest = index;
+  }
+  const { penalty } = steps[smallest]!;
+  return {
+    event: isRise && penalty ? screenPenaltyEvent(first.frame, penalty, active, first.sequence) : null,
+    penalty, rest: steps.slice(smallest + 1),
+  };
 }
 
 export class RaceSourceAccumulator {
@@ -112,6 +150,8 @@ export class RaceSourceAccumulator {
   private activePenalty = 0;
   private activePenaltyTime = 0;
   private activeScreenPenalty: ScreenPenalty | null = null;
+  /** Values shown since the penalty left `activeScreenPenalty`, all above it or all below it. */
+  private screenPenaltySteps: ScreenPenaltyStep[] = [];
 
   private readonly gameId: GameId;
 
@@ -157,7 +197,8 @@ export class RaceSourceAccumulator {
     const { penalty, penaltyTime } = packet.acc;
     const time = positive(penaltyTime) ?? 0;
     const isNewOrLonger = penalty !== this.activePenalty || time > this.activePenaltyTime;
-    if (penalty > 0 && isNewOrLonger) this.penalties.push(accPenaltyEvent(packet, packet.acc, time, index + 1));
+    const shownTime = penalty === this.activePenalty ? this.activePenaltyTime : 0;
+    if (penalty > 0 && isNewOrLonger) this.penalties.push(accPenaltyEvent(packet, packet.acc, time, shownTime, index + 1));
     this.activePenaltyTime = penalty === this.activePenalty ? Math.max(this.activePenaltyTime, time) : time;
     this.activePenalty = penalty;
     if (penalty === 0) this.activePenaltyTime = 0;
@@ -165,11 +206,45 @@ export class RaceSourceAccumulator {
 
   /** An undefined penalty is unreadable, so the last one still counts. */
   private addScreenPenalty(packet: TelemetryPacket, index: number): void {
-    const { screenPenalty } = packet;
+    const { screenPenalty, LapNumber, CurrentRaceTime, TimestampMS } = packet;
     if (screenPenalty === undefined) return;
-    const active = this.activeScreenPenalty;
-    if (screenPenalty && (screenPenalty.kind !== active?.kind || penaltyAmount(screenPenalty) > penaltyAmount(active))) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, active, index + 1));
-    this.activeScreenPenalty = screenPenalty;
+    const change = penaltyChange(this.activeScreenPenalty, screenPenalty);
+    const steps = this.screenPenaltySteps;
+    if (change === 0) {
+      steps.length = 0;
+      return;
+    }
+    if (steps.length > 0 && !this.continuesScreenPenalty(steps[0]!.penalty, screenPenalty, change)) steps.length = 0;
+    const last = steps.at(-1);
+    if (!last || penaltyChange(last.penalty, screenPenalty) !== 0) {
+      steps.push({ frame: { LapNumber, CurrentRaceTime }, atMs: TimestampMS, sequence: index + 1, penalty: screenPenalty });
+    }
+    // Forza's clock starts again at 0 after 49.7 days.
+    if (TimestampMS < steps[0]!.atMs) for (const step of steps) step.atMs = TimestampMS;
+    if (TimestampMS - steps[0]!.atMs < SCREEN_PENALTY_HOLD_MS) return;
+    const settled = settleScreenPenalty(steps, this.activeScreenPenalty);
+    if (settled.event) this.penalties.push(settled.event);
+    this.activeScreenPenalty = settled.penalty;
+    this.screenPenaltySteps = settled.rest;
+  }
+
+  private continuesScreenPenalty(first: ScreenPenalty | null, shown: ScreenPenalty | null, change: number): boolean {
+    if (penaltyChange(this.activeScreenPenalty, first) !== change) return false;
+    return change < 0 || first?.kind === shown?.kind;
+  }
+
+  /** A penalty from just before the end cannot be confirmed any more. Losing a real one is worse than keeping a rare misread. */
+  private unsettledScreenPenalties(): PitEvent[] {
+    const events: PitEvent[] = [];
+    let active = this.activeScreenPenalty;
+    let steps = this.screenPenaltySteps;
+    while (steps.length > 0) {
+      const settled = settleScreenPenalty(steps, active);
+      if (settled.event) events.push(settled.event);
+      active = settled.penalty;
+      steps = settled.rest;
+    }
+    return events;
   }
 
   private addF1(packet: TelemetryPacket, position: number | null, index: number): void {
@@ -220,6 +295,7 @@ export class RaceSourceAccumulator {
     const tyreStrategy = this.tyreStrategy;
     const fuelStrategy = this.fuelPerLap == null ? null : { fuelPerLap: this.fuelPerLap };
     const pitSignals = this.pitSignals;
+    const penalties = [...this.penalties, ...this.unsettledScreenPenalties()];
     const fieldStatus: RaceResultEvidence["fieldStatus"] = {
       sessionType: status(this.sessionType != null, "direct"),
       classification: status(classification != null, classificationSource === "final-classification" ? "direct" : "simplified"),
@@ -261,7 +337,7 @@ export class RaceSourceAccumulator {
         isFastestLap: this.isFastestLap == null ? null : "player-vs-f1.grid.bestLapTime",
         pitEvents: pitSignals ? `${this.gameId}-pit-transition` : null,
         positionChanges: positionChanges ? "TelemetryPacket.RacePosition at lap boundaries" : null,
-        penalties: this.penalties.length ? `${this.gameId === "acc" ? "acc" : "screen"}.penalty transitions` : null,
+        penalties: penalties.length ? `${this.gameId === "acc" ? "acc" : "screen"}.penalty transitions` : null,
         tyreStrategy: tyreStrategy == null ? null : "initial-compound-only",
         fuelStrategy: fuelStrategy == null ? null : "initial-acc.fuelPerLap-only",
         resultReason: this.resultReason == null ? null : "f1.finalClassification.resultReason",
@@ -281,7 +357,7 @@ export class RaceSourceAccumulator {
       finishingPosition, qualifyingPosition, isFastestLap: this.isFastestLap,
       fastestLapSource: f1 ? "f1-grid" : null, claims,
       pitEvents: pitSignals ? derivePitLedger(pitSignals).map((event, index) => ({ ...event, sequence: pitSignals[index].sequence ?? event.sequence })) : undefined,
-      penalties: this.penalties, positionChanges, tyreStrategy, fuelStrategy, provenance,
+      penalties, positionChanges, tyreStrategy, fuelStrategy, provenance,
       evidence: { fieldStatus, conflicts }, reasons: [],
     };
   }

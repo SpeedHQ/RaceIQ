@@ -1,4 +1,6 @@
+import { mergeSavedSettings } from "@raceiq/client-platform/hooks/settings";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { DEFAULT_SCREEN_STANDINGS_SETTINGS, type ScreenCar, type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsStatus } from "@raceiq/shared/telemetry/live/screen-standings";
 import { defaultScreenStandingsRegion } from "@raceiq/shared/telemetry/live/screen-standings-layouts";
 import type { Hono } from "hono";
@@ -11,7 +13,7 @@ const SAVED_AFTER_MS = 4_000;
 /** Answers like the backend while the desktop app reads `board`. */
 export function addStandingsAnswers(api: Hono, board: StandingsBoard): Hono {
   const { gameId, enabled, playerPosition, cars } = board;
-  let settings = { ...DEFAULT_DISPLAY_SETTINGS, screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, [gameId]: { enabled, region: enabled ? defaultScreenStandingsRegion(gameId) : null } } };
+  let settings: DisplaySettings = { ...DEFAULT_DISPLAY_SETTINGS, screenStandings: { ...DEFAULT_SCREEN_STANDINGS_SETTINGS, [gameId]: { enabled, region: enabled ? defaultScreenStandingsRegion(gameId) : null } } };
   const status = (): ScreenStandingsStatus => {
     const saved = settings.screenStandings[gameId];
     if (!saved.enabled) return { state: "off", gameId, latest: null };
@@ -31,7 +33,7 @@ export function addStandingsAnswers(api: Hono, board: StandingsBoard): Hono {
   };
   const base = "/api/live/screen-standings";
   api.get("/api/settings", (c) => c.json(settings));
-  api.put("/api/settings", async (c) => c.json(settings = { ...settings, ...await c.req.json() }));
+  api.put("/api/settings", async (c) => c.json(settings = mergeSavedSettings(settings, await c.req.json())));
   api.get(`${base}/status`, (c) => c.json(status()));
   api.post(`${base}/edit`, (c) => {
     startedAt = Date.now();

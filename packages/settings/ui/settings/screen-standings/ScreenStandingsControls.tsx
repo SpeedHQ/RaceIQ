@@ -1,4 +1,4 @@
-import { useSaveSettings } from "@raceiq/client-platform/hooks/settings";
+import { useSaveSettings, type ScreenStandingsSettingsUpdate } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
@@ -56,7 +56,7 @@ function EditActions({ edit }: { edit: BoardEdit }) {
 }
 
 export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenStandingsGame; gameName: string }) {
-  const { settings, saved, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
+  const { settings, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   const saveSettings = useSaveSettings();
   const edit = useBoardEdit(gameId);
   const canEdit = settings.enabled && state !== "unsupported";
@@ -65,7 +65,8 @@ export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenSt
   const descriptionId = `screen-standings-${gameId}-desc`;
 
   function setEnabled(enabled: boolean) {
-    saveSettings.mutate({ screenStandings: { ...saved, [gameId]: { ...settings, enabled } } }, {
+    const screenStandings: ScreenStandingsSettingsUpdate = { [gameId]: { enabled } };
+    saveSettings.mutate({ screenStandings }, {
       onSuccess: () => { if (enabled && !settings.region) edit.start(); },
     });
   }

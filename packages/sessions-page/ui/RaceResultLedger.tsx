@@ -23,7 +23,8 @@ type RaceResultTimelineNode =
       kind: "penalty";
       sequence: number;
       lapNumber: number | null;
-      penaltyType: string;
+      /** As the game or the screen reader names it; null when unknown. */
+      penaltyType: string | null;
       penaltyTime: number;
       distance: { value: number; unit: string } | null;
     }
@@ -82,15 +83,52 @@ type PenaltyNode = Extract<RaceResultTimelineNode, { kind: "penalty" }>;
 
 const hasAmount = ({ penaltyTime, distance }: PenaltyNode): boolean => penaltyTime > 0 || distance !== null;
 
-/** Amounts of the same kind on one lap become one mark with their sum. */
-function addPenalty(nodes: RaceResultTimelineNode[], penalty: PenaltyNode): void {
+const PENALTY_LABELS: Readonly<Record<string, () => string>> = {
+  time: m.race_result_penalty_type_time,
+  distance: m.race_result_penalty_type_distance,
+  "drive-through": m.settings_standings_penalty_drive_through,
+  "drive-through-cutting": m.race_result_penalty_type_drive_through_cutting,
+  "stop-and-go-10-cutting": () => m.race_result_penalty_type_stop_go_cutting({ seconds: 10 }),
+  "stop-and-go-20-cutting": () => m.race_result_penalty_type_stop_go_cutting({ seconds: 20 }),
+  "stop-and-go-30-cutting": () => m.race_result_penalty_type_stop_go_cutting({ seconds: 30 }),
+  "disqualified-cutting": m.race_result_penalty_type_disqualified_cutting,
+  "remove-best-lap-time-cutting": m.race_result_penalty_type_best_lap_cutting,
+  "drive-through-pit-speeding": m.race_result_penalty_type_drive_through_pit_speeding,
+  "stop-and-go-10-pit-speeding": () => m.race_result_penalty_type_stop_go_pit_speeding({ seconds: 10 }),
+  "stop-and-go-20-pit-speeding": () => m.race_result_penalty_type_stop_go_pit_speeding({ seconds: 20 }),
+  "stop-and-go-30-pit-speeding": () => m.race_result_penalty_type_stop_go_pit_speeding({ seconds: 30 }),
+  "disqualified-pit-speeding": m.race_result_penalty_type_disqualified_pit_speeding,
+  "remove-best-lap-time-pit-speeding": m.race_result_penalty_type_best_lap_pit_speeding,
+  "disqualified-ignored-mandatory-pit": m.race_result_penalty_type_disqualified_mandatory_pit,
+  "post-race-time": m.race_result_penalty_type_post_race_time,
+  "disqualified-trolling": m.race_result_penalty_type_disqualified_trolling,
+  "disqualified-pit-entry": m.race_result_penalty_type_disqualified_pit_entry,
+  "disqualified-pit-exit": m.race_result_penalty_type_disqualified_pit_exit,
+  "disqualified-wrong-way-old": m.race_result_penalty_type_disqualified_wrong_way,
+  "drive-through-ignored-driver-stint": m.race_result_penalty_type_drive_through_driver_stint,
+  "disqualified-ignored-driver-stint": m.race_result_penalty_type_disqualified_driver_stint,
+  "disqualified-exceeded-driver-stint-limit": m.race_result_penalty_type_disqualified_driver_stint_limit,
+  "disqualified-wrong-way": m.race_result_penalty_type_disqualified_wrong_way,
+};
+
+const penaltyLabel = ({ penaltyType }: PenaltyNode): string | null => penaltyType === null ? null : PENALTY_LABELS[penaltyType]?.() ?? null;
+
+interface PenaltySource { channel?: unknown; penaltyType?: unknown; penaltyTime?: unknown; penaltyAdded?: unknown; penaltyDistance?: unknown; penaltyDistanceUnit?: unknown }
+
+function penaltySeconds({ penaltyAdded, penaltyTime }: PenaltySource): number {
+  if (typeof penaltyAdded === "number") return penaltyAdded;
+  return typeof penaltyTime === "number" ? penaltyTime : 0;
+}
+
+/** Amounts of the same kind on one lap become one mark with what was added on that lap. */
+function addPenalty(nodes: RaceResultTimelineNode[], penalty: PenaltyNode, isRunningTotal: boolean): void {
   const sameLap = penalty.lapNumber === null || !hasAmount(penalty) ? undefined : nodes.find((node): node is PenaltyNode =>
     node.kind === "penalty" && node.lapNumber === penalty.lapNumber && node.penaltyType === penalty.penaltyType && hasAmount(node));
   if (!sameLap) {
     nodes.push(penalty);
     return;
   }
-  sameLap.penaltyTime += penalty.penaltyTime;
+  sameLap.penaltyTime = isRunningTotal ? Math.max(sameLap.penaltyTime, penalty.penaltyTime) : sameLap.penaltyTime + penalty.penaltyTime;
   if (sameLap.distance && penalty.distance) sameLap.distance.value += penalty.distance.value;
 }
 
@@ -104,19 +142,19 @@ export function buildRaceResultTimeline(
   const eventNodes: RaceResultTimelineNode[] = [];
   for (const event of result?.events.slice().sort((a, b) => a.sequence - b.sequence) ?? []) {
     if (event.eventType === "penalty") {
-      const source = event.source as { penaltyType?: unknown; penaltyTime?: unknown; penaltyDistance?: unknown; penaltyDistanceUnit?: unknown } | null;
+      const source: PenaltySource = event.source ?? {};
+      // Older ACC events hold only the game's running total.
+      const isRunningTotal = typeof source.penaltyAdded !== "number" && source.channel !== "screen.penalty";
       addPenalty(eventNodes, {
         kind: "penalty",
         sequence: event.sequence,
         lapNumber: event.lapNumber,
-        penaltyType: typeof source?.penaltyType === "string"
-          ? source.penaltyType.replace(/[-_]+/g, " ")
-          : m.race_result_penalty(),
-        penaltyTime: typeof source?.penaltyTime === "number" ? source.penaltyTime : 0,
-        distance: typeof source?.penaltyDistance === "number" && typeof source.penaltyDistanceUnit === "string"
+        penaltyType: typeof source.penaltyType === "string" ? source.penaltyType : null,
+        penaltyTime: penaltySeconds(source),
+        distance: typeof source.penaltyDistance === "number" && typeof source.penaltyDistanceUnit === "string"
           ? { value: source.penaltyDistance, unit: source.penaltyDistanceUnit }
           : null,
-      });
+      }, isRunningTotal);
       continue;
     }
     if (event.eventType === "position-change") {
@@ -205,7 +243,7 @@ export function lapPenalties(result: RaceResult): ReadonlyMap<number, string> {
   const labels = new Map<number, string>();
   for (const node of buildRaceResultTimeline(result)) {
     if (node.kind !== "penalty" || node.lapNumber === null) continue;
-    const label = penaltyAmount(node) ?? node.penaltyType;
+    const label = penaltyAmount(node) ?? penaltyLabel(node) ?? m.race_result_penalty();
     labels.set(node.lapNumber, [labels.get(node.lapNumber), label].filter(Boolean).join(", "));
   }
   return labels;
@@ -261,7 +299,7 @@ function TimelineNode({ node }: { node: RaceResultTimelineNode }) {
     const detail = [
       m.race_result_penalty(),
       node.lapNumber != null ? m.race_result_lap({ lap: node.lapNumber }) : null,
-      node.penaltyType,
+      penaltyLabel(node),
       node.penaltyTime > 0 ? m.race_result_penalty_time({ duration: Number(node.penaltyTime.toFixed(2)) }) : node.distance && amount,
     ].filter(Boolean).join(" · ");
     return (

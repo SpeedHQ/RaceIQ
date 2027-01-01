@@ -7,6 +7,7 @@
     )
 )]
 
+pub mod game_window;
 #[cfg(not(windows))]
 mod unsupported;
 #[cfg(windows)]

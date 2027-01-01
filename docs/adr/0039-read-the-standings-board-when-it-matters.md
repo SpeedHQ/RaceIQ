@@ -9,6 +9,7 @@ While the reading conditions hold, the desktop app reads the board once every 5 
 
 - **One read decides:** a confident text in the right format is used at once. Until 1 January 2027 a second read had to confirm the first, which dropped the gaps whenever they changed quickly, for example with the player's car off the track. A misread that passes the checks is now shown until the next read. Only the end of a penalty needs two empty reads, so that one missed text never repeats the callout.
 - **Backend decides when to read at once:** it has the telemetry and the driver's question. The desktop app holds a config request open, so the signal arrives without a delay and without fast polling.
+- **A stored penalty needs more than one read:** race results keep a change of your penalty only after it was shown for 7 seconds, and with the lap where it first appeared. A penalty still waiting when the session ends is kept. Callouts stay on one read, because a wrong callout passes and a wrong result stays.
 - **Callouts are decided when a read arrives.** A spoken gap comes from the read that caused the callout.
 
 Alternatives not chosen:

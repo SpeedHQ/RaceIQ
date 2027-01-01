@@ -19,12 +19,14 @@ export function ScreenStandingsButton({ gameId }: { gameId: string | undefined }
 }
 
 function StandingsDialog({ gameId }: { gameId: ScreenStandingsGame }) {
-  const { state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
+  const { settings, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   // Follows an edit after the dialog closes, so that the area saved in the game shows here.
   useBoardEdit(gameId);
-  if (!status.data || state === null || state === "unsupported") return null;
-  const dot = state === "reading" || state === "practice" ? "bg-status-success" : NEEDS_DRIVER.has(state) ? "bg-status-warning" : null;
-  const text = stateText(state, gameId);
+  if (!status.data || status.data.state === "unsupported") return null;
+  const hasStatusError = settings.enabled && status.isError;
+  const needsDriver = hasStatusError || (state !== null && NEEDS_DRIVER.has(state));
+  const dot = needsDriver ? "bg-status-warning" : state === "reading" || state === "practice" ? "bg-status-success" : null;
+  const text = hasStatusError ? m.settings_standings_status_error() : stateText(state, gameId);
   const label = text ? `${m.settings_ocr_title()}: ${text}` : m.settings_ocr_title();
   return (
     <Dialog>

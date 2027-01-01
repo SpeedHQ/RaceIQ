@@ -486,7 +486,7 @@ test("laps show the tyre compound the game recorded and open their replay", asyn
 });
 
 test("the race timeline and the lap rows show one penalty for each lap, with its lap and the sum of what was added", async () => {
-  const penalty = (sequence: number, lapNumber: number, penaltyType: string, amount: object) => ({ sequence, eventType: "penalty", lapNumber, service: "unknown", source: { penaltyType, penaltyTime: 0, ...amount } });
+  const penalty = (sequence: number, lapNumber: number, penaltyType: string, amount: object) => ({ sequence, eventType: "penalty", lapNumber, service: "unknown", source: { channel: "screen.penalty", penaltyType, penaltyTime: 0, ...amount } });
   const distance = { penaltyDistance: 0.25, penaltyDistanceUnit: "mi" };
   const { lapRows } = await openLaps([{}, {}, {}, { lapNumber: 9 }], { "GET /api/sessions/1/result": {
     sessionType: "race", classification: "finished", finishingPosition: 23, qualifyingPosition: null,
@@ -500,7 +500,7 @@ test("the race timeline and the lap rows show one penalty for each lap, with its
     "Penalty+2.5sLap 0", "Penalty+0.25sLap 1", "Penalty+0.5 miLap 2", "PenaltyLap 3", "PenaltyLap 3",
   ]);
   const column = screen.getAllByRole("columnheader").findIndex((header) => header.textContent === "Penalty");
-  expect(lapRows().map((lapRow) => within(lapRow).getAllByRole("cell")[column]!.textContent)).toEqual(["+0.25s", "+0.5 mi", "drive through, drive through", "–"]);
+  expect(lapRows().map((lapRow) => within(lapRow).getAllByRole("cell")[column]!.textContent)).toEqual(["+0.25s", "+0.5 mi", "Drive-through, Drive-through", "–"]);
 });
 
 test("the open laps of an event show their penalties too", async () => {

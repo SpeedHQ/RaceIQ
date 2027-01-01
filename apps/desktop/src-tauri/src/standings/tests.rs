@@ -5,6 +5,7 @@ use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
 use super::layout::{Areas, Board, Cell, Game, HudPart, PixelRect, Region, Size};
 use super::pixels::{to_rgb, PixelFormat};
+use super::platform::game_window::{choose, Candidate};
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Reader, Row};
 use super::recognize::{decode, decode_gap, OcrText, Recognizer, NAME_MODEL};
@@ -563,6 +564,7 @@ struct ScreenLog {
     shots: Vec<(Game, Areas)>,
     taken: Vec<Instant>,
     is_missing: bool,
+    is_resizing: bool,
 }
 
 #[derive(Clone, Default)]
@@ -575,6 +577,9 @@ impl Screen for FakeScreen {
         log.taken.push(Instant::now());
         if log.is_missing {
             return Err(Failure::WindowNotFound);
+        }
+        if log.is_resizing {
+            return Err("the window is changing size".to_owned().into());
         }
         let window = (192, 108);
         let area = areas.board.pixels(window).unwrap();
@@ -627,6 +632,7 @@ const QUICK: Timing = Timing {
     check: Duration::from_millis(40),
     live_test: Duration::from_millis(5),
     retry: Duration::from_millis(20),
+    unchanged: Duration::from_millis(5),
 };
 /// The next regular check never comes, so any further check was asked for.
 const ONE_CHECK: Timing = Timing {
@@ -901,6 +907,124 @@ fn a_missing_model_is_reported_and_the_worker_keeps_running() {
         Some(&json!({ "problem": "capture-failed" }))
     );
     assert!(screen.0.lock().unwrap().shots.is_empty());
+}
+
+/// Lets a capture fail, closes the gate, and returns what was reported after that.
+fn problems_after_closing(
+    screen: &FakeScreen,
+    open_reader: impl FnMut() -> Result<Box<dyn Reader>, String> + Send,
+) -> Vec<Value> {
+    let is_open = Arc::new(AtomicBool::new(true));
+    let gate = is_open.clone();
+    let backend = FakeBackend::start(move |_, _| config(gate.load(Ordering::SeqCst), Value::Null));
+    let failed = json!({ "problem": "capture-failed" });
+    let before = run_worker(&backend, screen, open_reader, || {
+        backend.settle();
+        let before = backend.bodies("PUT problem");
+        assert_eq!(before.last(), Some(&failed));
+        is_open.store(false, Ordering::SeqCst);
+        backend.settle();
+        before.len()
+    });
+    backend.bodies("PUT problem").split_off(before)
+}
+
+#[test]
+fn a_passing_capture_failure_ends_with_the_capture() {
+    let screen = FakeScreen::default();
+    screen.0.lock().unwrap().is_resizing = true;
+    assert_eq!(
+        problems_after_closing(&screen, open_fake_reader),
+        [json!({ "problem": null })]
+    );
+}
+
+#[test]
+fn a_missing_model_stays_reported_after_the_capture() {
+    let later = problems_after_closing(&FakeScreen::default(), || Err("no model".into()));
+    assert!(later.is_empty(), "{later:?}");
+}
+
+#[test]
+fn a_backend_that_answers_at_once_without_news_is_asked_after_a_pause() {
+    let backend = FakeBackend::holding(Duration::ZERO, |_, _| config(false, Value::Null));
+    let timing = Timing {
+        unchanged: Duration::from_millis(50),
+        ..QUICK
+    };
+    let started = Instant::now();
+    run_worker_with(
+        timing,
+        &backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        || backend.wait_for("GET config", 5),
+    );
+    assert!(started.elapsed() >= Duration::from_millis(150));
+}
+
+#[test]
+fn news_is_never_delayed() {
+    let backend = FakeBackend::holding(Duration::ZERO, |_, seen| {
+        let mut config = config(false, Value::Null);
+        config["readRequest"] = json!(seen.len());
+        config
+    });
+    let timing = Timing {
+        unchanged: Duration::from_secs(3600),
+        ..QUICK
+    };
+    run_worker_with(
+        timing,
+        &backend,
+        &FakeScreen::default(),
+        open_fake_reader,
+        || backend.wait_for("GET config", 5),
+    );
+}
+
+/// Every window is its title, the name of its program and its size.
+fn chosen_window(windows: &[(&'static str, Option<&str>, u64)]) -> Option<&'static str> {
+    let candidates = windows
+        .iter()
+        .map(|&(title, process, size)| Candidate {
+            window: title,
+            process: process.map(str::to_owned),
+            size,
+        })
+        .collect();
+    choose(Game::AcEvo, candidates, |title| (*title).to_owned())
+}
+
+#[test]
+fn a_window_of_the_game_program_wins_over_a_larger_one_with_the_title() {
+    let game = ("AC Evo Shipping", Some("AssettoCorsaEVO.exe"), 100);
+    assert_eq!(
+        chosen_window(&[
+            ("Assetto Corsa EVO", Some("viewer.exe"), 900),
+            ("Assetto Corsa EVO - hidden", None, 800),
+            ("Splash", Some("AssettoCorsaEVO.exe"), 10),
+            game,
+        ]),
+        Some(game.0)
+    );
+}
+
+#[test]
+fn without_the_game_program_the_title_decides() {
+    assert_eq!(
+        chosen_window(&[
+            ("Assetto Corsa EVO", Some("explorer.exe"), 900),
+            ("Assetto Corsa EVO - Wiki", Some("browser.exe"), 800),
+            (" Assetto Corsa EVO ", Some("renamed.exe"), 100),
+        ]),
+        Some(" Assetto Corsa EVO ")
+    );
+    assert_eq!(
+        chosen_window(&[("Assetto Corsa EVO 1.0", None, 100)]),
+        Some("Assetto Corsa EVO 1.0")
+    );
+    assert_eq!(chosen_window(&[("Notes", Some("notes.exe"), 100)]), None);
 }
 
 #[test]

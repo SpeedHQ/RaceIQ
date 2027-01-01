@@ -4,18 +4,20 @@ use crate::standings::board_box::BoxLimits;
 use crate::standings::canvas::Rect;
 use crate::standings::layout::{Areas, Game, HudPart, PixelArea, Size};
 use crate::standings::pixels::{to_rgb, PixelFormat};
+use crate::standings::platform::game_window::{choose, Candidate};
 use crate::standings::platform::Shot;
 use image::RgbImage;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::time::{Duration, Instant};
-use windows::core::Interface;
+use windows::core::{Interface, Owned, PWSTR};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+    GetCurrentThread, OpenProcess, QueryFullProcessImageNameW, SetThreadPriority,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, THREAD_PRIORITY_BELOW_NORMAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, IsIconic};
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
@@ -37,28 +39,30 @@ pub fn handle(window: Window) -> HWND {
     HWND(window.as_raw_hwnd())
 }
 
-fn matches(game: Game, window: &Window) -> bool {
-    let (processes, title): (&[&str], &str) = match game {
-        Game::Forza => (
-            &[
-                "forzamotorsport.exe",
-                "forza_steamworks_release_final.exe",
-                "forza_gaming.desktop.x64_release_final.exe",
-            ],
-            "forza motorsport",
-        ),
-        Game::AcEvo => (&["assettocorsaevo.exe"], "assetto corsa evo"),
-    };
-    let window_title = || window.title().unwrap_or_default().trim().to_lowercase();
-    match window.process_name() {
-        Ok(process) => {
-            let process = process.to_lowercase();
-            processes.contains(&process.as_str())
-                || (process != "explorer.exe" && window_title() == title)
-        }
-        // A protected game process hides its name; browsers and folders do not.
-        Err(_) => window_title().contains(title),
+/// File name of the window's program. Asks for the least access that gives it, and never for the
+/// game's memory.
+fn process_name(window: Window) -> Option<String> {
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    // SAFETY: `length` is the size of `path`, and `Owned` closes the handle.
+    unsafe {
+        let process = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            window.process_id().ok()?,
+        )
+        .ok()?;
+        let process = Owned::new(process);
+        QueryFullProcessImageNameW(
+            *process,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &mut length,
+        )
+        .ok()?;
     }
+    let path = String::from_utf16_lossy(&path[..length as usize]);
+    path.rsplit('\\').next().map(str::to_owned)
 }
 
 /// `None` when the window is gone, hidden or minimized.
@@ -76,16 +80,21 @@ fn client_size(window: Window) -> Option<(u32, u32)> {
 }
 
 pub fn find_window(game: Game) -> Option<Window> {
-    Window::enumerate()
+    let candidates = Window::enumerate()
         .ok()?
         .into_iter()
         .filter_map(|window| {
-            client_size(window)
-                .map(|(width, height)| (window, u64::from(width) * u64::from(height)))
+            let (width, height) = client_size(window)?;
+            Some(Candidate {
+                window,
+                process: process_name(window),
+                size: u64::from(width) * u64::from(height),
+            })
         })
-        .filter(|(window, _)| matches(game, window))
-        .max_by_key(|&(_, size)| size)
-        .map(|(window, _)| window)
+        .collect();
+    choose(game, candidates, |window| {
+        window.title().unwrap_or_default()
+    })
 }
 
 /// Where the client area is on the screen, in physical pixels when the thread is aware of them.

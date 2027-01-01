@@ -25,6 +25,9 @@ pub struct Timing {
     pub live_test: Duration,
     /// Before asking for the config again after an error.
     pub retry: Duration,
+    /// At least this long between two config requests without news. A backend that is closing down
+    /// answers at once instead of holding them.
+    pub unchanged: Duration,
 }
 
 impl Default for Timing {
@@ -33,6 +36,7 @@ impl Default for Timing {
             check: Duration::from_secs(5),
             live_test: Duration::from_millis(500),
             retry: Duration::from_secs(2),
+            unchanged: Duration::from_millis(500),
         }
     }
 }
@@ -42,11 +46,14 @@ type Inbox = Mutex<Option<Result<Config, String>>>;
 
 /// Keeps asking for the config until the worker that owns the inbox is gone. The backend holds
 /// these requests, so they have their own thread and never delay a check or the shutdown.
-fn watch_config(client: &Client, inbox: &Weak<Inbox>, worker: &Thread, retry: Duration) {
+fn watch_config(client: &Client, inbox: &Weak<Inbox>, worker: &Thread, timing: Timing) {
     let mut after = None;
     loop {
+        let asked = Instant::now();
         let config = client.config(after);
-        after = config.as_ref().ok().map(|config| config.read_request);
+        let newest = config.as_ref().ok().map(|config| config.read_request);
+        let is_unchanged = newest == after;
+        after = newest;
         let Some(inbox) = inbox.upgrade() else {
             return;
         };
@@ -54,7 +61,9 @@ fn watch_config(client: &Client, inbox: &Weak<Inbox>, worker: &Thread, retry: Du
         drop(inbox);
         worker.unpark();
         if after.is_none() {
-            std::thread::sleep(retry);
+            std::thread::sleep(timing.retry);
+        } else if is_unchanged {
+            std::thread::sleep(timing.unchanged.saturating_sub(asked.elapsed()));
         }
     }
 }
@@ -75,6 +84,7 @@ pub struct Worker<S, R, E> {
     open_reader: R,
     open_editor: E,
     reader: Option<Box<dyn Reader>>,
+    has_reader_failed: bool,
     timing: Timing,
     live: Option<(Game, Areas)>,
     sequence: u64,
@@ -104,6 +114,7 @@ where
             open_reader,
             open_editor,
             reader: None,
+            has_reader_failed: false,
             timing,
             live: None,
             sequence: 0,
@@ -122,8 +133,8 @@ where
         let inbox = Arc::new(Inbox::default());
         let watcher = Builder::new().name("standings-config".into()).spawn({
             let (client, inbox) = (self.client.clone(), Arc::downgrade(&inbox));
-            let (worker, retry) = (std::thread::current(), self.timing.retry);
-            move || watch_config(&client, &inbox, &worker, retry)
+            let (worker, timing) = (std::thread::current(), self.timing);
+            move || watch_config(&client, &inbox, &worker, timing)
         });
         if let Err(error) = watcher {
             eprintln!("RaceIQ standings: could not start: {error}");
@@ -183,7 +194,8 @@ where
         self.update_edit(config.edit);
         if self.live.is_none() {
             self.release();
-            if self.problem == Some(Problem::WindowNotFound) {
+            // A reader that cannot load stays broken; every other problem ends with the capture.
+            if !self.has_reader_failed || self.problem == Some(Problem::WindowNotFound) {
                 self.problem = None;
             }
         }
@@ -241,7 +253,11 @@ where
     fn load_reader(&mut self) -> Result<&mut Box<dyn Reader>, Failure> {
         let reader = match self.reader.take() {
             Some(reader) => reader,
-            None => (self.open_reader)()?,
+            None => {
+                let opened = (self.open_reader)();
+                self.has_reader_failed = opened.is_err();
+                opened?
+            }
         };
         Ok(self.reader.insert(reader))
     }

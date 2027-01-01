@@ -1,6 +1,6 @@
 import type { ScreenPenaltyReading } from "@raceiq/live-engineer-core/race-events/contracts";
 import type { ScreenCar, ScreenPenalty, ScreenStandings, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
-import { LatestName, LatestPenalty, LatestPitStops } from "./latest";
+import { isAnotherDriver, LatestName, LatestPenalty, LatestPitStops } from "./latest";
 import type { Side, ValidatedCar, ValidatedRead } from "./validate";
 
 /** Two missed checks. */
@@ -60,6 +60,7 @@ export class ScreenStandingsTracker {
   }
 
   private addCar(car: ValidatedCar, carNumber: string | null, gameId: ScreenStandingsGame, atMs: number): void {
+    if (gameId === "fm-2023") this.removeReplaced(car);
     const state = this.stateOf(car, atMs);
     if (car.gapS !== null) state.gap = { atMs, gapS: car.gapS };
     state.didNotFinish = car.didNotFinish ?? state.didNotFinish;
@@ -73,6 +74,15 @@ export class ScreenStandingsTracker {
     cells.name.add(car.name);
     cells.penalty.add(car.penalty);
     cells.pitStops.add(car.pitStops);
+  }
+
+  /** Forza cars are known only by their place, so a new driver there must not inherit what the old one had. */
+  private removeReplaced({ position, name }: ValidatedCar): void {
+    const key = String(position);
+    const cells = this.cells.get(key);
+    if (!cells || !isAnotherDriver(cells.name, name)) return;
+    this.cars.delete(position);
+    this.cells.delete(key);
   }
 
   private stateOf({ position, side, offLap }: ValidatedCar, atMs: number): CarState {
@@ -136,10 +146,12 @@ export class ScreenStandingsTracker {
     return cars.length === 0 && playerPenalty === null ? null : { gameId, playerPosition, playerPenalty, playerPitStops, cars };
   }
 
-  /** Null when it is not known whether the driver has a penalty. */
+  /** Null when the newest read does not say whether the driver has a penalty: held longer, a misread would be stored. */
   ownPenalty(nowMs: number): ScreenPenalty | "none" | null {
     if (nowMs - this.lastReadAtMs > READ_EXPIRES_MS) return null;
-    return this.playerPenalty.penalty ?? (this.playerPenalty.isEmpty ? "none" : null);
+    const { penalty, isShown, isEmpty } = this.playerPenalty;
+    if (isShown) return penalty;
+    return isEmpty ? "none" : null;
   }
 
   /** Penalties of the player and the cars directly around them in the race; a car whose penalty is unclear is left out. */

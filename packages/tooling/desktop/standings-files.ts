@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The text recognition models and runtime of the screen standings reader, bundled in the Windows app.
@@ -36,6 +36,11 @@ const RUNTIME_MEMBERS = [
   { member: "ThirdPartyNotices.txt", file: "onnxruntime-ThirdPartyNotices.txt", sha256: "c53a76501ef60db6f865f20599f220761201ac4057683acefdab37d861b86622" },
 ];
 
+// onnxruntime.dll needs these, and not every PC has the Visual C++ runtime installed.
+const VISUAL_CPP_FILES = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+// The toolset that linked the pinned onnxruntime.dll. Code from a newer toolset can crash on an older runtime.
+const VISUAL_CPP_MINIMUM = [14, 44, 0];
+
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -51,6 +56,42 @@ function save(file: string, expected: string, bytes: Uint8Array): void {
   const path = join(directory, file);
   writeFileSync(`${path}.part`, bytes);
   renameSync(`${path}.part`, path);
+}
+
+function compareVersions(left: number[], right: number[]): number {
+  return left.map((part, index) => part - right[index]!).find((difference) => difference !== 0) ?? 0;
+}
+
+/** The newest complete redistributable folder that is new enough for ONNX Runtime, out of the paths of all its DLLs. */
+export function newestVisualCppFolder(paths: string[]): string | null {
+  const folders = new Map<string, Set<string>>();
+  for (const path of paths) {
+    const folder = win32.dirname(path);
+    folders.set(folder, (folders.get(folder) ?? new Set()).add(win32.basename(path).toLowerCase()));
+  }
+  const usable = [...folders].flatMap(([folder, files]) => {
+    const version = folder.match(/\\MSVC\\(\d+)\.(\d+)\.(\d+)\\x64\\/i)?.slice(1).map(Number);
+    if (!version || compareVersions(version, VISUAL_CPP_MINIMUM) < 0) return [];
+    return VISUAL_CPP_FILES.every((file) => files.has(file)) ? [{ folder, version }] : [];
+  });
+  return usable.sort((left, right) => compareVersions(right.version, left.version))[0]?.folder ?? null;
+}
+
+function copyVisualCppRuntime(): void {
+  const vswhere = join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Microsoft Visual Studio", "Installer", "vswhere.exe");
+  if (!existsSync(vswhere)) throw new Error(`The Visual C++ runtime comes from Visual Studio or its Build Tools, but ${vswhere} is missing`);
+  const { exitCode, stdout, stderr } = Bun.spawnSync([vswhere, "-products", "*", "-utf8", "-find", "VC\\Redist\\MSVC\\*\\x64\\*.CRT\\*.dll"]);
+  if (exitCode !== 0) throw new Error(`vswhere could not look for the Visual C++ runtime: ${stderr.toString()}${stdout.toString()}`);
+  const folder = newestVisualCppFolder(stdout.toString().split(/\r?\n/).filter(Boolean));
+  if (!folder) {
+    throw new Error(`No Visual C++ x64 redistributable ${VISUAL_CPP_MINIMUM.slice(0, 2).join(".")} or newer was found. Install the latest "MSVC x64/x86 build tools" with the Visual Studio Installer`);
+  }
+  for (const file of VISUAL_CPP_FILES) {
+    const bytes = readFileSync(join(folder, file));
+    const expected = sha256(bytes);
+    // A running app keeps its copy locked, so an equal file is never written again.
+    if (!isPresent({ file, sha256: expected })) save(file, expected, bytes);
+  }
 }
 
 async function download({ url, sha256: expected }: Download): Promise<Uint8Array> {
@@ -84,7 +125,9 @@ export async function fetchStandingsFiles({ runtime }: { runtime: boolean }): Pr
   for (const model of MODELS) {
     if (!isPresent(model)) save(model.file, model.sha256, await download(model));
   }
-  if (runtime) await fetchRuntime();
+  if (!runtime) return;
+  await fetchRuntime();
+  if (process.platform === "win32") copyVisualCppRuntime();
 }
 
 if (import.meta.main) {
@@ -94,7 +137,7 @@ if (import.meta.main) {
     await fetchStandingsFiles({ runtime: windows || process.argv.includes("--runtime") });
   } else if (windows) {
     await fetchStandingsFiles({ runtime: true }).catch((error: unknown) => {
-      console.warn(`[Dev] Screen standings stay unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      console.warn(`[Dev] Screen standings may stay unavailable: ${error instanceof Error ? error.message : String(error)}`);
     });
   }
 }

@@ -1,15 +1,17 @@
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::AppHandleExt;
 
-use crate::{backend, overlay, shutdown};
+use crate::{backend, overlay, shutdown, standings};
 
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+const WINDOW_STATE_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -178,6 +180,7 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
         return Ok(());
     }
     overlay::close_all(app);
+    standings::close();
     if let Err(error) = backend::stop(app) {
         show(
             app,
@@ -186,7 +189,7 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
         );
     }
     // The Windows installer ends this process without the exit event that saves the window state.
-    let _ = app.save_window_state(crate::REMEMBERED_WINDOW_STATE);
+    save_window_state(app);
     // On Windows a successful install hands over to the NSIS installer, which exits and relaunches RaceIQ.
     if let Err(error) = update.install(bytes) {
         show(
@@ -197,6 +200,20 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
     }
     app.state::<backend::Backend>().shutdown.complete();
     app.restart();
+}
+
+/// The plugin holds a lock while it asks the main thread for the window's state, and its main-thread
+/// event handlers take the same lock, so a save from another thread can block both forever.
+fn save_window_state(app: &AppHandle) {
+    let (done, saved) = sync_channel(1);
+    let handle = app.clone();
+    let scheduled = app.run_on_main_thread(move || {
+        let _ = handle.save_window_state(crate::REMEMBERED_WINDOW_STATE);
+        let _ = done.send(());
+    });
+    if scheduled.is_err() || saved.recv_timeout(WINDOW_STATE_TIMEOUT).is_err() {
+        eprintln!("RaceIQ could not save the window state before the update");
+    }
 }
 
 // Gatekeeper runs quarantined apps from a read-only translocated copy, so in-place replacement fails.

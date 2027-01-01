@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
+import { extractRaceSource } from "@raceiq/backend-core/race-results/source";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
+import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { ScreenRow, ScreenStandingsGame, ScreenStandingsSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -220,6 +223,88 @@ describe("Forza board", () => {
     feed(forza());
     expect(feed(forza({ name: null }))!.cars[0]!.name).toBe("Fast Fox");
     expect(feed(forza({ name: "New Newt" }))!.cars[0]!.name).toBe("New Newt");
+  });
+
+  const own = (penalty: string | null) => forza().map((entry, index) => index === 2 ? { ...entry, penalty: cell(penalty) } : entry);
+
+  test.each<[string, (race: ReturnType<typeof board>) => void]>([
+    ["a position change", ({ drive }) => { drive({ RacePosition: 8 }); drive(); }],
+    ["a pause", ({ drive }) => { drive({ IsRaceOn: 0 }); drive(); }],
+    ["12 seconds without a read", ({ wait }) => wait(13_000)],
+  ])("one missed penalty text after %s is not the end of the penalty", (_, interrupt) => {
+    const position = 9;
+    const race = board("fm-2023", position);
+    const { live, feed } = race;
+    const frames: TelemetryPacket[] = [];
+    const detector = new RaceEventDetector();
+    const calls: unknown[] = [];
+    const show = (penalty: string | null) => {
+      feed(own(penalty));
+      for (let second = 0; second < 5; second++) {
+        const reading = live.recordedReading({ gameId: "fm-2023", LapNumber: 3, RacePosition: position, CurrentRaceTime: 100 })!;
+        const screenPenalty = reading.penalty === "none" ? null : reading.penalty ?? undefined;
+        frames.push({ gameId: "fm-2023", LapNumber: 3, RacePosition: position, CurrentRaceTime: 100, TimestampMS: frames.length * 1_000, screenPenalty } as TelemetryPacket);
+      }
+      const frame = {
+        simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence: calls.length, observedAt: { domain: "session", milliseconds: frames.length * 1_000 },
+        ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: position }],
+      } as unknown as LiveResolvedSemanticFrame;
+      calls.push(detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length);
+    };
+    for (const penalty of [null, null, "+2.00", "+2.00"]) show(penalty);
+    interrupt(race);
+    for (const penalty of [null, "+2.00", "+2.00"]) show(penalty);
+    expect(calls).toEqual([0, 0, 1, 0, 0, 0, 0]);
+    expect(extractRaceSource("fm-2023", frames).penalties?.map(({ source }) => source.penaltyTime)).toEqual([2]);
+  });
+
+  test.each<[string, (string | null)[], number[]]>([
+    ["an empty cell, without a penalty", [null, null, null, "+20.00", null, null, null], []],
+    ["an unreadable cell", ["+2.00", "+2.00", "+2.00", "+20.00", "#", "+2.00", "+2.00"], [2]],
+    ["an empty cell, with a penalty", ["+2.00", "+2.00", "+2.00", "+20.00", null, "+2.00", "+2.00"], [2]],
+    ["an unreadable cell, when it was too low", ["+10.00", "+10.00", "+10.00", "+1.00", "#", "+10.00", "+10.00"], [10]],
+  ])("a misread penalty is not stored when it is followed by %s", (_, penalties, stored) => {
+    const { live, feed } = board("fm-2023", 9);
+    const frames = penalties.flatMap((text, read) => {
+      feed(own(text));
+      const { penalty } = live.recordedReading({ gameId: "fm-2023", LapNumber: 3, RacePosition: 9, CurrentRaceTime: 100 })!;
+      const screenPenalty = penalty === "none" ? null : penalty ?? undefined;
+      return Array.from({ length: 5 }, (_unused, second) => ({ gameId: "fm-2023", LapNumber: 3, RacePosition: 9, CurrentRaceTime: 100, TimestampMS: (read * 5 + second) * 1_000, screenPenalty } as TelemetryPacket));
+    });
+    expect(extractRaceSource("fm-2023", frames).penalties?.map(({ source }) => source.penaltyTime)).toEqual(stored);
+  });
+
+  test("another driver at a place does not inherit the penalty, pit stops or DNF, and a respelled name keeps them", () => {
+    const { live, feed } = board("fm-2023", 9);
+    const behind = () => {
+      const car = live.standings?.cars.find(({ position }) => position === 10);
+      return car && [car.name, car.penalty, car.pitStops, car.gapS, car.didNotFinish];
+    };
+    const five = { kind: "time", seconds: 5 } as const;
+    feed(forza({}, { penalty: "+5.00", pitStops: "1" }));
+    feed(forza({}, { name: "SIow Snai1" }));
+    expect(behind()).toEqual(["SIow Snai1", five, 1, 0.2, false]);
+    feed(forza({}, { name: "New Newt" }));
+    expect(behind()).toEqual(["New Newt", null, null, 0.2, false]);
+    expect(live.penalties.filter(({ role }) => role === "behind")).toEqual([]);
+    feed(forza({}, { name: "Slow Snail", gap: "DNF" }));
+    feed(forza({}, { name: "New Newt", gap: null, penalty: "+1.00" }));
+    expect(behind()).toEqual(["New Newt", { kind: "time", seconds: 1 }, null, null, false]);
+  });
+
+  test("a called penalty is not called again when the name at its place changes", () => {
+    const { live, feed } = board("fm-2023", 9);
+    const detector = new RaceEventDetector();
+    let sequence = 0;
+    const calls = (name: string, penalty: string | null) => {
+      feed(forza({}, { name, penalty }));
+      const frame = {
+        simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence, observedAt: { domain: "session", milliseconds: sequence++ * 5_000 },
+        ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: 9 }],
+      } as unknown as LiveResolvedSemanticFrame;
+      return detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length;
+    };
+    expect([calls("Slow Snail", null), calls("Slow Snail", "+5.00"), calls("Xqzv", "+5.00"), calls("Slow Snail", null), calls("Slow Snail", "+5.00")]).toEqual([0, 1, 0, 0, 0]);
   });
 
   test("a distance penalty keeps its latest value and unit", () => {

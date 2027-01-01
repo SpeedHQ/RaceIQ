@@ -233,6 +233,26 @@ mod engine {
         }
     }
 
+    /// `ort` loads the file without looking next to it for the Visual C++ runtime that it needs, and
+    /// not every PC has that installed. Windows gives `ort` the module that is already loaded.
+    #[cfg(windows)]
+    fn preload(runtime: &Path) -> Result<(), String> {
+        use windows::core::HSTRING;
+        use windows::Win32::System::LibraryLoader::{
+            LoadLibraryExW, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
+        };
+        // SAFETY: loads the app's own file by its absolute path, and it stays loaded.
+        unsafe {
+            LoadLibraryExW(
+                &HSTRING::from(runtime.as_os_str()),
+                None,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+            )
+        }
+        .map(drop)
+        .map_err(|error| format!("could not load {}: {error}", runtime.display()))
+    }
+
     /// `ort` allows one environment for each process, even after the first one is dropped. A failed
     /// start is not kept, so the next call tries again.
     fn environment(directory: &Path) -> Result<Environment, String> {
@@ -242,7 +262,12 @@ mod engine {
             return Ok(environment.clone());
         }
         #[cfg(windows)]
-        let builder = ort::init_from(directory.join(RUNTIME)).map_err(|error| error.to_string())?;
+        let builder = {
+            let runtime =
+                std::path::absolute(directory.join(RUNTIME)).map_err(|error| error.to_string())?;
+            preload(&runtime)?;
+            ort::init_from(runtime).map_err(|error| error.to_string())?
+        };
         #[cfg(not(windows))]
         let builder = {
             let _ = directory;

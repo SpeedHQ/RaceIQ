@@ -3,7 +3,7 @@ import { ChatGptAccountError, CHATGPT_SUBSCRIPTION_ERROR_STATUS, CHATGPT_SUBSCRI
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
-import { loadSettings, saveSettings, PartialSettingsSchema, RUNNING_APP_VERSION, type AppSettings } from "@raceiq/runtime-config/settings";
+import { loadSettings, saveSettings, PartialSettingsSchema, RUNNING_APP_VERSION, type AppSettings, type PartialScreenStandings } from "@raceiq/runtime-config/settings";
 import { disableLaunchOnLogin, enableLaunchOnLogin, getLaunchOnLoginExeDir, isDesktopStartupOwned, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
 import { getStartAtLogin, setKeepRunningWhenClosed, setStartAtLogin } from "@raceiq/runtime-config/platform/desktop-window";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -131,8 +131,16 @@ function desktopRejection(provided: SettingsValues, { keepRunningWhenClosed }: D
   return null;
 }
 
-function mergeSettings(current: AppSettings, provided: SettingsValues): AppSettings {
+function mergeScreenStandings(current: AppSettings["screenStandings"], update: PartialScreenStandings): AppSettings["screenStandings"] {
+  return {
+    "fm-2023": { ...current["fm-2023"], ...update["fm-2023"] },
+    "ac-evo": { ...current["ac-evo"], ...update["ac-evo"] },
+  };
+}
+
+function mergeSettings(current: AppSettings, { screenStandings, ...provided }: SettingsValues): AppSettings {
   const merged: AppSettings = { ...current, ...provided };
+  if (screenStandings) merged.screenStandings = mergeScreenStandings(current.screenStandings, screenStandings as PartialScreenStandings);
   if (provided.onboardingComplete === true) merged.setupVersion = RUNNING_APP_VERSION;
   clearOutdatedReasoning(merged);
   return merged;
