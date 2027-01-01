@@ -82,6 +82,7 @@
 
 ### Internal
 
+- Code quality checks now run the same Fallow version on a developer's machine and in CI.
 - Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset, larger widgets, an Experiment widget, and Standings and Nearby in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.

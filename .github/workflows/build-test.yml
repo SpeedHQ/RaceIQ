@@ -515,10 +515,14 @@ jobs:
         run: bun run assets:pull fm-2023/tracks/hakone-s-1641.track.svg "packages/game-*-metadata/assets/**"
       - name: Install jq
         uses: dcarbone/install-jq-action@v3
+      - name: Read Fallow version
+        id: fallow-version
+        run: echo "version=$(jq -er .devDependencies.fallow package.json)" >> "$GITHUB_OUTPUT"
       - name: Fallow audit
         uses: fallow-rs/fallow@v4
         with:
           command: audit
+          version: ${{ steps.fallow-version.outputs.version }}
           comment: true
       # The audit only warns about new copies.
       - name: New duplicated code
