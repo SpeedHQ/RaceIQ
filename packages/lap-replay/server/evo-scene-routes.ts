@@ -9,6 +9,7 @@ import { decodeSceneOnPool } from "./scene-engine/scene-job-tokens";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
 import { evoCarBumpstops, installedEvoCarModel } from "./evo-scene/car-glb";
+import { externalLiverySlots } from "./evo-scene/car-livery";
 import { createEvoCarModels } from "./evo-scene/car-models";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
@@ -163,6 +164,17 @@ export const evoSceneRoutes = new Hono()
         : noInstalledCar();
     } catch {
       if (install && !install.current()) return installationChanged();
+      return sceneError(422, "Cannot decode installed EVO car");
+    }
+  })
+  // What an external livery for the installed car has to name; Paint Shop writes its exports with it.
+  .get(`${scenePrefix}/livery.json`, c => {
+    try {
+      const install = venues.install();
+      if (!install) return noInstalledCar();
+      const car = requestedCarModel(install.archive, c.req.queries("carId"));
+      return car instanceof Response ? car : c.json(externalLiverySlots(install.archive, car), 200, sceneHeaders);
+    } catch {
       return sceneError(422, "Cannot decode installed EVO car");
     }
   })

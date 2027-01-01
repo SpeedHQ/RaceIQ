@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
-import type { PaintChange, PaintDesign, PaintDocument, PaintLayer } from "@raceiq/paint-shop/contracts";
+import { expect, fn, screen, waitFor } from "storybook/test";
+import type { PaintChange, PaintDesign, PaintDocument, PaintLayer, SavedCar } from "@raceiq/paint-shop/contracts";
 import {
   AddLayerBar, BasePaintEditor, CarStageView, DesignPicker, LayerEditor, LayerList, NewDesignForm, PaintShopPage, PaintToolCall, type PaintShopSelection,
 } from "@raceiq/paint-shop/ui";
@@ -60,7 +60,7 @@ const paintedBlocks: NonNullable<ComponentProps<typeof PaintShopPage>["createSta
     },
     look() {},
     pick: () => null,
-    readColor: async () => new Uint8Array(),
+    exportSheets: async () => ({ color: new Blob(), roughness: new Blob(), metalness: new Blob(), clearcoat: new Blob() }),
     dispose: () => board.remove(),
   };
 };
@@ -87,9 +87,11 @@ interface StoryServer {
   carModel?: () => Response | Promise<Response>;
   listDesigns?: () => Response | Promise<Response>;
   change?: () => Response;
+  savedCars?: () => Response | Promise<Response>;
+  exportLivery?: () => Response | Promise<Response>;
 }
 
-function paintApi({ designs, carModel, listDesigns, change }: StoryServer) {
+function paintApi({ designs, carModel, listDesigns, change, savedCars, exportLivery }: StoryServer) {
   let saved = designs;
   const changes = async (request: Request, id: string) => {
     if (change) return change();
@@ -111,15 +113,20 @@ function paintApi({ designs, carModel, listDesigns, change }: StoryServer) {
     "/api/replay/evo-scene/car.glb": () => carModel?.() ?? new Response(new ArrayBuffer(8)),
     [DESIGNS]: (request) => request.method === "POST" ? create(request) : list(),
   };
+  const designRoutes: Record<string, ((request: Request, id: string) => Response | Promise<Response>) | undefined> = {
+    changes,
+    chat: () => Response.json({ messages: [] }),
+    "saved-cars": savedCars,
+    export: exportLivery,
+  };
+  const designResponse = (request: Request, pathname: string) => {
+    const [id, part] = pathname.slice(DESIGNS.length + 1).split("/");
+    return designRoutes[part ?? ""]?.(request, id!) ?? Response.json({ error: "Not part of this story" }, { status: 503 });
+  };
   return {
     async fetch(request: Request): Promise<Response> {
       const { pathname } = new URL(request.url);
-      const route = routes[pathname];
-      if (route) return route(request);
-      const [id, part] = pathname.slice(DESIGNS.length + 1).split("/");
-      if (part === "changes") return changes(request, id!);
-      if (part === "chat") return Response.json({ messages: [] });
-      return Response.json({ error: "Not part of this story" }, { status: 503 });
+      return routes[pathname]?.(request) ?? designResponse(request, pathname);
     },
   };
 }
@@ -195,6 +202,83 @@ export const CarFailed: Story = {
 };
 
 export const DesignsFailed: Story = { render: page({ designs: [], listDesigns: () => Response.json({ error: "Broken" }, { status: 500 }) }) };
+
+const savedCar = (digit: number, changes: Partial<SavedCar> = {}): SavedCar => ({
+  id: `${digit}`.repeat(8) + "-0000-0000-0000-000000000000", savedAt: `2026-01-0${digit}T18:30:00.000Z`, takesLivery: true, otherLivery: null, ...changes,
+});
+const garage = (...savedCars: SavedCar[]) => () => Response.json({ savedCars });
+const exportPage = (server: Omit<StoryServer, "designs">) => page({ designs: [savedDesign([stripe, number])], ...server });
+
+const openExport: NonNullable<Story["play"]> = async ({ canvas, userEvent }) => {
+  const open = await canvas.findByRole("button", { name: "Use in game" });
+  await waitFor(() => expect(open).toBeEnabled());
+  await userEvent.click(open);
+  await expect(await screen.findByRole("dialog", { name: "Use in game" })).toBeVisible();
+};
+const startExport: NonNullable<Story["play"]> = async (context) => {
+  await openExport(context);
+  const start = await screen.findByRole("button", { name: "Export" });
+  await waitFor(() => expect(start).toBeEnabled());
+  await context.userEvent.click(start);
+};
+
+export const ExportCars: Story = {
+  render: exportPage({ savedCars: garage(savedCar(4, { takesLivery: false }), savedCar(3, { otherLivery: "weekend-league-livery" }), savedCar(1)) }),
+  play: async (context) => {
+    await openExport(context);
+    const [unusable, newest, older] = await screen.findAllByRole("radio");
+    await expect(unusable).toBeDisabled();
+    await expect(newest).toBeChecked();
+    await expect(screen.getByText(/weekend-league-livery/)).toBeVisible();
+    await context.userEvent.click(older!);
+    await expect(older).toBeChecked();
+    await expect(screen.queryByText(/weekend-league-livery/)).not.toBeInTheDocument();
+    await context.userEvent.click(newest!);
+  },
+};
+export const ExportCarsPhone: Story = { ...ExportCars, globals: { viewport: { value: "iphone14" } } };
+
+export const ExportNoSavedCar: Story = {
+  render: exportPage({ savedCars: garage() }),
+  play: async (context) => {
+    await openExport(context);
+    await expect(await screen.findByText(/save the plain version/)).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
+  },
+};
+
+export const ExportNoPlainCar: Story = { render: exportPage({ savedCars: garage(savedCar(2, { takesLivery: false })) }), play: openExport };
+
+export const ExportCarsLoading: Story = { render: exportPage({ savedCars: never }), play: openExport };
+
+export const ExportCarsFailed: Story = {
+  render: exportPage({ savedCars: () => Response.json({ error: "Broken" }, { status: 500 }) }),
+  play: openExport,
+};
+
+export const Exporting: Story = {
+  render: exportPage({ savedCars: garage(savedCar(1)), exportLivery: never }),
+  play: async (context) => {
+    await startExport(context);
+    await expect(await screen.findByRole("button", { name: "Exporting…" })).toBeDisabled();
+  },
+};
+
+export const ExportDone: Story = {
+  render: exportPage({ savedCars: garage(savedCar(1)), exportLivery: () => Response.json({ folder: "raceiq-1" }, { status: 201 }) }),
+  play: async (context) => {
+    await startExport(context);
+    await expect(await screen.findByText(/Restart the game/)).toBeVisible();
+  },
+};
+
+export const ExportRefused: Story = {
+  render: exportPage({ savedCars: garage(savedCar(1)), exportLivery: () => Response.json({ error: "Disk full", code: "export_failed" }, { status: 503 }) }),
+  play: async (context) => {
+    await startExport(context);
+    await expect(await screen.findByText(/could not be written/)).toBeVisible();
+  },
+};
 
 const newerDesign = (): PaintDesign => ({ ...savedDesign([stripe]), revision: 9, document: { base: { color: "#14532d", finish: "matte" }, layers: [stripe] } });
 export const ChangedElsewhere: Story = {

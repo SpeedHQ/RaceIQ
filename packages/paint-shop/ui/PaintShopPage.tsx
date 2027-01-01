@@ -12,6 +12,7 @@ import { BasePaintEditor } from "./BasePaintEditor";
 import { CarStageView } from "./CarStageView";
 import { DesignPicker, NewDesignForm } from "./DesignPicker";
 import type { DesignSession, PaintNotice } from "./design-session";
+import { ExportDesign } from "./ExportDialog";
 import { WARNING_LABELS, paintErrorText } from "./labels";
 import { LayerEditor } from "./LayerEditor";
 import { LayerList } from "./LayerList";
@@ -49,11 +50,11 @@ interface PaintPanelProps {
   view: ReturnType<DesignSession["read"]>;
   selectedId: string | null;
   side: PaintSide;
-  canAdd: boolean;
+  stage: CarStageHandle["stage"];
   onSelect(layerId: string | null): void;
 }
 
-function PaintPanel({ session, view, selectedId, side, canAdd, onSelect }: PaintPanelProps) {
+function PaintPanel({ session, view, selectedId, side, stage, onSelect }: PaintPanelProps) {
   const { document, notice, restructuring, canUndo } = view;
   const selected = document.layers.find(({ id }) => id === selectedId);
   const settle = () => session.settle();
@@ -66,7 +67,7 @@ function PaintPanel({ session, view, selectedId, side, canAdd, onSelect }: Paint
           <h2 id="paint-shop-layers" className="text-app-body font-semibold text-app-text">{m.paint_shop_layers()}</h2>
           <Button variant="app-outline" size="app-md" disabled={!canUndo || restructuring} onClick={() => session.commit({ type: "undo" })}><Undo2 className="size-3.5" />{m.paint_shop_undo()}</Button>
         </div>
-        <AddLayerBar side={side} disabled={!canAdd || restructuring} onAdd={add} />
+        <AddLayerBar side={side} disabled={!stage || restructuring} onAdd={add} />
         <LayerList
           layers={document.layers}
           selectedId={selectedId}
@@ -78,7 +79,7 @@ function PaintPanel({ session, view, selectedId, side, canAdd, onSelect }: Paint
       </section>
       {notice && <p role="status" className="text-app-label text-status-warning">{noticeText(notice)}</p>}
       {selected && <LayerEditor key={selected.id} layer={selected} onChange={(patch) => session.edit({ type: "update_layer", layerId: selected.id, patch })} onSettle={settle} />}
-      <p className="text-app-label text-app-text-muted">{m.paint_shop_export_coming()}</p>
+      <ExportDesign session={session} stage={stage} />
     </div>
   );
 }
@@ -198,7 +199,7 @@ export function PaintShopPage({ selection, onSelectionChange, createStage = crea
         </div>
         {carId && <div className="min-w-0 @4xl/paint-shop:col-start-1 @4xl/paint-shop:row-start-1">
           <DesignsState library={library} car={car} />
-          {session && view && <PaintPanel session={session} view={view} selectedId={selectedId} side={side} canAdd={canPaint} onSelect={setSelectedId} />}
+          {session && view && <PaintPanel session={session} view={view} selectedId={selectedId} side={side} stage={stage} onSelect={setSelectedId} />}
         </div>}
         {design && (
           <div className="min-w-0 @4xl/paint-shop:col-span-2 @7xl/paint-shop:col-span-1">

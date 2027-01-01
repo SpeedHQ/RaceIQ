@@ -4,11 +4,13 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { loadSettings } from "@raceiq/runtime-config/settings";
-import { ChangeRequestSchema, CreateDesignSchema, type PaintError, type PaintErrorCode } from "../contracts";
+import { ChangeRequestSchema, CreateDesignSchema, EXPORT_SHEETS, type ExportSheet, type PaintError, type PaintErrorCode } from "../contracts";
 import { paintShopAgent, type PaintShopAgent } from "./agent/paint-shop-agent";
+import type { CarLiveryLoader } from "./car-livery";
 import { deletePaintChat, PaintChatBody, readPaintChat, sendPaintChat } from "./chat";
 import type { PaintFailure } from "./failure";
 import { readImage } from "./image";
+import { createLiveryExport, MAX_EXPORT_BYTES, readLiverySheets } from "./livery-export";
 import { createPaintShop } from "./paint-shop";
 import type { CarGlbLoader } from "./painted-car";
 import { insertAsset, listDesigns, readAsset, readDesign, removeDesign } from "./store";
@@ -20,10 +22,11 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 64 * 1024;
 
 const STATUS = {
-  design_not_found: 404, layer_not_found: 404, asset_not_found: 404,
+  design_not_found: 404, layer_not_found: 404, asset_not_found: 404, saved_car_not_found: 404,
   stale_revision: 409,
   misses_car: 422, invalid_change: 422, nothing_to_undo: 422, car_not_paintable: 422, unsupported_image: 422,
-  car_unavailable: 503,
+  car_takes_no_livery: 422,
+  car_unavailable: 503, export_failed: 503,
 } as const satisfies Record<PaintErrorCode, number>;
 
 const refused = (c: Context) => ({ code, message, design }: PaintFailure) =>
@@ -31,6 +34,9 @@ const refused = (c: Context) => ({ code, message, design }: PaintFailure) =>
 
 const unsupportedImage = (c: Context) =>
   c.json<PaintError, 422>({ error: "Use a PNG, JPEG or WebP image of 8 MB at most.", code: "unsupported_image" }, 422);
+
+const unsupportedSheets = (c: Context) =>
+  c.json<PaintError, 422>({ error: "Send four square PNG images of one size, 256 to 4096 pixels a side and 32 MB each at most.", code: "unsupported_image" }, 422);
 
 type Checked = { success: true } | { success: false; error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } };
 
@@ -42,10 +48,19 @@ function invalid(result: Checked, c: Context) {
 
 const DesignParam = zValidator("param", z.object({ id: z.string().min(1).max(200) }));
 
-type PaintShopOverrides = Partial<{ loadCarGlb: CarGlbLoader; agent: PaintShopAgent; loadSettings: typeof loadSettings }>;
+const ExportForm = z.object({
+  savedCarId: z.string(),
+  revision: z.string().regex(/^\d{1,15}$/).transform(Number),
+  ...({
+    color: z.instanceof(File), roughness: z.instanceof(File), metalness: z.instanceof(File), clearcoat: z.instanceof(File),
+  } satisfies Record<ExportSheet, z.ZodType<File>>),
+});
+
+type PaintShopOverrides = Partial<{ loadCarGlb: CarGlbLoader; loadCarLivery: CarLiveryLoader; savedGames: string; agent: PaintShopAgent; loadSettings: typeof loadSettings }>;
 
 export function createPaintShopRoutes(overrides: PaintShopOverrides = {}) {
   const shop = createPaintShop(overrides.loadCarGlb);
+  const liveries = createLiveryExport(overrides.loadCarLivery, overrides.savedGames);
   const chat = { shop, agent: overrides.agent ?? paintShopAgent, loadSettings: overrides.loadSettings ?? loadSettings };
 
   return new Hono()
@@ -86,6 +101,19 @@ export function createPaintShopRoutes(overrides: PaintShopOverrides = {}) {
         }),
         onFailure: refused(c),
       }))))
+    .get(`${DESIGNS}/:id/saved-cars`, DesignParam, c =>
+      Effect.runPromise(liveries.savedCars(c.req.valid("param").id).pipe(Effect.match({ onSuccess: savedCars => c.json({ savedCars }, 200), onFailure: refused(c) }))))
+    .post(`${DESIGNS}/:id/export`, DesignParam, bodyLimit({ maxSize: MAX_EXPORT_BYTES, onError: unsupportedSheets }), zValidator("form", ExportForm, (result, c) => {
+      if (!result.success && result.error.issues.some(({ path }) => String(path[0]) in EXPORT_SHEETS)) return unsupportedSheets(c);
+      return invalid(result, c);
+    }), async c => {
+      const { savedCarId, revision, ...files } = c.req.valid("form");
+      const sheets = await readLiverySheets(files);
+      if (!sheets) return unsupportedSheets(c);
+      return Effect.runPromise(liveries.exportDesign(c.req.valid("param").id, { savedCarId, revision, sheets }).pipe(
+        Effect.match({ onSuccess: result => c.json(result, 201), onFailure: refused(c) }),
+      ));
+    })
     .get(`${DESIGNS}/:id/chat`, DesignParam, c => {
       const { id } = c.req.valid("param");
       return Effect.runPromise(readDesign(id).pipe(

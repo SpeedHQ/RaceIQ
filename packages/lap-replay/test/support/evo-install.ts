@@ -96,6 +96,9 @@ export function installedCar(model: string, name: string): Record<string, Buffer
       field(2, Buffer.concat([number(2, 2.6), field(22, suspension), field(23, suspension)])),
     ]),
     [suspension]: field(1, number(2, 1.6)),
+    [`${carRoot}ks_${model}.actor`]: field(103, field(510, Buffer.concat(["EXT_SKIN", "EXT_RIM", "EXT_SKIN_2"].map(name => field(1, name))))),
+    [`${carRoot}presets\\plain.visualcarpreset`]: Buffer.concat([field(1, "Plain"), Buffer.from([...uint(19 * 8), 1])]),
+    [`${carRoot}presets\\race.visualcarpreset`]: field(1, "Race"),
     [`${carRoot}meshes\\${model}_exterior.mesh`]: Buffer.concat([
       field(5, Buffer.concat([
         field(4, Buffer.concat([Buffer.from([24, 3]), field(4, "body.material")])),

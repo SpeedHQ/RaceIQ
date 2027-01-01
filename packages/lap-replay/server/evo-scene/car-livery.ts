@@ -1,5 +1,5 @@
 import type { EvoSceneArchive } from "../evo-scene-install";
-import { fields } from "./scene-wire";
+import { archiveScenePath, fields } from "./scene-wire";
 import { decodeColorTexture, decodeMaterial, parentMaterial, type Surface } from "./texture";
 import { LAYERS, materialSplat, materialSurface, type MaterialTextures, readMaterialTextures } from "./texture-wire";
 
@@ -145,6 +145,29 @@ export function installedLivery(archive: EvoSceneArchive, root: string, model: s
     // Optional livery data must not make a valid chassis unavailable.
   }
   return skins;
+}
+
+/** What an external livery for a car has to name, and the presets that show one. */
+type ExternalLiverySlots = {
+  /** The car's folder name. */
+  model: string;
+  /** Batch names of the livery sheets, as the car's actor spells them. */
+  slots: string[];
+  /** Archive paths of the visual presets that accept an external livery. */
+  presets: string[];
+};
+
+const isExternallyCustomizable = (preset: Buffer) => [...fields(preset, 0, 19)].some(([, value]) => value.length === 1 && value[0] === 1);
+
+export function externalLiverySlots(archive: EvoSceneArchive, model: string): ExternalLiverySlots {
+  const folder = `ks_${model}`;
+  const batches = nested(archive, `content/cars/${folder}/${folder}.actor`, 103, 510);
+  const slots = batches ? [...fields(batches, 2, 1)].map(([, name]) => name.toString()).filter(name => /^EXT_SKIN/i.test(name)) : [];
+  const presetFile = new RegExp(`^content/cars/${folder}/presets/[^/]+\\.visualcarpreset$`);
+  const presets = archive.entries
+    .filter(({ path, isDirectory }) => !isDirectory && presetFile.test(archiveScenePath(path)) && isExternallyCustomizable(archive.read(path)))
+    .map(({ path }) => path.replaceAll("/", "\\"));
+  return { model: folder, slots, presets };
 }
 
 const TYRE_MATERIAL = "content\\cars\\common_assets\\parts\\tyres\\materials\\ext_tyre.material";

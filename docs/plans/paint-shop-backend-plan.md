@@ -19,3 +19,7 @@ Contract: [paint-shop-contract.md](paint-shop-contract.md). Counterpart: [UI pla
 ## Verification
 
 Package tests through the real routes and a scripted model: P4, P5, E1 to E5, E7. Cross-layer: the contract's end-to-end scenario.
+
+## Export
+
+Read livery slots from the game package, list saved cars and write the livery folder in one step (P6, E8 to E11).

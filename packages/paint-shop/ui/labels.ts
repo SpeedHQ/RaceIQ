@@ -34,6 +34,9 @@ const ERROR_LABELS: Record<PaintErrorCode, () => string> = {
   car_unavailable: m.paint_shop_car_missing,
   car_not_paintable: m.paint_shop_car_unsupported,
   unsupported_image: m.paint_shop_error_unsupported_image,
+  saved_car_not_found: m.paint_shop_error_saved_car_not_found,
+  car_takes_no_livery: m.paint_shop_error_car_takes_no_livery,
+  export_failed: m.paint_shop_error_export_failed,
 };
 
 export const WARNING_LABELS: Record<PaintWarning, () => string> = {

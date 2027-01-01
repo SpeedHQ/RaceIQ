@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { readPaintSurface, type PaintDocument, type PaintSide, type PaintSurface } from "../../contracts";
+import { readPaintSurface, type ExportSheet, type PaintDocument, type PaintSide, type PaintSurface } from "../../contracts";
 import { LiveryPainter } from "./livery-painter";
 
 export interface PaintStage {
@@ -11,7 +11,8 @@ export interface PaintStage {
   look(side: PaintSide): void;
   /** The paintable point under a pointer, in car metres. */
   pick(event: { clientX: number; clientY: number }): THREE.Vector3 | null;
-  readColor(): Promise<Uint8Array>;
+  /** The files of the design shown last. Later paint waits until they are written. */
+  exportSheets(): Promise<Record<ExportSheet, Blob>>;
   dispose(): void;
 }
 
@@ -84,7 +85,9 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   let frame = 0;
   let shown: [PaintDocument, ReadonlyMap<string, CanvasImageSource> | undefined] | undefined;
   let stale = false;
+  let exporting = false;
   const paint = () => {
+    if (exporting) return;
     if (shown && stale) painter.paint(...shown);
     stale = false;
   };
@@ -139,9 +142,15 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
       ray.setFromCamera(new THREE.Vector2((clientX - view.left) / view.width * 2 - 1, 1 - (clientY - view.top) / view.height * 2), camera);
       return ray.intersectObjects(painted, false)[0]?.point ?? null;
     },
-    readColor() {
+    async exportSheets() {
       paint();
-      return painter.readColor();
+      exporting = true;
+      try {
+        return await painter.exportSheets();
+      } finally {
+        exporting = false;
+        if (stale) redraw();
+      }
     },
     dispose() {
       cancelAnimationFrame(frame);

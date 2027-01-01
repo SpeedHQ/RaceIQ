@@ -23,6 +23,9 @@ export const loadInstalledCarGlb: CarGlbLoader = async carId => {
   return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
 };
 
+export const carUnavailable = () =>
+  new PaintFailure({ code: "car_unavailable", message: "Could not read this car. Check that Assetto Corsa EVO is installed and has the car." });
+
 /** Reads the paintable body of each car once; null marks a car without a paint slot. */
 export function createPaintedCars(loadGlb: CarGlbLoader) {
   /** Ordered from least to most recently used. */
@@ -52,15 +55,14 @@ export function createPaintedCars(loadGlb: CarGlbLoader) {
   }
 
   return (carId: string): Effect.Effect<PaintedCar, PaintFailure> => Effect.gen(function* () {
-    const unavailable = () => new PaintFailure({ code: "car_unavailable", message: "Could not read this car. Check that Assetto Corsa EVO is installed and has the car." });
     const car = yield* Effect.tryPromise({
       try: () => cached(carId),
       catch: cause => {
         console.error(`[PaintShop] Failed to read ${carId}:`, cause);
-        return unavailable();
+        return carUnavailable();
       },
     });
-    if (car === undefined) return yield* unavailable();
+    if (car === undefined) return yield* carUnavailable();
     if (car === null) return yield* new PaintFailure({ code: "car_not_paintable", message: "This car has no paintable bodywork." });
     return car;
   });

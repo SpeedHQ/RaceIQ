@@ -19,7 +19,10 @@ export function fakeStage(point = new Vector3()) {
     show: (design) => { shown.push(design); },
     look: () => {},
     pick: () => point,
-    readColor: async () => new Uint8Array(),
+    exportSheets: async () => {
+      const painted = new Blob([shown.at(-1)!.base.color]);
+      return { color: painted, roughness: painted, metalness: painted, clearcoat: painted };
+    },
     dispose: () => {},
   });
   return { createStage, shown };

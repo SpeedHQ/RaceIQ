@@ -58,6 +58,7 @@ const ChangeResultSchema = z.object({ design: PaintDesignSchema, layer: LayerSch
 const PAINT_ERROR_CODES = [
   "design_not_found", "layer_not_found", "asset_not_found", "stale_revision", "misses_car", "invalid_change",
   "nothing_to_undo", "car_unavailable", "car_not_paintable", "unsupported_image",
+  "saved_car_not_found", "car_takes_no_livery", "export_failed",
 ] as const;
 
 export type PaintChange = z.infer<typeof PaintChangeSchema>;

@@ -22,11 +22,13 @@ export interface DesignView {
 }
 
 interface QueuedChange { change: PaintChange; saved?: (result: ChangeResult) => void }
+interface SaveWaiter { resolve(design: PaintDesign): void; reject(reason: unknown): void }
 
 /** Holds the edits of one open design: shows them at once and saves them one after the other. */
 export class DesignSession {
   private live?: PaintChange;
   private queue: QueuedChange[] = [];
+  private waiters: SaveWaiter[] = [];
   private timer?: ReturnType<typeof setTimeout>;
   private sending = false;
   private refreshing = false;
@@ -73,6 +75,15 @@ export class DesignSession {
     void this.send();
   }
 
+  /** The design once every edit made so far is saved. Fails when one of them is refused. */
+  whenSaved(): Promise<PaintDesign> {
+    this.settle();
+    if (!this.sending) return Promise.resolve(this.view.saved);
+    const { promise, resolve, reject } = Promise.withResolvers<PaintDesign>();
+    this.waiters.push({ resolve, reject });
+    return promise;
+  }
+
   /** Reads the design again after someone else changed it. Calls made together read it once. */
   refresh(): void {
     if (this.refreshing) return;
@@ -113,9 +124,11 @@ export class DesignSession {
       }
     }
     this.sending = false;
+    for (const { resolve } of this.waiters.splice(0)) resolve(this.view.saved);
   }
 
   private refuse(error: unknown): void {
+    for (const { reject } of this.waiters.splice(0)) reject(error);
     const failure = error instanceof PaintRequestError ? error.failure : {};
     if (failure.code === "stale_revision" && failure.design) {
       this.queue = [];

@@ -9,7 +9,7 @@
 ### Features
 
 - **Complete new look**: every main page is redesigned, including Home, Live, Sessions, Tracks, Cars, Setups, Compare, Experiments, Chat Sessions and Settings, with a slim icon sidebar and larger, clearer figures.
-- **Paint Shop** for Assetto Corsa EVO: paint an installed car with stripes, shapes, text, numbers and images, or ask the AI, and watch the 3D car change as you go. Designs stay in RaceIQ for now and cannot be used in the game yet.
+- **Paint Shop** for Assetto Corsa EVO: paint an installed car with stripes, shapes, text, numbers and images, or ask the AI, and watch the 3D car change as you go. **Use in game** puts a design on one of your saved cars.
 - Setup wizard: pick your games, turn on the Race Engineer and Spotter with a voice, and see whether your game is sending data. RaceIQ downloads track maps and car images only for the games you pick, so the installer is smaller; they download again after each app update.
 - **Settings → Games** shows which games RaceIQ detected and lets you change their install folders.
 - Updates: a new version shows once in a corner card and then as a sidebar tile, never starts installing while you drive, and shows once what changed. Corrections to car names, track names and corners now arrive without an app update.

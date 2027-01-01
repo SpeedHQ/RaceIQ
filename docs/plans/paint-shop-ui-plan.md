@@ -19,3 +19,7 @@ Contract: [paint-shop-contract.md](paint-shop-contract.md). Counterpart: [backen
 ## Verification
 
 Component tests for P2, E1, E2, E4, E5; stories for each state. Cross-layer: the contract's end-to-end scenario.
+
+## Export
+
+Read the sheets from the painter, list saved cars, export, and tell the driver to restart the game (P6, E8 to E10).

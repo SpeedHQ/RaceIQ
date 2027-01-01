@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MIN_FACING, paintFrames, type PaintDocument, type PaintFinish, type PaintLayer, type PaintSurface } from "../../contracts";
+import { MIN_FACING, paintFrames, type ExportSheet, type PaintDocument, type PaintFinish, type PaintLayer, type PaintSurface } from "../../contracts";
 import { drawLayerPicture } from "./layer-picture";
 
 /** Clearcoat, roughness and metalness, in the channels three.js reads them from. */
@@ -10,6 +10,11 @@ const FINISHES: Record<PaintFinish, [clearcoat: number, roughness: number, metal
   metallic: [1, 0.35, 0.7],
   chrome: [1, 0.05, 1],
 };
+
+/** The render-target texture each exported file comes from, and the one channel a grey file shows. */
+const EXPORT_SOURCES: [sheet: ExportSheet, texture: number, channel?: number][] = [
+  ["color", 0], ["clearcoat", 1, 0], ["roughness", 1, 1], ["metalness", 1, 2],
+];
 
 const SHEET_VERTEX = `
 in vec2 sheetUv;
@@ -97,6 +102,16 @@ function sheetTarget(size: number, mipmaps: boolean): THREE.WebGLRenderTarget {
 
 interface Picture { key: string; texture: THREE.Texture | null }
 
+function showChannel(pixels: Uint8Array, channel: number): void {
+  for (let at = 0; at < pixels.length; at += 4) pixels.fill(pixels[at + channel]!, at, at + 3);
+}
+
+function encodePng(canvas: HTMLCanvasElement): Promise<Blob> {
+  const { promise, resolve, reject } = Promise.withResolvers<Blob>();
+  canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The browser could not encode the livery.")), "image/png");
+  return promise;
+}
+
 /** Paints a design into the car's livery sheet on the GPU. The live car and the exported files use the same sheet. */
 export class LiveryPainter {
   readonly size: number;
@@ -162,11 +177,25 @@ export class LiveryPainter {
     this.dropPictures(design.layers);
   }
 
-  /** The sheet's pixels, first row at the top of the livery image. */
-  async readColor(): Promise<Uint8Array> {
-    const pixels = new Uint8Array(this.size * this.size * 4);
-    await this.renderer.readRenderTargetPixelsAsync(this.sheet, 0, 0, this.size, this.size, pixels, undefined, 0);
-    return pixels;
+  /** The sheet as PNG files, first row at the top of the livery image. One pixel buffer serves every file, because each takes 64 MB. */
+  async exportSheets(): Promise<Record<ExportSheet, Blob>> {
+    const { renderer, size } = this;
+    const pixels = new Uint8Array(size * size * 4);
+    const image = new ImageData(new Uint8ClampedArray(pixels.buffer), size, size);
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true })!;
+    const files = {} as Record<ExportSheet, Blob>;
+    for (const [sheet, texture, channel] of EXPORT_SOURCES) {
+      await renderer.readRenderTargetPixelsAsync(this.sheet, 0, 0, size, size, pixels, undefined, texture);
+      // A lost context reads as black instead of failing.
+      if (renderer.getContext().isContextLost()) throw new Error("The graphics context was lost during the export.");
+      if (channel !== undefined) showChannel(pixels, channel);
+      context.putImageData(image, 0, 0);
+      files[sheet] = await encodePng(canvas);
+    }
+    return files;
   }
 
   /** Redraws what a lost graphics context dropped; call `paint` afterwards. */

@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { authenticatedFetch, createRpcClient } from "@raceiq/client-platform/rpc/client";
 import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
-import type { ChangeResult, PaintChange, PaintDesign, PaintError } from "../contracts";
+import { EXPORT_SHEETS, type ChangeResult, type ExportResult, type ExportSheet, type PaintChange, type PaintDesign, type PaintError, type SavedCarList } from "../contracts";
 import type { PaintShopRoutes } from "../server";
 
 const api = createRpcClient<PaintShopRoutes>().api["paint-shop"];
@@ -47,6 +47,12 @@ export async function loadCarModel(carId: string, signal: AbortSignal): Promise<
   return response.arrayBuffer();
 }
 
+interface LiveryExport {
+  savedCarId: string;
+  revision: number;
+  sheets: Record<ExportSheet, Blob>;
+}
+
 export const paintShopApi = {
   listDesigns: async (carId: string, signal?: AbortSignal) =>
     (await paintJson<{ designs: PaintDesign[] }>(await api.designs.$get({ query: { carId } }, { init: { signal } }))).designs,
@@ -66,6 +72,16 @@ export const paintShopApi = {
     const response = await api.assets[":id"].$get({ param: { id: assetId } });
     if (!response.ok) throw await refusal(response);
     return createImageBitmap(await response.blob());
+  },
+  savedCars: async (designId: string, signal?: AbortSignal) =>
+    (await paintJson<SavedCarList>(await api.designs[":id"]["saved-cars"].$get({ param: { id: designId } }, { init: { signal } }))).savedCars,
+  exportLivery: async (designId: string, { savedCarId, revision, sheets }: LiveryExport) => {
+    const png = (sheet: ExportSheet) => new File([sheets[sheet]], EXPORT_SHEETS[sheet], { type: "image/png" });
+    const form = {
+      savedCarId, revision: String(revision),
+      color: png("color"), roughness: png("roughness"), metalness: png("metalness"), clearcoat: png("clearcoat"),
+    };
+    return paintJson<ExportResult>(await api.designs[":id"].export.$post({ param: { id: designId }, form }));
   },
 };
 

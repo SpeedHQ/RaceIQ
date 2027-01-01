@@ -26,6 +26,8 @@ All routes are under `/api/paint-shop` and use Hono RPC. Errors are `PaintError`
 |`POST /designs/:id/changes`|`ChangeRequestSchema`|`ChangeResult`|404, 409 `stale_revision` with the current `design`, 422|
 |`POST /assets`|multipart `file`, PNG, JPEG or WebP, 8 MB and 8192 pixels a side at most|201 `{ assetId, width, height }`|422 `unsupported_image`|
 |`GET /assets/:id`||image bytes, immutable|404|
+|`GET /designs/:id/saved-cars`||`SavedCarList`, newest first|404, 503 `car_unavailable`|
+|`POST /designs/:id/export`|multipart `savedCarId`, `revision` and one PNG per `EXPORT_SHEETS` key|201 `{ folder }`|404 `saved_car_not_found`, 409 `stale_revision`, 422 `car_takes_no_livery`, 422 `unsupported_image`, 503 `export_failed`|
 |`GET, POST, DELETE /designs/:id/chat`|same message shapes as the race strategist chat|same as the race strategist chat|404|
 
 The 3D model is the existing `GET /api/replay/evo-scene/car.glb?detail=full&carId=`. Paint primitives carry `extras.paintSlot` and `extras.paintTexCoord`.
@@ -36,6 +38,16 @@ The 3D model is the existing `GET /api/replay/evo-scene/car.glb?detail=full&carI
 - A layer that touches no paintable surface is refused with `misses_car` and the design stays as it was.
 - `add_layer` and `update_layer` return feedback. Warn when under 60% is painted, and when the car's livery sheet repeats areas.
 - When the game is not installed, saved designs can still be read. Changes that place a layer return `car_unavailable`.
+
+## Export
+
+- The game binds a livery to one saved car: `car_guid` is the id at the end of `Saved Games/ACE/ProfileData/<profile>/OpenData/SavedCars/<model>_<id>.carfinalstatewithconsumable`.
+- Only a visual preset with `is_externally_customizable` (field 19) shows external liveries. The saved car's preset path is in its file; the flag is in the game package.
+- The livery folder is `Saved Games/ACE/ExternalLiveries/raceiq-<savedCarId>`: `external_livery.json` as UTF-8 without BOM, and the four files of `EXPORT_SHEETS`, square PNGs with a power-of-two side of 4096 at most.
+- `external_livery.json` is the game's own `ExternalLiveryData` in snake case: `{ car_guid, materials: [{ batch_name, base: { base_color_replacement_texture_path, roughness_replacement_texture_path, metalness_replacement_texture_path, clearcoat_replacement_texture_path } }] }`, with one entry per `EXT_SKIN*` name in the car's `.actor` and file names as paths.
+- The game reads the folder at start, so a driver must restart it.
+- `GET /api/replay/evo-scene/livery.json?carId=` returns `{ model, slots, presets }`: the car's folder name, its `EXT_SKIN*` batch names and the paths of its customizable visual presets.
+- Export is a driver's action. The AI has no tool for it.
 
 ## Agent tools
 
@@ -50,7 +62,7 @@ Exactly eight: `get_design`, `list_zones`, `set_base_paint`, `add_layer`, `updat
 |P3|An AI edit shows on the car while the chat is open|
 |P4|The model receives exactly the eight tools|
 |P5|A design survives a restart|
-|P6|Export is a valid game livery. Not started: needs a livery exported by the game to settle the file format|
+|P6|Export writes a livery the game shows on the chosen saved car|
 |P7|Artwork crosses a texture seam unbroken|
 |P8|Artwork on one side leaves the other side clean|
 |P9|Readable mirrored text reads correctly on both sides|
@@ -66,7 +78,11 @@ Exactly eight: `get_design`, `list_zones`, `set_base_paint`, `add_layer`, `updat
 |E5|No AI provider|Manual editing works|P2|
 |E6|Graphics context lost|Sheet repainted from saved layers|P2, P5|
 |E7|Overlapping livery sheet|Warning, paint still applied|P8|
+|E8|No saved car, or none of the plain version|The dialog says to save the plain version in the game; export stays off|P6|
+|E9|Exported again for the same saved car|RaceIQ replaces its own folder only|P6|
+|E10|Another livery already names that car|Shown before export; the other folder is never touched|P6|
+|E11|Writing fails part way|The previous export stays complete; no half-written folder is left|P6|
 
 ## End-to-end scenario
 
-Owner: integration. One browser journey, `paint-shop`, with a small synthetic car GLB and a scripted model: open the page (P1), change the base colour and read the sheet (P2), ask for a stripe and see it (P3, P4), restart and find it again (P5). The stripe crosses a texture seam mid-car, and the check reads the pixels on it (P7). P8, P9, E1 to E5 and E7 are package tests through the real routes or the placement maths. E6 needs a real graphics context, so it is checked by hand with `WEBGL_lose_context` on an installed car.
+Owner: integration. One browser journey, `paint-shop`, with a small synthetic car GLB and a scripted model: open the page (P1), change the base colour and read the sheet (P2), ask for a stripe and see it (P3, P4), restart and find it again (P5). The stripe crosses a texture seam mid-car, and the check reads the pixels on it (P7). P8, P9, E1 to E5 and E7 to E11 are package tests through the real routes or the placement maths. E6 needs a real graphics context, so it is checked by hand with `WEBGL_lose_context` on an installed car. P6 is proven in the game itself; package tests check the files.
