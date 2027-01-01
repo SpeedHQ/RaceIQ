@@ -10,6 +10,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 import { buildAnalyseLapOption, lapSessionLabel } from "./lap-options";
@@ -187,6 +188,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             fallbackLabel={selectedLap ? buildAnalyseLapOption(selectedLap).label : selectedLapId != null ? `Lap ${selectedLapId}` : undefined}
             ariaLabel={m.analyse_search_laps_placeholder()}
           />
+          {selectedLap?.tyreCompound && <TyreCompoundIcon compound={selectedLap.tyreCompound} />}
           {selectedLapId != null && <ProcessingStatus processing={selectedLap?.processing} loading={processingLoading} onRefresh={onRefreshProcessing} />}
           {selectedLap && <FavoriteToggleButton target="lap" id={selectedLap.id} isFavorite={Boolean(selectedLap.isFavorite)} />}
           {selectedLapId != null && selectedLap?.source === "motec" && <MotecBadge />}

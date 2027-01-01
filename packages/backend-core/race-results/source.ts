@@ -76,11 +76,14 @@ function penaltyAmount(penalty: ScreenPenalty): number {
   return penalty.kind === "distance" ? penalty.value : 0;
 }
 
-function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, sequence: number): PitEvent {
+/** The screen shows a running total, so the event holds only what was added to it. */
+function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, active: ScreenPenalty | null, sequence: number): PitEvent {
+  const shown = active?.kind === penalty.kind ? penaltyAmount(active) : 0;
+  const added = Number((penaltyAmount(penalty) - shown).toFixed(3));
   const event = penaltyEvent(packet, sequence, {
-    channel: "screen.penalty", penalty,
-    penaltyType: penalty.kind === "distance" ? `${penalty.value} ${penalty.unit}` : penalty.kind,
-    penaltyTime: penalty.kind === "time" ? penalty.seconds : 0,
+    channel: "screen.penalty", penalty, penaltyType: penalty.kind,
+    penaltyTime: penalty.kind === "time" ? added : 0,
+    ...(penalty.kind === "distance" && { penaltyDistance: added, penaltyDistanceUnit: penalty.unit }),
   });
   return { ...event, lapNumber: packet.LapNumber };
 }
@@ -165,7 +168,7 @@ export class RaceSourceAccumulator {
     const { screenPenalty } = packet;
     if (screenPenalty === undefined) return;
     const active = this.activeScreenPenalty;
-    if (screenPenalty && (screenPenalty.kind !== active?.kind || penaltyAmount(screenPenalty) > penaltyAmount(active))) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, index + 1));
+    if (screenPenalty && (screenPenalty.kind !== active?.kind || penaltyAmount(screenPenalty) > penaltyAmount(active))) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, active, index + 1));
     this.activeScreenPenalty = screenPenalty;
   }
 

@@ -485,6 +485,36 @@ test("laps show the tyre compound the game recorded and open their replay", asyn
   expect(address()).toBe("/fm23/sessions/1/replay/101");
 });
 
+test("the race timeline and the lap rows show one penalty for each lap, with its lap and the sum of what was added", async () => {
+  const penalty = (sequence: number, lapNumber: number, penaltyType: string, amount: object) => ({ sequence, eventType: "penalty", lapNumber, service: "unknown", source: { penaltyType, penaltyTime: 0, ...amount } });
+  const distance = { penaltyDistance: 0.25, penaltyDistanceUnit: "mi" };
+  const { lapRows } = await openLaps([{}, {}, {}, { lapNumber: 9 }], { "GET /api/sessions/1/result": {
+    sessionType: "race", classification: "finished", finishingPosition: 23, qualifyingPosition: null,
+    events: [
+      penalty(1, 0, "time", { penaltyTime: 0.5 }), penalty(2, 0, "time", { penaltyTime: 2 }), penalty(3, 1, "time", { penaltyTime: 0.25 }),
+      penalty(4, 2, "distance", distance), penalty(5, 2, "distance", distance), penalty(6, 3, "drive-through", {}), penalty(7, 3, "drive-through", {}),
+    ],
+  } });
+  await screen.findByText("+2.5s");
+  expect(screen.getAllByRole("img", { name: /^Penalty/ }).map((mark) => mark.parentElement!.textContent)).toEqual([
+    "Penalty+2.5sLap 0", "Penalty+0.25sLap 1", "Penalty+0.5 miLap 2", "PenaltyLap 3", "PenaltyLap 3",
+  ]);
+  const column = screen.getAllByRole("columnheader").findIndex((header) => header.textContent === "Penalty");
+  expect(lapRows().map((lapRow) => within(lapRow).getAllByRole("cell")[column]!.textContent)).toEqual(["+0.25s", "+0.5 mi", "drive through, drive through", "–"]);
+});
+
+test("the open laps of an event show their penalties too", async () => {
+  localStorage.setItem("raceiq:sessions-view", "events");
+  answerRequests({ ...sessionRoutes([sessionMeta(1)], [lapMeta(101, 1, { lapNumber: 1 })]), "GET /api/sessions/1/result": {
+    sessionType: "race", classification: "finished", finishingPosition: 23, qualifyingPosition: null,
+    events: [{ sequence: 1, eventType: "penalty", lapNumber: 1, service: "unknown", source: { penaltyType: "time", penaltyTime: 2.5 } }],
+  } });
+  await openSessions("/fm23/sessions?open=1");
+  expect((await screen.findByRole("img", { name: /^Penalty/ })).parentElement!.textContent).toBe("Penalty+2.5sLap 1");
+  expect(screen.getByRole("columnheader", { name: "Penalty" })).toBeDefined();
+  expect(screen.getByRole("cell", { name: "+2.5s" })).toBeDefined();
+});
+
 test("the menu of a lap rechecks its validity and reloads the laps", async () => {
   const { user, calls, lapRows } = await openLaps([{}], { "POST /api/laps/101/recheck": { id: 101, valid: false } });
   const reads = () => calls.filter(({ path }) => path === "/api/laps").length;

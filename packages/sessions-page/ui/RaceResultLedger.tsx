@@ -25,6 +25,7 @@ type RaceResultTimelineNode =
       lapNumber: number | null;
       penaltyType: string;
       penaltyTime: number;
+      distance: { value: number; unit: string } | null;
     }
   | {
       kind: "position";
@@ -77,6 +78,22 @@ const RESULT_PRESENTATION: Record<RaceResult["classification"], { label: string;
   },
 };
 
+type PenaltyNode = Extract<RaceResultTimelineNode, { kind: "penalty" }>;
+
+const hasAmount = ({ penaltyTime, distance }: PenaltyNode): boolean => penaltyTime > 0 || distance !== null;
+
+/** Amounts of the same kind on one lap become one mark with their sum. */
+function addPenalty(nodes: RaceResultTimelineNode[], penalty: PenaltyNode): void {
+  const sameLap = penalty.lapNumber === null || !hasAmount(penalty) ? undefined : nodes.find((node): node is PenaltyNode =>
+    node.kind === "penalty" && node.lapNumber === penalty.lapNumber && node.penaltyType === penalty.penaltyType && hasAmount(node));
+  if (!sameLap) {
+    nodes.push(penalty);
+    return;
+  }
+  sameLap.penaltyTime += penalty.penaltyTime;
+  if (sameLap.distance && penalty.distance) sameLap.distance.value += penalty.distance.value;
+}
+
 export function buildRaceResultTimeline(
   result: RaceResult | null | undefined,
   laps: readonly Pick<LapMeta, "id" | "lapNumber" | "classification">[] = [],
@@ -87,8 +104,8 @@ export function buildRaceResultTimeline(
   const eventNodes: RaceResultTimelineNode[] = [];
   for (const event of result?.events.slice().sort((a, b) => a.sequence - b.sequence) ?? []) {
     if (event.eventType === "penalty") {
-      const source = event.source as { penaltyType?: unknown; penaltyTime?: unknown } | null;
-      eventNodes.push({
+      const source = event.source as { penaltyType?: unknown; penaltyTime?: unknown; penaltyDistance?: unknown; penaltyDistanceUnit?: unknown } | null;
+      addPenalty(eventNodes, {
         kind: "penalty",
         sequence: event.sequence,
         lapNumber: event.lapNumber,
@@ -96,6 +113,9 @@ export function buildRaceResultTimeline(
           ? source.penaltyType.replace(/[-_]+/g, " ")
           : m.race_result_penalty(),
         penaltyTime: typeof source?.penaltyTime === "number" ? source.penaltyTime : 0,
+        distance: typeof source?.penaltyDistance === "number" && typeof source.penaltyDistanceUnit === "string"
+          ? { value: source.penaltyDistance, unit: source.penaltyDistanceUnit }
+          : null,
       });
       continue;
     }
@@ -174,6 +194,23 @@ function ResultFlag({ className }: { className: string }) {
   );
 }
 
+/** Null for a penalty without an amount, such as a drive-through. */
+function penaltyAmount({ penaltyTime, distance }: PenaltyNode): string | null {
+  if (penaltyTime > 0) return `+${Number(penaltyTime.toFixed(2))}s`;
+  return distance && `+${Number(distance.value.toFixed(3))} ${distance.unit}`;
+}
+
+/** What was added on each lap of a session, by lap number. */
+export function lapPenalties(result: RaceResult): ReadonlyMap<number, string> {
+  const labels = new Map<number, string>();
+  for (const node of buildRaceResultTimeline(result)) {
+    if (node.kind !== "penalty" || node.lapNumber === null) continue;
+    const label = penaltyAmount(node) ?? node.penaltyType;
+    labels.set(node.lapNumber, [labels.get(node.lapNumber), label].filter(Boolean).join(", "));
+  }
+  return labels;
+}
+
 function TimelineNode({ node }: { node: RaceResultTimelineNode }) {
   const circleClassName = "flex size-16 shrink-0 items-center justify-center gap-1 rounded-full border text-app-compact font-semibold";
 
@@ -220,15 +257,17 @@ function TimelineNode({ node }: { node: RaceResultTimelineNode }) {
   }
 
   if (node.kind === "penalty") {
+    const amount = penaltyAmount(node);
     const detail = [
       m.race_result_penalty(),
       node.lapNumber != null ? m.race_result_lap({ lap: node.lapNumber }) : null,
       node.penaltyType,
-      node.penaltyTime > 0 ? m.race_result_penalty_time({ duration: Number(node.penaltyTime.toFixed(2)) }) : null,
+      node.penaltyTime > 0 ? m.race_result_penalty_time({ duration: Number(node.penaltyTime.toFixed(2)) }) : node.distance && amount,
     ].filter(Boolean).join(" · ");
     return (
-      <div role="img" className={cn(circleClassName, "border-status-danger/50 bg-status-danger/10 text-status-danger")} title={detail} aria-label={detail}>
+      <div role="img" className={cn(circleClassName, "flex-col gap-0 border-status-danger/50 bg-status-danger/10 text-status-danger")} title={detail} aria-label={detail}>
         {m.race_result_penalty()}
+        {amount && <span aria-hidden="true" className="font-mono text-app-detail tabular-nums">{amount}</span>}
       </div>
     );
   }
@@ -276,8 +315,13 @@ export function RaceResultLedger({ sessionId, gameId, enabled, laps }: { session
         <div className="flex min-w-max items-center">
           {nodes.map((node, index) => (
             <div key={"sequence" in node ? `${node.kind}-${node.sequence}` : node.kind} className="flex items-center">
-              <TimelineNode node={node} />
-              {index < nodes.length - 1 && <div aria-hidden="true" className="h-px w-6 bg-app-text/25" />}
+              <div className="flex flex-col items-center gap-1">
+                <TimelineNode node={node} />
+                <span aria-hidden="true" className="h-4 whitespace-nowrap text-app-detail text-app-text-secondary">
+                  {"lapNumber" in node && node.lapNumber != null && m.race_result_lap({ lap: node.lapNumber })}
+                </span>
+              </div>
+              {index < nodes.length - 1 && <div aria-hidden="true" className="mb-5 h-px w-6 bg-app-text/25" />}
             </div>
           ))}
         </div>

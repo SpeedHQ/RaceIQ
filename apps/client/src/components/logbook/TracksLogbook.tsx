@@ -54,14 +54,18 @@ function TrackResume({ gameId, track, group, carOf }: { gameId: GameId; track: N
   const { info } = track;
   const replayPath = best && `/${getGame(gameId).routePrefix}/sessions/${best.visit.sessionId}/replay/${best.lap.id}`;
   return (
-    <DetailCard title={track.name} facts={<TrackFacts info={info} />} picture={hasTrackMap(info) && <CornerMap gameId={gameId} track={info} />}>
-      <BigFigure>{best ? formatLapTime(best.lap.time) : m.logbook_no_valid_lap()}</BigFigure>
-      {best && <BestLapGain gain={best.gain} />}
-      <div className="mt-[14px]">
-        <PaceChart visits={visits} />
-        <span className={SMALL_DIM}>{best ? m.logbook_pace_caption({ car: car.name }) : m.logbook_pace_caption_no_best({ car: car.name })}</span>
-      </div>
-      <TrackActions gameId={gameId} track={track} replayPath={replayPath} />
+    <DetailCard
+      title={track.name}
+      facts={<TrackFacts info={info} />}
+      actions={<TrackActions gameId={gameId} track={track} replayPath={replayPath} />}
+      lead={<>
+        <BigFigure>{best ? formatLapTime(best.lap.time) : m.logbook_no_valid_lap()}</BigFigure>
+        {best && <BestLapGain gain={best.gain} />}
+      </>}
+      picture={hasTrackMap(info) && <CornerMap gameId={gameId} track={info} />}
+    >
+      <PaceChart visits={visits} />
+      <span className={SMALL_DIM}>{best ? m.logbook_pace_caption({ car: car.name }) : m.logbook_pace_caption_no_best({ car: car.name })}</span>
     </DetailCard>
   );
 }

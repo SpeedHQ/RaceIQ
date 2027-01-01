@@ -81,6 +81,12 @@ test("locked cars stand at the same place on the track; unlocked, lap B runs on 
   expect(lapB()).toBeCloseTo(6 * lapASpeed / lapBSpeed, 3);
 });
 
+test("two compared laps each show their tires", async () => {
+  await openSpectate({ docked: ["spectate-2d-panel"], lapA: { tyreCompound: "hard" }, lapB: { tyreCompound: "wet" } });
+  expect(await screen.findByRole("heading", { name: /^A — .*Hard$/ })).toBeDefined();
+  expect(screen.getByRole("heading", { name: /^B — .*Wet$/ })).toBeDefined();
+});
+
 test("leaving the replay and coming back keeps its place and does not start it", async () => {
   const { clock, seek, show, time } = await openSpectate();
   seek(7);

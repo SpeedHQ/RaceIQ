@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { FitToViewport } from "@raceiq/client-ui/FitToViewport";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { TireDiagram } from "./tires/TireDiagram";
 import { m } from "@raceiq/client-platform/messages";
 import { cursorSample, envelopeFrame } from "./spectate-data-frame";
@@ -24,8 +25,9 @@ return (
       const layout = <CarLayoutSide pair={pair} lap={samples} carId={lap.carId} source={lap.source} reading={reading} />;
       return (
         <section key={side} aria-label={pair.b ? `${side} — ${label}` : label} className="flex min-h-0 flex-1 flex-col border-app-border not-last:border-b">
-          {pair.b && <h3 className="px-5 pt-2 text-app-detail font-semibold">
-            <span style={{ color }}>{side}</span> — {label}
+          {pair.b && <h3 className="flex items-center gap-2 px-5 pt-2 text-app-detail font-semibold">
+            <span><span style={{ color }}>{side}</span> — {label}</span>
+            {"tyreCompound" in lap && lap.tyreCompound && <TyreCompoundIcon compound={lap.tyreCompound} />}
           </h3>}
           <div className="min-h-0 flex-1"><FitToViewport maxScale={1.5}><div className="w-max min-w-[330px]">{layout}</div></FitToViewport></div>
         </section>
