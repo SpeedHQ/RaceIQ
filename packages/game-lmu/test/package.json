@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "raceiq": {
+    "integrationShards": 3,
     "testPreloads": {
       "all": [
         "@raceiq/test-support/data/preload-recording-fixtures"
