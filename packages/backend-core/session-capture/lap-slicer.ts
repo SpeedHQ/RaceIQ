@@ -105,7 +105,7 @@ export async function sliceLapFile(lap: LapToSlice, onReplaced: () => void): Pro
       onReplaced();
       await syncDirectory(dirname(path));
     } else {
-      keepFileAsIs(path, sourceIdentity);
+      keepFileAsIs(sourceIdentity);
     }
     if (result.failure) console.warn(`[Compressor] Lap ${lap.lapId} keeps loading whole: ${result.failure}`);
     const key = lapSliceIndexKey(lap.gameId, await fileIdentity(path), lap.frameByteOffset, lap.frameCount);
