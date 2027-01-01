@@ -1,4 +1,4 @@
-import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
+import { LOCAL_ONLY_PATH } from "@raceiq/shared/platform/http/local-only-path";
 import { gameImagesPlugin } from "./game-images.ts";
 import { paraglideAlias } from "./paraglide-alias.ts";
 import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
@@ -34,8 +34,8 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
       && incoming.headers.host === portlessUrl.host;
     const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
-    const scene = LOCAL_SCENE_PATH.test(incoming.url ?? "");
-    const trustedRoute = scene ? throughPortless || directVite
+    const localOnly = LOCAL_ONLY_PATH.test(incoming.url ?? "");
+    const trustedRoute = localOnly ? throughPortless || directVite
       : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
     if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
       && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
