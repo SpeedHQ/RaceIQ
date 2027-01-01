@@ -104,10 +104,10 @@ test("the preview shows each accepted car with its gap and penalty", async () =>
   openControls("ac-evo", {
     state: "reading",
     latest: {
-      gameId: "ac-evo", playerPosition: 4, playerPenalty: null,
+      gameId: "ac-evo", playerPosition: 4, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 12, name: "Test Lapped", side: "ahead", gapS: 16.6, penalty: { kind: "time", seconds: 5 }, offLap: true },
-        { position: 5, name: null, side: "behind", gapS: null, penalty: { kind: "distance", value: 0.009, unit: "mi" }, offLap: null },
+        { position: 12, name: "Test Lapped", side: "ahead", gapS: 16.6, penalty: { kind: "time", seconds: 5 }, pitStops: null, offLap: true },
+        { position: 5, name: null, side: "behind", gapS: null, penalty: { kind: "distance", value: 0.009, unit: "mi" }, pitStops: null, offLap: null },
       ],
     },
   }, { "ac-evo": { enabled: true, region: REGION } });
@@ -118,6 +118,17 @@ test("the preview shows each accepted car with its gap and penalty", async () =>
   expect(lapped[2]).toContain("16.6");
   expect(lapped[3]).toContain("5.0");
   expect(cells(second)).toEqual(["5", "–", "–", "0.009 mi"]);
+});
+
+test("the Forza preview also shows the stops of each car", async () => {
+  const car = { side: "ahead", gapS: 1.1, penalty: null, offLap: null } as const;
+  openControls("fm-2023", {
+    state: "reading",
+    latest: { gameId: "fm-2023", playerPosition: 7, playerPenalty: null, playerPitStops: 0, cars: [{ ...car, position: 6, name: "Test Stopped", pitStops: 1 }, { ...car, position: 5, name: "Test Unclear", pitStops: null }] },
+  }, { "fm-2023": { enabled: true, region: REGION } });
+  const table = within(await screen.findByRole("table"));
+  expect(table.getAllByRole("columnheader").at(-1)!.textContent).toBe(m.race_plan_summary_stops());
+  expect(table.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").at(-1)!.textContent)).toEqual(["1", "–"]);
 });
 
 test("the driver can cancel once the box is open, and the saved area stays", async () => {

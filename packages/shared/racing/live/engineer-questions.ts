@@ -49,6 +49,8 @@ type EngineerLapReference = "session-best" | "all-time-best";
 export interface EngineerRaceStatus {
   /** The player's own penalty, when the standings board shows one. */
   penalty?: EngineerPenalty | null;
+  /** Stops the player has made, when the standings board counts them. */
+  pitStops?: number | null;
   sessionType: string | null;
   position: number | null;
   classPosition: number | null;
@@ -82,6 +84,8 @@ export interface EngineerCatchEstimate {
 
 export interface EngineerGap {
   penalty?: EngineerPenalty | null;
+  /** Stops this car has made, when the standings board counts them. */
+  pitStops?: number | null;
   gapScope?: "race" | "on-track";
   penaltyEffect?: "player-inside-penalty" | "position-at-risk" | null;
   carId: string | null;

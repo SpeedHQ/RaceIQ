@@ -7,7 +7,7 @@
 
 ### Features
 
-- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read standings from the screen** from **Standings** on the Live page or in Settings > Games to ask about the gaps, names and penalties of the cars around you.
+- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read standings from the screen** from **Standings** on the Live page or in Settings > Games to ask about the gaps, names and penalties of the cars around you, and in Forza Motorsport how many pit stops they have made.
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.

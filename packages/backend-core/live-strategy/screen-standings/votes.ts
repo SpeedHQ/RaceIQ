@@ -84,6 +84,23 @@ export class NameVote {
   }
 }
 
+const PIT_STOPS = /^\d{1,2}$/;
+
+/** Two reads must agree, whatever their confidence: the model gives a correct 0 a low one, because it also looks like the letter O. */
+export class PitStopVote {
+  private readonly vote = new Vote<number>();
+
+  add(cell: OcrText | null): void {
+    if (!cell) return;
+    if (PIT_STOPS.test(cell.text)) this.vote.add({ key: cell.text, value: Number(cell.text), confidence: 1 });
+    else this.vote.addUnreadable();
+  }
+
+  get pitStops(): number | null {
+    return this.vote.winner?.[0]?.value ?? null;
+  }
+}
+
 export class PenaltyVote {
   private readonly vote = new Vote<ScreenPenalty>();
 

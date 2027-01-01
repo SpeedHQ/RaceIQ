@@ -16,7 +16,7 @@ export function addStandingsAnswers(api: Hono, board: StandingsBoard): Hono {
     const saved = settings.screenStandings[gameId];
     if (!saved.enabled) return { state: "off", gameId, latest: null };
     if (!saved.region) return { state: "needs-region", gameId, latest: null };
-    return { state: "reading", gameId, latest: { gameId, playerPosition, playerPenalty: null, cars } };
+    return { state: "reading", gameId, latest: { gameId, playerPosition, playerPenalty: null, playerPitStops: null, cars } };
   };
   let startedAt = 0;
   let isCancelled = false;

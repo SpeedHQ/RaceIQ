@@ -1,6 +1,6 @@
 # Read standings from the screen
 
-Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers.
+Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers. In Forza Motorsport it also reads how many pit stops each car has made.
 
 RaceIQ reads the board on your PC and keeps no images. The setting is off until you turn it on, separately for each game.
 

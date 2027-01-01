@@ -30,11 +30,13 @@ export interface ValidatedCar {
   name: OcrText | null;
   carNumber: string | null;
   penalty: PenaltyCell;
+  pitStops: OcrText | null;
   offLap: boolean | null;
 }
 
 export interface ValidatedRead {
   playerPenalty: PenaltyCell;
+  playerPitStops: OcrText | null;
   cars: ValidatedCar[];
   /** False when the board names the player but none of the other rows' gap cells made sense. */
   readable: boolean;
@@ -72,6 +74,7 @@ function carOf({ row, position }: PlacedRow, side: Side, gapS: number | null, ga
     name: row.name,
     carNumber: number !== null && CAR_NUMBER.test(number) ? number : null,
     penalty: penaltyOf(row.penalty, gameId),
+    pitStops: row.pitStops,
     offLap: gameId === "ac-evo" ? row.offLap : null,
   };
 }
@@ -106,7 +109,7 @@ function validateForza({ gameId, rows }: ScreenStandingsRead, placed: readonly P
     return [carOf(entry, side, Math.abs(places) === 1 ? forzaGap(row.gap, side) : null, gameId)];
   });
   const isAlone = rows.every((row) => row === player.row || isBlank(row));
-  return { playerPenalty: penaltyOf(player.row.penalty, gameId), cars, readable: isAlone || cars.some(({ gapS }) => gapS !== null) };
+  return { playerPenalty: penaltyOf(player.row.penalty, gameId), playerPitStops: player.row.pitStops, cars, readable: isAlone || cars.some(({ gapS }) => gapS !== null) };
 }
 
 const SIDE_COLOR = { ahead: "green", behind: "red" } as const;
@@ -156,7 +159,7 @@ function validateAcEvo({ gameId, rows }: ScreenStandingsRead, placed: readonly P
   const cars = [...sideCars("ahead"), ...sideCars("behind")];
   const others = rows.filter((row) => row !== player.row && !isBlank(row));
   const readable = others.length === 0 || cars.some(({ gapS }) => gapS !== null) || others.some(({ gap }) => gap !== null && LAP_TIME.test(gap.text));
-  return { playerPenalty: penaltyOf(player.row.penalty, gameId), cars, readable };
+  return { playerPenalty: penaltyOf(player.row.penalty, gameId), playerPitStops: player.row.pitStops, cars, readable };
 }
 
 const NO_TELEMETRY_GAPS: TelemetryGaps = { ahead: null, behind: null };

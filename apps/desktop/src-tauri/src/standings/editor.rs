@@ -82,8 +82,8 @@ struct Grab {
     start: PixelRect,
 }
 
-/// Position, name, gap and penalty.
-type RowText = [String; 4];
+/// Position, name, gap, penalty and pit stops.
+type RowText = [String; 5];
 
 enum TestResult {
     None,
@@ -587,6 +587,7 @@ fn row_texts(rows: Vec<Row>) -> Vec<RowText> {
                 text(row.name),
                 text(row.gap),
                 text(row.penalty),
+                text(row.pit_stops),
             ]
         })
         .filter(|row| row.iter().any(|text| !text.is_empty()))
@@ -595,14 +596,14 @@ fn row_texts(rows: Vec<Row>) -> Vec<RowText> {
 
 struct Table<'a> {
     rows: &'a [RowText],
-    columns: [i32; 4],
+    columns: [i32; 5],
     row_height: i32,
     space: i32,
 }
 
 impl<'a> Table<'a> {
     fn new(rows: &'a [RowText], space: i32, measure: Measure) -> Self {
-        let (mut columns, mut row_height) = ([0; 4], 0);
+        let (mut columns, mut row_height) = ([0; 5], 0);
         for row in rows {
             for (column, text) in columns.iter_mut().zip(row) {
                 let (width, height) = measure(text, None);

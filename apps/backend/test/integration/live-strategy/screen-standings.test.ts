@@ -40,10 +40,10 @@ const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
 const NEW_REGION = { x: 0.1, y: 0.2, width: 0.18, height: 0.27 };
 const LABELS = { help: "Help", test: "Test", testing: "Testing", testEmpty: "Empty", testError: "Test error", reset: "Reset", cancel: "Cancel", save: "Save", saveError: "Save error" };
 
-type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer">;
+type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer">;
 const row = ({ gapColor = null, offLap = null, isPlayer = null, ...cells }: Cells): ScreenRow => {
   const read = (text: string | undefined) => text === undefined ? null : { text, confidence: 0.95 };
-  return { position: read(cells.position), name: read(cells.name), gap: read(cells.gap), carNumber: read(cells.carNumber), penalty: read(cells.penalty), gapColor, offLap, isPlayer };
+  return { position: read(cells.position), name: read(cells.name), gap: read(cells.gap), carNumber: read(cells.carNumber), penalty: read(cells.penalty), pitStops: read(cells.pitStops), gapColor, offLap, isPlayer };
 };
 
 const forzaBoard = (gapAhead = "+0.1"): ScreenRow[] => [
@@ -146,6 +146,19 @@ test("A9/A10: AC Evo tells rivals from traffic and says who has a penalty", asyn
   expect(traffic.data).toMatchObject({ name: "Sam Sample", relation: "ahead", gapS: 16.6, gapScope: "on-track", penalty: { kind: "time", seconds: 5 } });
   expect(traffic.limitations.join(" ")).toContain("traffic");
   expect(penalties()).toMatchObject({ status: "ok", data: { values: [{ value: [{ car: "Sam Sample", position: 12, penalty: "5 s" }] }] } });
+});
+
+test("the engineer knows the stops made in Forza, and says nothing about them in AC Evo", async () => {
+  const forza = await race("fm-2023", 9);
+  const stops = ["0", "1", "2", "0"];
+  const board = forzaBoard().map((entry, index) => ({ ...entry, pitStops: { text: stops[index]!, confidence: 0.95 } }));
+  await forza.watch(board, board);
+  expect([forza.ask("next").data.pitStops, forza.ask("behind").data.pitStops]).toEqual([1, 0]);
+  expect(answerEngineerQuery(forza.pipeline.engineerSession, "get_race_status", {}, CONTEXT)).toMatchObject({ data: { pitStops: 2 } });
+
+  const evo = await race("ac-evo", 4);
+  await evo.watch(acEvoBoard, acEvoBoard, acEvoBoard);
+  expect(evo.ask("next").data).not.toHaveProperty("pitStops");
 });
 
 test("a time penalty longer than the gap says what it changes", async () => {

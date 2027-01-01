@@ -59,6 +59,8 @@ interface BoardEntry {
   /** Signed like `signedGapS`. Null when telemetry gives this car's gap, or the board shows none. */
   gapS: number | null;
   penalty: ScreenPenalty | null;
+  /** Null when unclear, or when the board does not count stops. */
+  pitStops: number | null;
   /** The car is not on the player's lap; null when the game does not say. */
   offLap: boolean | null;
 }
@@ -261,7 +263,7 @@ function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null): Fie
   };
 }
 
-const boardEntry = ({ side, penalty, offLap }: ScreenCar, gapS: number | null): BoardEntry => ({ side, gapS, penalty, offLap });
+const boardEntry = ({ side, penalty, pitStops, offLap }: ScreenCar, gapS: number | null): BoardEntry => ({ side, gapS, penalty, pitStops, offLap });
 
 function boardCar(shown: ScreenCar): RaceCar {
   const gapS = shown.gapS === null || shown.side === "ahead" ? shown.gapS : -shown.gapS;

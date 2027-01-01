@@ -7,10 +7,10 @@ import { LiveRace } from "../../../support/screen-standings/live-race";
 
 const text = (value: string | null | undefined) => value ? { text: value, confidence: 0.95 } : null;
 
-function row(position: number, name: string, gap: string, extra: { carNumber?: string; gapColor?: "green" | "red"; penalty?: string; isPlayer?: boolean } = {}): ScreenRow {
+function row(position: number, name: string, gap: string, extra: { carNumber?: string; gapColor?: "green" | "red"; penalty?: string; pitStops?: string; isPlayer?: boolean } = {}): ScreenRow {
   return {
     position: text(String(position)), name: text(name), gap: text(gap), carNumber: text(extra.carNumber), gapColor: extra.gapColor ?? null,
-    penalty: text(extra.penalty), offLap: null, isPlayer: extra.isPlayer ?? false,
+    penalty: text(extra.penalty), pitStops: text(extra.pitStops), offLap: null, isPlayer: extra.isPlayer ?? false,
   };
 }
 
@@ -26,8 +26,8 @@ interface GameCase {
 const GAMES: GameCase[] = [
   {
     gameId: "fm-2023", name: "Forza Motorsport 2023", position: 9,
-    rows: [row(1, "Test Leader", "+12.4"), row(8, "Test Ahead", "+0.1"), row(9, "Test Player", "--", { isPlayer: true }), row(10, "Test Behind", "-0.2")],
-    preview: [["8", "Test Ahead", "0.1 s ahead"], ["10", "Test Behind", "0.2 s behind"]],
+    rows: [row(1, "Test Leader", "+12.4"), row(8, "Test Ahead", "+0.1", { pitStops: "1" }), row(9, "Test Player", "--", { isPlayer: true }), row(10, "Test Behind", "-0.2", { pitStops: "0" })],
+    preview: [["8", "Test Ahead", "0.1 s ahead", "–", "1"], ["10", "Test Behind", "0.2 s behind", "–", "0"]],
   },
   {
     gameId: "ac-evo", name: "Assetto Corsa Evo", position: 4,

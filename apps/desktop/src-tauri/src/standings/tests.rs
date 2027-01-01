@@ -103,6 +103,7 @@ fn recognizes_every_character_of_both_boards() {
                     gap(row),
                     row.gap_color,
                     text(&row.penalty),
+                    text(&row.pit_stops),
                     row.off_lap,
                     row.is_player,
                 ])
@@ -112,9 +113,29 @@ fn recognizes_every_character_of_both_boards() {
     assert_eq!(
         read(Game::Forza, "forza.png"),
         [
-            json!(["1", "Copper Fox", null, "+26.2", null, null, null, false]),
-            json!(["8", "NovaPine42", null, "+0.9", null, "+4.00", null, false]),
-            json!(["9", "Test Driver", null, null, null, null, null, true]),
+            json!([
+                "1",
+                "Copper Fox",
+                null,
+                "+26.2",
+                null,
+                null,
+                "0",
+                null,
+                false
+            ]),
+            json!([
+                "8",
+                "NovaPine42",
+                null,
+                "+0.9",
+                null,
+                "+4.00",
+                "0",
+                null,
+                false
+            ]),
+            json!(["9", "Test Driver", null, null, null, null, "0", null, true]),
             json!([
                 "10",
                 "slowtyre77",
@@ -122,6 +143,7 @@ fn recognizes_every_character_of_both_boards() {
                 "-4.0",
                 null,
                 "0.009 MI",
+                "0",
                 null,
                 false
             ]),
@@ -137,6 +159,7 @@ fn recognizes_every_character_of_both_boards() {
                 "-16.6",
                 "green",
                 "+15.0s",
+                null,
                 true,
                 false
             ]),
@@ -146,6 +169,7 @@ fn recognizes_every_character_of_both_boards() {
                 "14",
                 "-1.9",
                 "green",
+                null,
                 null,
                 false,
                 false
@@ -157,11 +181,32 @@ fn recognizes_every_character_of_both_boards() {
                 "01:18.411",
                 "green",
                 null,
+                null,
                 false,
                 false
             ]),
-            json!(["4", "Test Driver", "13", "+0.0", null, null, false, true]),
-            json!(["5", "Jo Fixture", "7", "+10.1", "red", "DT", false, false]),
+            json!([
+                "4",
+                "Test Driver",
+                "13",
+                "+0.0",
+                null,
+                null,
+                null,
+                false,
+                true
+            ]),
+            json!([
+                "5",
+                "Jo Fixture",
+                "7",
+                "+10.1",
+                "red",
+                "DT",
+                null,
+                false,
+                false
+            ]),
             json!([
                 "13",
                 "Max Mustermann",
@@ -169,10 +214,11 @@ fn recognizes_every_character_of_both_boards() {
                 "+13.5",
                 "red",
                 "+5.0s",
+                null,
                 true,
                 false
             ]),
-            json!(["6", "Sam Demo", "18", "+18.2", "red", null, false, false]),
+            json!(["6", "Sam Demo", "18", "+18.2", "red", null, null, false, false]),
         ]
     );
 }
@@ -475,6 +521,7 @@ impl Reader for FakeReader {
             car_number: None,
             gap_color: Some(GapColor::Green),
             penalty: None,
+            pit_stops: None,
             off_lap: None,
             is_player: Some(true),
         }])
@@ -624,7 +671,7 @@ fn each_check_is_two_reads_and_then_a_pause() {
             "version": 1, "gameId": "ac-evo", "sequence": 1, "capturedAgoMs": captured_ago,
             "rows": [{
                 "position": text("4"), "name": text("Test Driver"), "gap": text("+0.0"), "carNumber": null,
-                "gapColor": "green", "penalty": null, "offLap": null, "isPlayer": true,
+                "gapColor": "green", "penalty": null, "pitStops": null, "offLap": null, "isPlayer": true,
             }],
         })
     );

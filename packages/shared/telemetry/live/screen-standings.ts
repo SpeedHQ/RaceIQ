@@ -44,6 +44,8 @@ const ScreenRowSchema = z.object({
   gapColor: z.enum(["green", "red"]).nullable(),
   /** Null when the cell is empty. */
   penalty: OcrTextSchema.nullable(),
+  /** Forza only. */
+  pitStops: OcrTextSchema.nullable(),
   /** AC Evo purple name; null when unknown, always null for Forza. */
   offLap: z.boolean().nullable(),
   /** True for the row the game highlights as the player; null when unclear. */
@@ -124,6 +126,8 @@ export interface ScreenCar {
   /** Always >= 0; null when only the penalty was readable. */
   gapS: number | null;
   penalty: ScreenPenalty | null;
+  /** Null for AC Evo, whose board does not show it. */
+  pitStops: number | null;
   offLap: boolean | null;
 }
 
@@ -131,6 +135,7 @@ export interface ScreenStandings {
   gameId: ScreenStandingsGame;
   playerPosition: number;
   playerPenalty: ScreenPenalty | null;
+  playerPitStops: number | null;
   /** Accepted rows other than the player and the Forza leader row. */
   cars: ScreenCar[];
 }

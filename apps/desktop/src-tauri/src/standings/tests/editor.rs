@@ -407,6 +407,7 @@ fn row(position: &str, name: &str) -> Row {
         car_number: None,
         gap_color: None,
         penalty: None,
+        pit_stops: None,
         off_lap: None,
         is_player: None,
     }

@@ -56,7 +56,7 @@ He cannot change your setup or pit strategy, or answer questions about past sess
 
 He never guesses. If something is not available, he says "Sorry, that data isn't available" and, if he can, why. Forza Motorsport, AMS2 and GT7 do not report race gaps, so gap and catch questions do not work there. In AC Evo, he can only tell you about the nearest car ahead and behind on track, which may be a lap ahead or behind you.
 
-On Windows, RaceIQ can [read the standings from the screen](read-standings-from-screen.md) in Forza Motorsport and AC Evo. He can then also use the names, gaps and penalties shown on the board.
+On Windows, RaceIQ can [read the standings from the screen](read-standings-from-screen.md) in Forza Motorsport and AC Evo. He can then also use the names, gaps and penalties shown on the board, and in Forza Motorsport the number of pit stops.
 
 Corner comparisons with a rival need a complete lap from both of you, and do not work in Forza Motorsport, AMS2 or GT7. In ACC and AC Evo they are worked out from car positions, so differences under a tenth of a second may not be real.
 

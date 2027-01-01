@@ -113,6 +113,9 @@ function flagsOf({ f1, iracing, lmu, acc }: TelemetryPacket): string[] | null {
 /** The meaning of a distance is not known, so its amount is never told. */
 const engineerPenalty = (penalty: ScreenPenalty | null): EngineerPenalty | null => penalty?.kind === "distance" ? { kind: "distance" } : penalty;
 
+/** AC Evo's board has no count, so nothing is said about it. */
+const pitStopsOf = ({ standings }: RaceField, pitStops: number | null): { pitStops?: number | null } => standings?.gameId === "fm-2023" ? { pitStops } : {};
+
 function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
   return {
     sessionType: sessionTypeOf(packet),
@@ -124,7 +127,7 @@ function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
     timeRemainingS: raceTimeLeftSeconds(packet),
     flags: flagsOf(packet) ?? [],
     inPit: field.playerInPit,
-    ...(field.standings && { penalty: engineerPenalty(field.standings.playerPenalty) }),
+    ...(field.standings && { penalty: engineerPenalty(field.standings.playerPenalty), ...pitStopsOf(field, field.standings.playerPitStops) }),
   };
 }
 
@@ -141,10 +144,11 @@ function penaltyEffectOf(field: RaceField, car: RaceCar, relation: CarRelation, 
   return relation === "ahead" ? "player-inside-penalty" : "position-at-risk";
 }
 
-function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): Pick<EngineerGap, "penalty" | "gapScope" | "penaltyEffect"> {
+function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS: number | null): Pick<EngineerGap, "penalty" | "pitStops" | "gapScope" | "penaltyEffect"> {
   if (!field.standings) return {};
   return {
     penalty: engineerPenalty(car.board?.penalty ?? null),
+    ...pitStopsOf(field, car.board?.pitStops ?? null),
     ...(gapS !== null && { gapScope: isOnlyOnTrack(field, car, gapS) ? "on-track" as const : "race" as const }),
     penaltyEffect: penaltyEffectOf(field, car, relation, gapS),
   };

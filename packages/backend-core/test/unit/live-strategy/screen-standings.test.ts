@@ -9,9 +9,9 @@ const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
 const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
 const cell = (text: string | null, confidence = 0.95) => text === null ? null : { text, confidence };
 
-type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer"> & { confidence?: number };
-const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, gapColor = null, offLap = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
-  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), gapColor, offLap, isPlayer,
+type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer"> & { confidence?: number };
+const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, pitStops = null, gapColor = null, offLap = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
+  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), pitStops: cell(pitStops), gapColor, offLap, isPlayer,
 });
 
 const forza = (ahead: RowText = {}, behind: RowText = {}): ScreenRow[] => [
@@ -60,12 +60,30 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
 describe("Forza board", () => {
   test("gives both neighbours, and not the leader's gap", () => {
     expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
-      gameId: "fm-2023", playerPosition: 9, playerPenalty: null,
+      gameId: "fm-2023", playerPosition: 9, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, penalty: null, offLap: null },
-        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, penalty: null, offLap: null },
+        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, penalty: null, pitStops: null, offLap: null },
+        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, penalty: null, pitStops: null, offLap: null },
       ],
     });
+  });
+
+  test("counts pit stops once two reads agree, and keeps the count through an unclear read", () => {
+    const { feed } = board("fm-2023", 9);
+    const shown = (ahead: string | null, me: string | null) => forza({ pitStops: ahead }).map((entry, index) => index === 2 ? { ...entry, pitStops: cell(me) } : entry);
+    const stops = (...reads: ScreenRow[][]) => {
+      const { playerPitStops, cars } = feed(...reads)!;
+      return [playerPitStops, cars[0]!.pitStops, cars[1]!.pitStops];
+    };
+    expect(stops(shown("0", "1"), shown("0", "1"))).toEqual([1, 0, null]);
+    expect(stops(shown("1", "1"))).toEqual([1, 0, null]);
+    expect(stops(shown("1", "1"))).toEqual([1, 1, null]);
+    expect(stops(shown(null, "117"), shown(null, "117"))).toEqual([1, 1, null]);
+  });
+
+  test("a stop count the reader was unsure of still counts when two reads agree", () => {
+    const rows = forza().map((entry) => ({ ...entry, pitStops: cell("0", 0.3) }));
+    expect(board("fm-2023", 9).feed(rows, rows)!.cars.map(({ pitStops }) => pitStops)).toEqual([0, 0]);
   });
 
   test("E5: one read is not enough", () => {

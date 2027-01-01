@@ -44,13 +44,13 @@ const lapNumber = z.int().min(0);
 export const raceEngineerLiveTools = {
   get_race_status: createTool({
     id: "get_race_status",
-    description: "Player's position, lap, race length, time left, flags and pit state.",
+    description: "Player's position, lap, race length, time left, flags, pit state and, when known, stops made.",
     inputSchema: z.object({}),
     execute: async (_input, context) => queryEngineer("get_race_status", {}, context?.requestContext),
   }),
   get_gaps: createTool({
     id: "get_gaps",
-    description: "One rival: gap, whether it is closing, laps to catch, and that car's lap times, pit state, tyres and penalty.",
+    description: "One rival: gap, whether it is closing, laps to catch, and that car's lap times, pit state, tyres, penalty and, when known, stops made.",
     inputSchema: z.object({
       target: target.default("next").describe("next (one place ahead in class), behind, leader, last-discussed, a driver name or a position number"),
     }),

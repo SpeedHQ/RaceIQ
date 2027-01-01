@@ -3,7 +3,7 @@
     "window": { "width": 1920, "height": 1080 },
     "region": { "x": 49, "y": 27, "width": 476, "height": 191 },
     "rows": { "top": 35, "height": 35, "step": 40, "count": 4 },
-    "columns": { "position": [1, 39], "name": [51, 235], "gap": [239, 343], "penalty": [348, 440] }
+    "columns": { "position": [1, 39], "name": [51, 235], "gap": [239, 343], "penalty": [348, 440], "pitStops": [443, 474] }
   },
   "ac-evo": {
     "window": { "width": 1280, "height": 720 },

@@ -42,6 +42,7 @@ pub struct Row {
     pub car_number: Option<OcrText>,
     pub gap_color: Option<GapColor>,
     pub penalty: Option<OcrText>,
+    pub pit_stops: Option<OcrText>,
     pub off_lap: Option<bool>,
     pub is_player: Option<bool>,
 }
@@ -88,18 +89,21 @@ impl Reader for Recognizer {
                 } else {
                     name.image
                 };
+                let mut number = |column: Option<Column>| {
+                    column.map_or(Ok(None), |column| {
+                        self.read(&board.cell(row, column).image, CellText::Number)
+                    })
+                };
+                let (car_number, pit_stops) =
+                    (number(columns.car_number)?, number(columns.pit_stops)?);
                 Ok(Row {
                     position: self.read(&position.image, CellText::Number)?,
                     name: self.read(&name, CellText::Name)?,
                     gap: self.read(&gap.image, CellText::Gap)?,
-                    car_number: match columns.car_number {
-                        Some(column) => {
-                            self.read(&board.cell(row, column).image, CellText::Number)?
-                        }
-                        None => None,
-                    },
+                    car_number,
                     gap_color,
                     penalty: penalty.transpose()?.flatten(),
+                    pit_stops,
                     off_lap,
                     is_player: player.map(|player| player == row),
                 })
