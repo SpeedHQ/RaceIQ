@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "4804d9698ff5b4e698125dc79f2adf71ce7ba877d42efb4cd071cf44ab7fd5b3"
+    "contentHash": "14c941f399deaf17aa90628515522922a622e871d18d2c5dff2c224b466d1f49"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -611,6 +611,7 @@
         "race.result-status",
         "race.safety-car-status",
         "race.safety-car-status-updated-at",
+        "race.screen-penalty",
         "race.session-summary.caution-flags",
         "race.session-summary.caution-laps",
         "race.session-summary.laps-complete",
@@ -49212,6 +49213,72 @@
       "valueType": "number",
       "dimensions": [
         "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "race.screen-penalty",
+      "label": "Screen Penalty",
+      "description": "The driver's own penalty on the game screen; null when the screen shows none.",
+      "parentId": "race",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "packetFields": [
+        "screenPenalty"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -119751,8 +119818,8 @@
     ]
   },
   "coverage": {
-    "normalizedPacketFields": 155,
-    "semanticVariables": 929,
+    "normalizedPacketFields": 156,
+    "semanticVariables": 930,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,

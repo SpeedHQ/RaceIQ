@@ -1362,9 +1362,9 @@ export class LiveTelemetryPipeline {
 
   private _publishPacket(packet: TelemetryPacket, adapter: ServerGameAdapter, detector: ILapDetector, currentSession: SessionState | null, frameTimeMs: number | undefined): void {
     this._screenStandings?.observe(packet);
-    packet.screenTotalLaps = this._screenStandings?.totalLaps ?? undefined;
+    packet.screenTotalLaps = this._screenStandings?.totalLaps ?? packet.screenTotalLaps;
     packet.screenPracticeTimeLeftS = this._screenStandings?.practiceTimeLeftS ?? undefined;
-    packet.screenTireCompound = this._screenStandings?.tireCompound ?? undefined;
+    packet.screenTireCompound = this._screenStandings?.tireCompound ?? packet.screenTireCompound;
     const strategyIdentityMatches = this._strategyMatches(packet, currentSession);
     this._observeStrategy(packet, adapter, strategyIdentityMatches);
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();

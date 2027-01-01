@@ -1,5 +1,5 @@
 import type { ScreenPenaltyReading } from "@raceiq/live-engineer-core/race-events/contracts";
-import type { ScreenCar, ScreenStandings, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { ScreenCar, ScreenPenalty, ScreenStandings, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { GapFilter } from "./gap-filter";
 import type { Side, ValidatedCar, ValidatedRead } from "./validate";
 import { NameVote, PenaltyVote, PitStopVote } from "./votes";
@@ -162,6 +162,12 @@ export class ScreenStandingsTracker {
     const playerPenalty = isFresh ? this.playerPenalty.penalty : null;
     const playerPitStops = isFresh ? this.playerPitStops.pitStops : null;
     return cars.length === 0 && playerPenalty === null ? null : { gameId, playerPosition, playerPenalty, playerPitStops, cars };
+  }
+
+  /** Null when it is not known whether the driver has a penalty. */
+  ownPenalty(nowMs: number): ScreenPenalty | "none" | null {
+    if (nowMs - this.lastReadAtMs > READ_EXPIRES_MS) return null;
+    return this.playerPenalty.penalty ?? (this.playerPenalty.isEmpty ? "none" : null);
   }
 
   /** Penalties of the player and the cars directly around them in the race; a car whose penalty is unclear is left out. */

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import type { ScreenRow, ScreenStandingsGame, ScreenStandingsSettings } from "@raceiq/shared/telemetry/live/screen-standings";
+import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
@@ -139,6 +140,26 @@ describe("Forza board", () => {
     practice("9:59 4");
     wait(12_000);
     expect([live.state.isPractice, live.practiceTimeLeftS]).toEqual([false, null]);
+  });
+
+  test("a frame keeps what was read before it, but nothing from another race", () => {
+    const { live, read, wait, drive } = board("fm-2023", 9);
+    const frame = { gameId: "fm-2023" as const, LapNumber: 3, RacePosition: 9, CurrentRaceTime: 100 };
+    drive({ CurrentRaceTime: 100 });
+    const own = forza().map((entry, index) => index === 2 ? row({ position: "9", name: "Me", gap: "--", isPlayer: true, penalty: "0.500 MI" }) : entry);
+    expect(live.recordedReading(frame)).toEqual({ totalLaps: null, tireCompound: null, penalty: null });
+    for (let reads = 0; reads < 2; reads++) {
+      wait(250, { CurrentRaceTime: 100 });
+      read(own, { laps: `${raceLap(frame)}/13`, tire: "S" });
+    }
+    const penalty = { kind: "distance" as const, value: 0.5, unit: "mi" as const };
+    expect(live.recordedReading(frame)).toEqual({ totalLaps: 13, tireCompound: "soft", penalty });
+    expect(live.recordedReading({ ...frame, RacePosition: 8 })).toEqual({ totalLaps: 13, tireCompound: "soft", penalty: null });
+    for (const other of [{ LapNumber: 2 }, { CurrentRaceTime: 1 }, { RacePosition: 0 }, { gameId: "ac-evo" as const }]) {
+      expect(live.recordedReading({ ...frame, ...other })).toBeNull();
+    }
+    drive({ LapNumber: 0, CurrentRaceTime: 0 });
+    expect(live.recordedReading({ ...frame, LapNumber: 0 })).toEqual({ totalLaps: null, tireCompound: null, penalty: null });
   });
 
   test("the tires change only after two reads show the same letter, and a pause forgets them", () => {

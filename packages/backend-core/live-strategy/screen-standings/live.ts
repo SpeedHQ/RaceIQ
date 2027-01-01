@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import {
   ScreenStandingsGameSchema,
-  type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenTireCompound, type ScreenStandingsSettings,
+  type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenTireCompound, type ScreenReading, type ScreenStandingsSettings,
 } from "@raceiq/shared/telemetry/live/screen-standings";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -42,6 +42,7 @@ interface LatestPacket {
   isLive: boolean;
   position: number;
   lap: number;
+  raceTimeS: number;
   atMs: number;
 }
 
@@ -60,6 +61,7 @@ function latestPacket(packet: TelemetryPacket, atMs: number): LatestPacket {
     isLive: packet.IsRaceOn === 1 && packet.RacePosition > 0 && (gameId !== "ac-evo" || isRaceSession(packet) === true),
     position: packet.RacePosition,
     lap: raceLap(packet),
+    raceTimeS: packet.CurrentRaceTime,
     atMs,
   };
 }
@@ -109,7 +111,10 @@ export class LiveScreenStandings {
     const next = latestPacket(packet, this.deps.now());
     this.packet = next;
     if (previous && makesReadsStale(previous, next)) this.tracker.clear();
-    if (previous && isAnotherRace(previous, next)) this.lapCount.clear();
+    if (previous && isAnotherRace(previous, next)) {
+      this.lapCount.clear();
+      this.tire.clear();
+    }
     const isOpen = this.refreshGate();
     if (isOpen && previous && needsNewRead(previous, next)) this.requestRead();
   }
@@ -249,6 +254,18 @@ export class LiveScreenStandings {
 
   get tireCompound(): ScreenTireCompound | null {
     return this.refreshGate() ? this.tire.compound : null;
+  }
+
+  /**
+   * What the recording keeps with a frame that `observe` has not seen yet. Null when the frame may belong to
+   * another race than the last read.
+   */
+  recordedReading(frame: Pick<TelemetryPacket, "gameId" | "LapNumber" | "RacePosition" | "CurrentRaceTime">): ScreenReading | null {
+    const { packet } = this;
+    if (!this.refreshGate() || !packet || frame.gameId !== packet.gameId || frame.RacePosition === 0) return null;
+    if (raceLap(frame) < packet.lap || frame.CurrentRaceTime < packet.raceTimeS) return null;
+    const penalty = frame.RacePosition === packet.position ? this.tracker.ownPenalty(this.deps.now()) : null;
+    return { totalLaps: this.lapCount.totalLaps, tireCompound: this.tire.compound, penalty };
   }
 
   get penalties(): ScreenPenaltyReading[] {

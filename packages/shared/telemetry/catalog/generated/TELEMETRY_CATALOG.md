@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8`
-- Content SHA-256: `4804d9698ff5b4e698125dc79f2adf71ce7ba877d42efb4cd071cf44ab7fd5b3`
+- Content SHA-256: `14c941f399deaf17aa90628515522922a622e871d18d2c5dff2c224b466d1f49`
 
 ## Coverage
 
@@ -545,6 +545,7 @@
 | `race.safety-car-status` | Safety Car Status | number | dimensionless | count | scalar |  |  |  |
 | `race.safety-car-status-updated-at` | Safety Car Status Updated At | number | dimensionless | count | scalar |  |  |  |
 | `race.scheduled-stops` | Scheduled Stops | number | dimensionless | count | scalar |  |  |  |
+| `race.screen-penalty` | Screen Penalty | number | unit:unitless | unitless | scalar |  |  |  |
 | `race.sector-flags` | Sector Flags | structured | dimensionless | code | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.caution-flags` | Results Num Caution Flags | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.caution-laps` | Results Num Caution Laps | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |

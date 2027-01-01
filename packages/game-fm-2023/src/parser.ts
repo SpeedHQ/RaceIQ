@@ -1,5 +1,6 @@
 import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { readScreenReading } from "./screen-reading";
 
 /**
  * Parse a Forza Motorsport "Dash" format UDP packet.
@@ -181,6 +182,7 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
 
     // Track ordinal (offset 327)
     trackId: buf.length >= 331 ? String(buf.readInt32LE(327)) : "",
+    ...readScreenReading(buf),
   };
 
   return packet;

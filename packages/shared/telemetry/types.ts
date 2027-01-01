@@ -3,6 +3,7 @@ import type { F1ExtendedData } from "./f1-2025";
 import type { KunosExtendedData } from "./kunos";
 import type { IRacingExtendedData } from "./iracing";
 import type { LMUExtendedData, LmuLiveContext } from "./lmu";
+import type { ScreenPenalty } from "./live/screen-standings";
 // fallow-ignore-next-line unused-type -- declaration emit names this type in the inferred type of lmuLapPacket in the backend
 export interface GT7ExtendedData {
   /** Packet-derived coarse session type. GT7 does not expose event identity. */
@@ -192,6 +193,8 @@ export interface TelemetryPacket {
   screenPracticeTimeLeftS?: number;
   /** Fitted tires that RaceIQ read from the game screen; the game does not send them. */
   screenTireCompound?: "soft" | "medium" | "hard" | "wet";
+  /** The driver's own penalty on the game screen; null when the screen shows none. */
+  screenPenalty?: ScreenPenalty | null;
   LapNumber: number; // u16
   RacePosition: number; // u8
 

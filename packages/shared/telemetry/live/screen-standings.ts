@@ -132,6 +132,14 @@ export type ScreenPenalty =
   | { kind: "drive-through" }
   | { kind: "distance"; value: number; unit: "mi" | "km" };
 
+/** What the game does not send and the recording keeps with its frames; a null value is not known. */
+export interface ScreenReading {
+  totalLaps: number | null;
+  tireCompound: ScreenTireCompound | null;
+  /** The driver's own penalty. */
+  penalty: ScreenPenalty | "none" | null;
+}
+
 export interface ScreenCar {
   position: number;
   name: string | null;

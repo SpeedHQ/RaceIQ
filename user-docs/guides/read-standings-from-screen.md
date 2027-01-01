@@ -1,6 +1,6 @@
 # Read the game screen (OCR)
 
-Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers. In Forza Motorsport it also reads how many pit stops each car has made. A car that the board marks as **DNF** is out of the race. From the top right of the game, RaceIQ also reads the number of laps in a race and the time left in practice, and from the bottom right the letter of the tires you have fitted: **S** soft, **M** medium, **H** hard or **W** wet. Forza Motorsport does not send these.
+Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers. In Forza Motorsport it also reads how many pit stops each car has made. A car that the board marks as **DNF** is out of the race. From the top right of the game, RaceIQ also reads the number of laps in a race and the time left in practice, and from the bottom right the letter of the tires you have fitted: **S** soft, **M** medium, **H** hard or **W** wet. Forza Motorsport does not send these. Your recordings keep the number of laps, your tires and your own penalties, so laps and race results show them later too.
 
 RaceIQ reads the board on your PC and keeps no images. The setting is off until you turn it on, separately for each game.
 

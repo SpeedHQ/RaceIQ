@@ -1,6 +1,7 @@
 import type { RaceResultClaimEvidence, RaceResultEvidence, RaceResultSourceStatus } from "@raceiq/shared/racing/results/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { derivePitLedger, type PitServiceSignals } from "./pit-ledger";
 import type { PitEvent, RaceSourceObservation, ResultClassification } from "./types";
@@ -57,14 +58,25 @@ function fastestGridLap(grid: readonly F1GridEntry[]): number | null {
   return fastest;
 }
 
-function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPacket["acc"]>, penaltyTime: number, sequence: number): PitEvent {
+function penaltyEvent(packet: TelemetryPacket, sequence: number, source: PitEvent["source"]): PitEvent {
   return {
     eventType: "penalty", sequence,
     lapNumber: positive(packet.LapNumber), elapsedSeconds: positive(packet.CurrentRaceTime),
     durationSeconds: null, service: "unknown", tyreChange: null,
-    fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked",
-    source: { channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown", penaltyTime },
+    fuelAdded: null, fuelBefore: null, fuelAfter: null, linkage: "linked", source,
   };
+}
+
+function accPenaltyEvent(packet: TelemetryPacket, acc: NonNullable<TelemetryPacket["acc"]>, penaltyTime: number, sequence: number): PitEvent {
+  return penaltyEvent(packet, sequence, { channel: "acc.penalty", penalty: acc.penalty, penaltyType: acc.penaltyType ?? "unknown", penaltyTime });
+}
+
+function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, sequence: number): PitEvent {
+  return penaltyEvent(packet, sequence, {
+    channel: "screen.penalty", penalty,
+    penaltyType: penalty.kind === "distance" ? `${penalty.value} ${penalty.unit}` : penalty.kind,
+    penaltyTime: penalty.kind === "time" ? penalty.seconds : 0,
+  });
 }
 
 export class RaceSourceAccumulator {
@@ -90,6 +102,7 @@ export class RaceSourceAccumulator {
   private penalties: PitEvent[] = [];
   private activePenalty = 0;
   private activePenaltyTime = 0;
+  private activeScreenPenalty: ScreenPenalty | null = null;
 
   private readonly gameId: GameId;
 
@@ -101,13 +114,14 @@ export class RaceSourceAccumulator {
     const index = this.packetCount++;
     this.addPitStatus(packet, index);
     if (this.gameId === "acc") this.addAccPenalty(packet, index);
+    this.addScreenPenalty(packet, index);
 
     const position = positive(packet.RacePosition);
     if (position != null) this.livePosition = position;
     if (packet.LapNumber != null && packet.LapNumber > 0 && packet.RacePosition != null && packet.RacePosition > 0) {
       this.lapPositions.set(packet.LapNumber, packet.RacePosition);
     }
-    const compound = packet.f1?.tyreCompound ?? packet.acc?.tireCompound;
+    const compound = packet.f1?.tyreCompound ?? packet.acc?.tireCompound ?? packet.screenTireCompound;
     if (this.tyreStrategy == null && compound != null && compound !== "") this.tyreStrategy = compound;
     this.fuelPerLap ??= positive(packet.acc?.fuelPerLap);
 
@@ -138,6 +152,16 @@ export class RaceSourceAccumulator {
     this.activePenaltyTime = penalty === this.activePenalty ? Math.max(this.activePenaltyTime, time) : time;
     this.activePenalty = penalty;
     if (penalty === 0) this.activePenaltyTime = 0;
+  }
+
+  /** An undefined penalty is unreadable, so the last one still counts. */
+  private addScreenPenalty(packet: TelemetryPacket, index: number): void {
+    const { screenPenalty } = packet;
+    if (screenPenalty === undefined) return;
+    const active = this.activeScreenPenalty;
+    const isLonger = screenPenalty?.kind === "time" && active?.kind === "time" && screenPenalty.seconds > active.seconds;
+    if (screenPenalty && (screenPenalty.kind !== active?.kind || isLonger)) this.penalties.push(screenPenaltyEvent(packet, screenPenalty, index + 1));
+    this.activeScreenPenalty = screenPenalty;
   }
 
   private addF1(packet: TelemetryPacket, position: number | null, index: number): void {
@@ -229,7 +253,7 @@ export class RaceSourceAccumulator {
         isFastestLap: this.isFastestLap == null ? null : "player-vs-f1.grid.bestLapTime",
         pitEvents: pitSignals ? `${this.gameId}-pit-transition` : null,
         positionChanges: positionChanges ? "TelemetryPacket.RacePosition at lap boundaries" : null,
-        penalties: this.penalties.length ? "acc.penalty transitions" : null,
+        penalties: this.penalties.length ? `${this.gameId === "acc" ? "acc" : "screen"}.penalty transitions` : null,
         tyreStrategy: tyreStrategy == null ? null : "initial-compound-only",
         fuelStrategy: fuelStrategy == null ? null : "initial-acc.fuelPerLap-only",
         resultReason: this.resultReason == null ? null : "f1.finalClassification.resultReason",
