@@ -10,10 +10,11 @@
 .dash-games a > span { font-size: var(--text-app-label); color: var(--dash-muted); }
 .home-dash .dash-games b { font-weight: var(--font-weight-medium); display: block; font-size: var(--text-app-subtext); color: var(--app-text); }
 
-.dash-laps { display: flex; align-items: end; height: 84px; margin-top: 12px; }
-.dash-laps > div { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: end; font-size: var(--text-app-label); color: var(--dash-muted); }
+.dash-panel:has(> .dash-laps) { display: flex; flex-direction: column; }
+.dash-laps { display: flex; align-items: stretch; flex: 1 0 84px; margin-top: 12px; container-type: size; }
+.dash-laps > div { flex: 1 1 0; display: flex; flex-direction: column; justify-content: end; font-size: var(--text-app-label); color: var(--dash-muted); }
 .dash-laps[data-dense] > div { min-width: 0; }
-.dash-laps i { margin-bottom: 5px; border-radius: 2px 2px 0 0; background: var(--dash-column); }
+.dash-laps i { flex: none; height: calc((100cqh - 1.45em - 5px) * var(--lap-height)); margin-bottom: 5px; border-radius: 2px 2px 0 0; background: var(--dash-column); }
 .dash-laps span { display: flex; justify-content: center; white-space: nowrap; }
 .dash-laps [data-invalid] i { background: repeating-linear-gradient(135deg, var(--dash-column-invalid) 0 3px, transparent 3px 6px); }
 .dash-laps [data-highlight] { color: var(--app-text); }

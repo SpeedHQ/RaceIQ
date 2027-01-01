@@ -31,9 +31,10 @@ function stopMark(stop: RaceLineStop, phase: string, lap: number | null): StopMa
 function stopMarks({ line, pit }: LiveStrategyState): StopMark[] {
   const { phase } = line.call;
   const marks = line.stops.map((stop) => stopMark(stop, phase, line.lap));
+  const lastLap = line.windows.every((shown) => shown.to === line.pitBy);
   if (line.pitBy != null) marks.push({
     id: "pit-by", position: line.pitBy + 1, kind: "next", detail: limiterText(pit?.limitedBy),
-    title: phase === "due" ? m.pit_call_this_lap() : m.race_timeline_pit_by({ lap: line.pitBy }),
+    title: phase === "due" ? m.pit_call_this_lap() : lastLap ? m.race_timeline_pit_by({ lap: line.pitBy }) : m.race_timeline_pit_lap({ lap: line.pitBy }),
   });
   if (line.finishLap != null) marks.push({ id: "finish", position: line.finishLap + 1, kind: "finish", title: m.common_finish(), detail: m.pit_timeline_lap({ lap: line.finishLap }) });
   return marks;

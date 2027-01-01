@@ -1,1 +1,8 @@
 @source "./src";
+
+@keyframes dot-flag-wave {
+  0% { transform: translateY(-1px); }
+  25% { transform: translateY(0); }
+  50% { transform: translateY(1px); }
+  75% { transform: translateY(0); }
+}

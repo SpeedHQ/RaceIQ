@@ -44,6 +44,20 @@ test("the pit call follows the player's own pit status, not another car's", asyn
   expect((await screen.findByTestId("pit-call")).dataset.phase).toBe("pit");
 });
 
+test("a car that lasts to the finish gets the finish flag instead of a pit call", async () => {
+  const lasts = { ...pit, raceLapsRemaining: 5, raceLapsRemainingSource: "laps", pitRequired: false, pitInLaps: null, limitedBy: null } as LivePitData;
+  const { unmount } = renderRouted(<PitCallCard view={view()} pit={lasts} />);
+  const call = await screen.findByTestId("pit-call");
+  expect(within(call).getByTestId("dot-flag")).toBeTruthy();
+  expect(call.textContent).toContain("Laps to go");
+  expect(call.textContent).not.toContain("Pit in");
+  unmount();
+  renderRouted(<PitCallCard view={view()} pit={{ ...lasts, pitRequired: true, pitInLaps: 3, limitedBy: "fuel", fuelLapsRemaining: 3 }} />);
+  const stop = await screen.findByTestId("pit-call");
+  expect(stop.textContent).toContain("Pit in");
+  expect(within(stop).queryByTestId("dot-flag")).toBeNull();
+});
+
 test("the list names now, the stop, the fuel limit and the finish", async () => {
   loadPlan();
   renderRouted(<RaceTimelineCard view={view()} pit={pit} />);

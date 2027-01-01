@@ -49,6 +49,9 @@
 - The **Live** page now has one layout for every game: delta, track map, sectors, fuel and tires, laps, the pit call and a race timeline fit on one screen without scrolling. Values that only some games send, such as tire temperatures and weather readings, car damage, race events and the opponent list in Le Mans Ultimate, are no longer on this page. Speed, gear, throttle and brake are no longer on this page either. The separate **Pit Crew** page for Forza Motorsport is gone.
 - The race timeline on the **Live** page marks the lap where your first tire reaches its cliff and the lap where it is dead, in games that send tire wear.
 - The **Live** page shows how many laps your fuel lasts and, in games that send tire wear, how many laps each tire has until its cliff and until it is dead. Tire compounds show as the same icon as on the Sessions page.
+- The pit call on the **Live** page shows a waving finish flag and the laps to go when your fuel and tires last to the end of the race.
+- The **Live** page shows the range of laps to pit in, on the pit call and on the race timeline, also when no race plan is loaded.
+- On the **Home** page, the **Laps this session** chart fills its card.
 - The desktop app opens where you left it, with the same window position and size.
 
 ### Fixes
