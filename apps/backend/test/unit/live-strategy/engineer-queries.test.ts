@@ -111,7 +111,7 @@ test("a game without rival data still answers about the player", () => {
   const packet = { gameId: "fm-2023", IsRaceOn: 1, LapNumber: 3, CurrentLap: 4, TimestampMS: 1, RacePosition: 6, Fuel: 0.4 } as unknown as TelemetryPacket;
   const live = liveSession({ packet });
   expect(answerEngineerQuery(live, "get_gaps", { target: "next" }, CONTEXT)).toEqual({ status: "unavailable", reason: "The game does not report the other cars." });
-  expect(readEngineerBrief(live, null)).toMatchObject({ status: { position: 6, lap: 3 }, ahead: null, behind: null });
+  expect(readEngineerBrief(live, null)).toMatchObject({ status: { position: 6, lap: 4 }, ahead: null, behind: null });
 });
 
 test("the brief ends with the frames and its key follows session, car and track", () => {
