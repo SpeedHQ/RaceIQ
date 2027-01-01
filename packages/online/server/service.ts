@@ -12,7 +12,8 @@ import { sendLap, type SendLapInput, type SendLapResult } from "./send-lap";
 import { OnlineStateStorage } from "./state-storage";
 import { notifyOnlineSync } from "./sync-events";
 import type { OnlineUploadContext } from "./upload-dispatch";
-import { createWorkerApi, type WorkerApi, type WorkerProfile, type WorkerUpload } from "./worker-api";
+import type { Profile, Upload } from "@speedhq/live-client";
+import { createWorkerApi, type WorkerApi } from "./worker-api";
 import { OLD_ONLINE_SESSION_SECRET, ONLINE_SESSION_SECRET, type DashboardSignInAttempt, type DashboardSignInCompletion } from "./worker-protocol";
 
 const POLICY_MAX_AGE_MS = 60 * 60_000;
@@ -62,7 +63,7 @@ export type RaceIqOnlineService = RaceIqOnlinePort & {
   isMutationContextCurrent(input: OnlineMutationContext): boolean;
   invalidateSourceBindings(): void;
   sendLap(input: SendLapInput, context: OnlineUploadContext, mayStart: () => boolean): Promise<SendLapResult>;
-  getUpload(uploadId: string, context: OnlineAccountContext): Promise<WorkerUpload>;
+  getUpload(uploadId: string, context: OnlineAccountContext): Promise<Upload>;
   removeLap(lapId: string, context: OnlineAccountContext): Promise<void>;
 };
 
@@ -230,7 +231,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     rememberChoice("setups", false);
   };
   /** `readRevision` is the state the answer was asked for; choices made since then win over it. */
-  const applyAccount = (me: WorkerProfile, readRevision = persisted.revision) => {
+  const applyAccount = (me: Profile, readRevision = persisted.revision) => {
     const before = JSON.stringify([persisted, invited, identity]);
     const choicesUnchanged = readRevision === persisted.revision;
     const { userId, avatarUrl, email, signedInWith, nameChosen, nextNameChangeAt } = me;
@@ -251,7 +252,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     }
     if (before !== JSON.stringify([persisted, invited, identity])) save();
   };
-  const adoptAccount = (token: string, me: WorkerProfile) => {
+  const adoptAccount = (token: string, me: Profile) => {
     if (persisted.profile?.userId !== me.userId) resetAccount();
     persisted.explicitlySignedOut = false;
     persisted.preferencePersistence = "unconfirmed";
@@ -273,7 +274,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
     }
   };
 
-  const fetchProfile = async (request: Effect.Effect<WorkerProfile, OnlineAdapterError>, isCurrent: () => boolean): Promise<WorkerProfile | null> => {
+  const fetchProfile = async (request: Effect.Effect<Profile, OnlineAdapterError>, isCurrent: () => boolean): Promise<Profile | null> => {
     try { return await Effect.runPromise(request); }
     catch (cause) {
       if (!isCurrent()) return null;

@@ -17,15 +17,15 @@ const refusal = (status: number, error: string) => Response.json({ error, messag
 function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string; trackId?: string; failure?: string } = {}) {
   const state = { row: { ...row, gameId: options.gameId ?? row.gameId, trackId: options.trackId ?? row.trackId } as OnlineUploadRow | null, now: Date.parse("2026-10-01T00:00:00Z"), revision: 1, fingerprint: "fp", prepared: 0, isSharing: true };
   const requests: { method: string; path: string; authorization: string | null; body: Record<string, unknown> | null }[] = [];
-  let onRequest = (_key: string): Response => Response.json({ id: "upload-1", status: "reserved", uploadUrl: "https://storage.test/file?signature=1", headers: {}, expiresAt: "2026-10-01T00:10:00Z" });
-  let onFile = (): Response => new Response(null);
+  let onRequest = (_key: string): Response => Response.json({ id: "upload-1", status: "reserved", expiresAt: "2026-10-01T00:10:00Z" });
+  let onFile = (): Response => waiting("upload-1");
   const fetcher = (async (address: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(address));
     const headers = new Headers(init?.headers);
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
     requests.push({ method: init?.method ?? "GET", path: url.host + url.pathname, authorization: headers.get("Authorization"), body });
-    if (url.host === "storage.test") return onFile();
-    return url.pathname.endsWith("/complete") ? waiting("upload-1") : onRequest(body.idempotencyKey);
+    if (url.pathname.endsWith("/file")) return onFile();
+    return onRequest(body.idempotencyKey);
   }) as typeof fetch;
   const api = createWorkerApi({ baseUrl: "https://leaderboard.test", fetch: fetcher });
   const storage: OnlineUploadStorage = {
@@ -61,23 +61,23 @@ function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string
   return {
     dispatch, state, requests,
     answer(next: typeof onRequest) { onRequest = next; },
-    storageAnswer(next: typeof onFile) { onFile = next; },
+    fileAnswer(next: typeof onFile) { onFile = next; },
     keys: () => requests.filter(({ body }) => body).map(({ body }) => String(body!.idempotencyKey)),
   };
 }
 
 describe("online upload dispatcher", () => {
-  test("sends the lap and keeps the session token away from file storage", async () => {
+  test("sends the lap and its recording to the server, signed in", async () => {
     const h = harness();
     expect(await h.dispatch(1)).toEqual({ status: "success", error: null });
     expect(h.state.row?.result).toBe("success");
     expect(h.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
-      "POST leaderboard.test/v1/uploads", "PUT storage.test/file", "POST leaderboard.test/v1/uploads/upload-1/complete",
+      "POST leaderboard.test/v1/uploads", "PUT leaderboard.test/v1/uploads/upload-1/file",
     ]);
     expect(h.requests[0]!.body).toMatchObject({ gameId: "ac-evo", carId: "Mazda MX-5", trackId: "Spa", layoutId: "GP", lapTimeMs: 90_000, bytes: 2 });
-    expect(h.requests.map(({ authorization }) => authorization)).toEqual(["Bearer session-token", null, "Bearer session-token"]);
+    expect(h.requests.map(({ authorization }) => authorization)).toEqual(["Bearer session-token", "Bearer session-token"]);
     expect((await h.dispatch(1)).status).toBe("skipped");
-    expect(h.requests).toHaveLength(3);
+    expect(h.requests).toHaveLength(2);
   });
 
   test("a lap slower than the driver's best on the board is final", async () => {
@@ -89,13 +89,13 @@ describe("online upload dispatcher", () => {
     expect(h.requests).toHaveLength(1);
   });
 
-  test("an upload interrupted after the link resumes with the same key", async () => {
+  test("an upload interrupted while the file is sent resumes with the same key", async () => {
     const h = harness();
-    h.storageAnswer(() => { throw new TypeError("connection lost"); });
+    h.fileAnswer(() => { throw new TypeError("connection lost"); });
     expect(await h.dispatch(1)).toMatchObject({ status: "retry", error: { code: "offline" } });
     expect(await h.dispatch(1)).toEqual({ status: "paused", error: null });
     h.state.now += 5 * 60_000;
-    h.storageAnswer(() => new Response(null));
+    h.fileAnswer(() => waiting("upload-1"));
     expect((await h.dispatch(1)).status).toBe("success");
     const [first, second] = h.keys();
     expect(second).toBe(first!);
@@ -103,22 +103,22 @@ describe("online upload dispatcher", () => {
 
   test("sharing switched off while a lap is sent cancels the upload without a wait, and it resumes later", async () => {
     const h = harness();
-    h.storageAnswer(() => { h.state.isSharing = false; throw new TypeError("connection lost"); });
+    h.fileAnswer(() => { h.state.isSharing = false; throw new TypeError("connection lost"); });
     expect(await h.dispatch(1)).toEqual({ status: "skipped", error: null });
     expect(h.state.row).toMatchObject({ result: null, retryAfter: null });
     h.state.isSharing = true;
-    h.storageAnswer(() => new Response(null));
+    h.fileAnswer(() => waiting("upload-1"));
     expect((await h.dispatch(1)).status).toBe("success");
     expect(new Set(h.keys()).size).toBe(1);
   });
 
   test("a recording that changed since the first try gets a new key", async () => {
     const h = harness();
-    h.storageAnswer(() => { throw new TypeError("connection lost"); });
+    h.fileAnswer(() => { throw new TypeError("connection lost"); });
     await h.dispatch(1);
     h.state.now += 5 * 60_000;
     h.state.fingerprint = "changed";
-    h.storageAnswer(() => new Response(null));
+    h.fileAnswer(() => waiting("upload-1"));
     expect((await h.dispatch(1)).status).toBe("success");
     expect(new Set(h.keys()).size).toBe(2);
   });
@@ -193,11 +193,11 @@ describe("online upload dispatcher", () => {
     expect(h.requests).toEqual([]);
   });
 
-  test("a lap beaten or deleted after the link is given is not sent", async () => {
+  test("a lap beaten or deleted after the upload is granted is not sent", async () => {
     const h = harness();
     h.answer(() => {
       h.state.row = null;
-      return Response.json({ id: "upload-1", status: "reserved", uploadUrl: "https://storage.test/file", headers: {}, expiresAt: "2026-10-01T00:10:00Z" });
+      return Response.json({ id: "upload-1", status: "reserved", expiresAt: "2026-10-01T00:10:00Z" });
     });
     expect(await h.dispatch(1)).toEqual({ status: "skipped", error: null });
     expect(h.requests).toHaveLength(1);

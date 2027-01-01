@@ -612,7 +612,7 @@ describe("leaving", () => {
 });
 
 describe("laps", () => {
-  test("a shared lap is sent, read back and removed, with the token kept from the storage address", async () => {
+  test("a shared lap is sent, read back and removed", async () => {
     const { start, sent } = await setup();
     const service = start();
     await signIn(service);
@@ -621,7 +621,7 @@ describe("laps", () => {
     const result = await service.sendLap(lap(), uploads, () => true);
     if (result.status !== "sent") throw new Error("Expected the lap to be sent");
     expect(result.upload.status).toBe("waiting");
-    expect(sent.filter((request) => request.url.includes("/storage/")).map((request) => request.authorization)).toEqual([null]);
+    expect(sent.filter(({ url }) => url.endsWith("/file")).map(({ authorization }) => authorization?.startsWith("Bearer "))).toEqual([true]);
     expect((await service.getUpload(result.upload.id, uploads)).status).toBe("waiting");
     await service.removeLap("lap", uploads);
   });
@@ -742,19 +742,6 @@ describe("the display name", () => {
     gate.release();
     expect(errorCode(await renaming)).toBe("stale_state");
     expect(await service.getState()).toMatchObject({ connection: { status: "signed_out" }, identity: null });
-  });
-
-  test("fields the server sends for the website only are ignored", async () => {
-    const { start } = await setup();
-    expect((await signIn(start())).identity).toEqual({ email: "e2e@example.com", signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null });
-  });
-
-  test("a server without names still signs in", async () => {
-    const { server, start } = await setup();
-    server.control({ olderServer: true });
-    expect((await signIn(start())).identity).toEqual({
-      email: null, signedInWithDiscord: true, nameChosen: false, nextNameChangeAt: null,
-    });
   });
 });
 

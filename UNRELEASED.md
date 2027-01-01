@@ -191,6 +191,7 @@
 ### Internal
 
 - `bun run dev` starts a fake RaceIQ Online server on this computer instead of using the hosted development server.
+- RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
 - Release builds sign the laps they share. Builds without the `RACEIQ_UPLOAD_SIGNING_KEY` release secret send them unsigned.
 - Recording tests no longer fail at random when a replay is faster than the disk.
 - RaceRoom is on in development builds only; release builds do not register the game.

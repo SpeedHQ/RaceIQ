@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Profile, Upload as UploadState, UploadRequest, UploadTicket } from "@speedhq/live-client";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const ACCEPTED_AT = "2026-01-01T00:00:00.000Z";
@@ -23,8 +24,6 @@ interface FakeOnlineSwitches {
   accountCheckFails: boolean;
   userId: string;
   policyVersion: string;
-  /** Answers `GET /v1/me` like a server from before names. */
-  olderServer: boolean;
   signedInWith: "discord" | "google";
   takenNames: string[];
   nextNameChangeAt: string | null;
@@ -37,8 +36,7 @@ export type FakeOnlineControl = Partial<FakeOnlineSwitches> & {
 };
 
 type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; shareSetups: boolean; chosenName: string | null };
-type Upload = { id: string; userId: string; status: "reserved" | "waiting"; sha256: string; bytes: number; stored: boolean };
-type UploadRequest = { idempotencyKey: string; lapTimeMs: number; bytes: number; sha256: string; setup?: { content: string; sha256: string }; appVersion: string };
+type Upload = { id: string; userId: string; status: "reserved" | "waiting" | "refused"; sha256: string };
 
 async function readBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -58,7 +56,7 @@ export async function startFakeOnlineServer() {
   const switches: FakeOnlineSwitches = {
     invited: true, signUpsOpen: true, uploadsPaused: false, offline: false, cancelSignIn: false, signInRefusal: null, accountBlocked: false, accountCheckFails: false,
     userId: "e2e-online-user", policyVersion: "2026-01",
-    olderServer: false, signedInWith: "discord", takenNames: [], nextNameChangeAt: null,
+    signedInWith: "discord", takenNames: [], nextNameChangeAt: null,
   };
   const requests: Record<string, number> = {};
   const drivers = new Map<string, Driver>();
@@ -79,20 +77,15 @@ export async function startFakeOnlineServer() {
     drivers.set(userId, driver);
     return driver;
   };
-  const profile = (userId: string) => {
+  const profile = (userId: string): Profile => {
     const { consent, sharing, shareSetups, chosenName } = driverOf(userId);
-    const older = { userId, displayName: chosenName ?? DISPLAY_NAME, avatarUrl: null, invited: switches.invited, consent, sharing };
-    return switches.olderServer ? older : {
-      ...older, shareSetups, email: "e2e@example.com", signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt,
-      // The real server also sends these for the website; RaceIQ ignores them.
-      channels: { youtube: null, twitch: { id: "1", name: "E2E Twitch channel", url: "https://www.twitch.tv/e2e" }, kick: null }, connectable: ["youtube", "twitch", "kick"],
+    return {
+      userId, displayName: chosenName ?? DISPLAY_NAME, avatarUrl: null, invited: switches.invited, consent, sharing, shareSetups, email: "e2e@example.com",
+      signedInWith: switches.signedInWith, nameChosen: chosenName !== null, nextNameChangeAt: switches.nextNameChangeAt,
     };
   };
-  const uploadAnswer = ({ id, status }: Upload) => ({ id, status, reason: null, rank: null });
-  const ticket = (upload: Upload) => ({
-    id: upload.id, status: "reserved", uploadUrl: `${origin}/storage/${upload.id}`,
-    headers: { "Content-Length": String(upload.bytes) }, expiresAt: new Date(Date.now() + 600_000).toISOString(),
-  });
+  const uploadAnswer = ({ id, status }: Upload): UploadState => ({ id, status, reason: status === "refused" ? "file_mismatch" : null, rank: null });
+  const ticket = ({ id }: Upload): UploadTicket => ({ id, status: "reserved", expiresAt: new Date(Date.now() + 600_000).toISOString() });
 
   const startSignIn = (url: URL, response: ServerResponse) => {
     const redirect = URL.parse(url.searchParams.get("redirectUri") ?? "");
@@ -155,17 +148,15 @@ export async function startFakeOnlineServer() {
     if (driver.consent?.termsVersion !== switches.policyVersion) return json(response, 403, { error: "consent_required" });
     if (!driver.sharing) return json(response, 403, { error: "sharing_off" });
     if (lap.lapTimeMs >= BEST_MS * 2) return json(response, 200, { status: "not_ranked", timeToBeatMs: BEST_MS });
-    const upload: Upload = { id: randomUUID(), userId, status: "reserved", sha256: lap.sha256, bytes: lap.bytes, stored: false };
+    const upload: Upload = { id: randomUUID(), userId, status: "reserved", sha256: lap.sha256 };
     uploads.set(lap.idempotencyKey, upload);
     json(response, 201, ticket(upload));
   };
-  const storeFile = async (id: string, request: IncomingMessage, response: ServerResponse) => {
-    const upload = [...uploads.values()].find((entry) => entry.id === id);
-    if (!upload || request.headers.authorization || createHash("sha256").update(await readBody(request)).digest("hex") !== upload.sha256) {
-      return json(response, 403, { error: "refused" });
-    }
-    upload.stored = true;
-    response.writeHead(200).end();
+  const receiveFile = async (upload: Upload, request: IncomingMessage, response: ServerResponse) => {
+    const sha256 = createHash("sha256").update(await readBody(request)).digest("hex");
+    if (upload.status !== "reserved") return json(response, 200, uploadAnswer(upload));
+    upload.status = sha256 === upload.sha256 ? "waiting" : "refused";
+    json(response, upload.status === "waiting" ? 202 : 200, uploadAnswer(upload));
   };
 
   const route = async (request: IncomingMessage, response: ServerResponse) => {
@@ -184,7 +175,7 @@ export async function startFakeOnlineServer() {
     if (name === "GET /v1/index.json") return json(response, 200, { generatedAt: ACCEPTED_AT, boards: [{ ...BOARD, entries: 1, bestMs: BEST_MS }] });
     if (name === `GET /v1/boards/${BOARD.boardId}.json`) return json(response, 200, { ...boardFile, rows: [{
       rank: 1, lapId: "e2e-lap", driver: { userId: switches.userId, displayName: DISPLAY_NAME, avatarUrl: null }, lapTimeMs: BEST_MS,
-      sectorTimesMs: null, gameVersion: "0.4.1", assists: null, acceptedAt: ACCEPTED_AT, hasRecording: true,
+      sectorTimesMs: null, gameVersion: "0.4.1", assists: null, aids: { ers: null, drs: null }, acceptedAt: ACCEPTED_AT, hasRecording: true,
     }] });
     if (name === "GET /v1/policy") return json(response, 200, {
       termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion,
@@ -197,8 +188,6 @@ export async function startFakeOnlineServer() {
       const { userIds } = await readJson<{ userIds: string[] }>(request);
       return json(response, 200, { gone: userIds.filter((id) => !drivers.has(id)) });
     }
-    const stored = /^PUT \/storage\/([^/]+)$/.exec(name)?.[1];
-    if (stored) return storeFile(stored, request, response);
 
     const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
     const userId = sessions.get(token);
@@ -223,15 +212,10 @@ export async function startFakeOnlineServer() {
     if (name === "PUT /v1/me/name") return setName(userId, request, response);
     if (name === "POST /v1/uploads") return requestUpload(userId, request, response);
     if (/^DELETE \/v1\/laps\/[^/]+$/.test(name)) return void response.writeHead(204).end();
-    const [, uploadId, complete] = /^(?:GET|POST) \/v1\/uploads\/([^/]+)(\/complete)?$/.exec(name) ?? [];
+    const [, uploadId, isFile] = /^(?:GET(?! .*\/file$)|PUT(?= .*\/file$)) \/v1\/uploads\/([^/]+)(\/file)?$/.exec(name) ?? [];
     const upload = [...uploads.values()].find((entry) => entry.id === uploadId && entry.userId === userId);
     if (!upload) return json(response, 404, { error: "not_found" });
-    if (complete) {
-      if (!upload.stored) return json(response, 409, { error: "file_missing" });
-      upload.status = "waiting";
-      return json(response, 202, uploadAnswer(upload));
-    }
-    json(response, 200, uploadAnswer(upload));
+    return isFile ? receiveFile(upload, request, response) : json(response, 200, uploadAnswer(upload));
   };
 
   const server = createServer((request, response) => {
