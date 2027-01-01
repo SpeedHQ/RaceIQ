@@ -103,7 +103,6 @@
 - On Windows, `bun run dev` no longer restarts the desktop app when a program only reads its native source files.
 - `bun run dev` starts a fake RaceIQ Online server on this computer instead of using the hosted development server.
 - RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
-- Release builds sign the laps they share. Builds without the `RACEIQ_UPLOAD_SIGNING_KEY` release secret send them unsigned.
 - Integration tests run on two CI runners, and a failed upload of their times no longer fails the job.
 - Code quality checks now run the same Fallow version on a developer's machine and in CI.
 - Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset, larger widgets, an Experiment widget, and Standings and Nearby in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.

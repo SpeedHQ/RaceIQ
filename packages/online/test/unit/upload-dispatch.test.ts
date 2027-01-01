@@ -54,7 +54,7 @@ function harness(options: { recording?: Uint8Array<ArrayBuffer>; gameId?: string
       return { gameId: options.gameId === "f1-2025" ? "f1-2025" : "ac-evo", trackId: options.trackId ?? row.trackId, carId: row.carId, lapId: 1, lapTimeMs: 90_000, ownerUserId: "owner", lapGuid: "guid", originalActivityId: "activity",
         sourceRevision: "revision", sourceKind: "native_capture", recording: options.recording ?? new Uint8Array([1, 2]), fingerprint: state.fingerprint, setup: null, isSourceCurrent: async () => true };
     },
-    sendLap: (input) => Effect.runPromise(sendLap(api, "session-token", input, "owner")).catch((cause) => {
+    sendLap: (input) => Effect.runPromise(sendLap(api, "session-token", input)).catch((cause) => {
       throw state.isSharing ? cause : new OnlineAdapterError("not_connected", true);
     }),
   }, storage, () => state.now);
