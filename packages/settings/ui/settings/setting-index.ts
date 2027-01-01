@@ -33,8 +33,7 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   ...KNOWN_GAME_IDS.map((game): SettingIndexEntry => ({
     id: `game-${game}`, section: "games", label: () => tryGetGame(game)?.displayName ?? game, help: m.games_desc, available: game === "gt7" ? "gt7" : game === "raceroom" ? "raceRoom" : undefined,
   })),
-  { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description },
-  { id: "tire-game", section: "games", label: inGroup(m.threshold_games_title, m.threshold_game_label) },
+  { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description, within: "game-iracing" },
   { id: "tire-compound", section: "games", label: m.threshold_compound_label },
   { id: "tire-custom-compound", section: "games", label: m.threshold_custom_compound_label },
   { id: "tire-cliff", section: "games", label: m.threshold_cliff_label },

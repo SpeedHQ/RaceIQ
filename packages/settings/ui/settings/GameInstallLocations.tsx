@@ -55,7 +55,7 @@ export function GameInstallLocation({ gameId, name, toggle }: {
 
   return (
     <div className="space-y-3">
-      <SettingRow id={`game-${gameId}`} label={name} help={<span role="status" className={status?.detected ? "text-status-success" : undefined}>{installStateText(gameInstall.install)}</span>}>
+      <SettingRow id="game-visible" label={name} help={<span role="status" className={status?.detected ? "text-status-success" : undefined}>{installStateText(gameInstall.install)}</span>}>
         {status && (
           <Button type="button" variant="app-ghost" aria-expanded={editing} aria-label={`${editLabel} ${m.game_install_folder({ game: name })}`} onClick={() => setEditing(!editing)}>
             {editLabel}

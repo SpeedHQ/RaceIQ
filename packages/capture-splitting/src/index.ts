@@ -36,7 +36,7 @@ const parseError = (e: unknown) => {
   );
 };
 const source = async function* (path: string, encoding: StoredEncoding, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
-  const input = encoding === "zstd" ? Readable.from(readStoredFile(path)) : createReadStream(path);
+  const input = encoding === "zstd" || encoding === "compact" ? Readable.from(readStoredFile(path)) : createReadStream(path);
   const stream = encoding === "gzip" ? input.pipe(createGunzip()) : input;
   const abort = () => stream.destroy(signal.reason instanceof Error ? signal.reason : new Error("Split interrupted"));
   signal.addEventListener("abort", abort, { once: true });
@@ -515,7 +515,8 @@ const verifySource = async (
   sourcePath: string, outputDirectory: string, manifest: PublishedManifest, onProgress: VerifyProgress | undefined, signal: AbortSignal,
 ): Promise<void> => {
   const sourceInfo = await stat(sourcePath);
-  if (sourceInfo.size !== manifest.sourceByteLength) throw new SplitFailure("VERIFY", "source byte length mismatch");
+  // The split records the stored size, and the source may be compressed after that.
+  if (sourceInfo.size !== manifest.sourceByteLength && !await storedFileHasDecodedLength(sourcePath, manifest.sourceByteLength)) throw new SplitFailure("VERIFY", "source byte length mismatch");
   const encoding = await readSourceEncoding(sourcePath, "VERIFY", "source is too short");
   const consumed = { bytes: 0 };
   const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, encoding, signal, consumed), { strict: true })[Symbol.asyncIterator]();

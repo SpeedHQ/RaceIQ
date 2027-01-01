@@ -12,6 +12,7 @@ import { zValidator } from "@hono/zod-validator";
 import { pickRecordingFolder, RecordingFolderPickerError } from "../../runtime/platform/recording-folder-picker";
 import { previewSessionCleanup, executeSessionCleanup, SessionCleanupBusyError } from "@raceiq/backend-core/session-capture/session-cleanup";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { isKeptAsIs } from "@raceiq/backend-core/session-capture/zstd-swap";
 import { getSessionDownsampleStatus, previewSessionDownsample, startSessionDownsample } from "@raceiq/backend-core/session-capture/session-downsample";
 import { RecordingMaintenanceBusyError, RecordingMaintenanceValidationError } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample";
@@ -42,6 +43,11 @@ async function forEachBounded<T>(items: readonly T[], visit: (item: T) => Promis
   await Promise.all(Array.from({ length: STORAGE_SCAN_CONCURRENCY }, async () => {
     for (const item of pending) await visit(item);
   }));
+}
+
+/** Counts a plain file that a compression pass could not shrink as compressed, because there is nothing left to do. */
+async function isStoredCompressed(path: string): Promise<boolean> {
+  return path.endsWith(".bin.gz") || await readStoredEncoding(path) !== "identity" || await isKeptAsIs(path);
 }
 
 const sessionCleanupRequestSchema: z.ZodType<SessionCleanupRequest> = z.union([
@@ -199,12 +205,14 @@ export const storageRoutes = new Hono()
       .filter((game) => game.isDirectory() && game.name !== "own" && game.name !== "others")
       .map((game) => ({ gameId: game.name, name: game.name, path: join(sessionsDir, game.name) }));
     const ownershipDirectories = (await scan(gameDirectories)).filter(({ name }) => name === "own" || name === "others");
-    const bundleDirectories = (await scan(ownershipDirectories)).filter(({ name }) => !name.endsWith(".opponent-index"));
-    await scan(bundleDirectories);
-    await forEachBounded(captureFiles, async ({ gameId, name, path }) => {
+    const isRecordingDirectory = ({ name }: StorageEntry): boolean => !name.endsWith(".opponent-index") && !name.endsWith(".staging");
+    const bundleDirectories = (await scan(ownershipDirectories)).filter(isRecordingDirectory);
+    // A split recording keeps its lap files one level deeper, below its session folder.
+    await scan((await scan(bundleDirectories)).filter(isRecordingDirectory));
+    await forEachBounded(captureFiles, async ({ gameId, path }) => {
       try {
         const { size } = await lstat(path);
-        tally(gameId, name.endsWith(".bin.gz") || ["gzip", "zstd"].includes(await readStoredEncoding(path)), size);
+        tally(gameId, await isStoredCompressed(path), size);
       } catch {
         /* skip */
       }
@@ -235,8 +243,8 @@ export const storageRoutes = new Hono()
   .post("/api/storage/compress", async (c) => {
     console.log("[Compressor] User triggered compression");
     try {
-      await runUserCompressionNow();
-      return c.json({ ok: true });
+      const incomplete = await runUserCompressionNow();
+      return incomplete ? c.json({ code: "MOVE_ACTIVE", error: incomplete }, 409) : c.json({ ok: true });
     } catch (error) {
       if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
       throw error;

@@ -92,7 +92,12 @@ enum BackendMessage {
     #[serde(rename = "raceiq-update-check")]
     UpdateCheck,
     #[serde(rename = "raceiq-desktop-set", rename_all = "camelCase")]
-    DesktopSet { keep_running_when_closed: bool },
+    DesktopSet {
+        keep_running_when_closed: Option<bool>,
+        start_at_login: Option<bool>,
+    },
+    #[serde(rename = "raceiq-pick-folder")]
+    PickFolder { directory: String },
     #[serde(rename = "raceiq-startup-waiting")]
     StartupWaiting,
     #[serde(rename = "raceiq-startup-resumed")]
@@ -266,7 +271,16 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                 Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&reader_app),
                 Ok(BackendMessage::DesktopSet {
                     keep_running_when_closed,
-                }) => set_keep_running(&reader_app, keep_running_when_closed),
+                    start_at_login,
+                }) => {
+                    if let Some(enabled) = keep_running_when_closed {
+                        set_keep_running(&reader_app, enabled);
+                    }
+                    if let Some(enabled) = start_at_login {
+                        set_start_at_login(&reader_app, enabled);
+                    }
+                }
+                Ok(BackendMessage::PickFolder { directory }) => pick_folder(&reader_app, directory),
                 Ok(BackendMessage::StartupWaiting) => {
                     let _ = send.send(Startup::Waiting);
                 }
@@ -351,7 +365,7 @@ fn show_startup_wait(app: &AppHandle) {
     }
 }
 
-/// `bun run dev:tauri` serves the dashboard from Vite so the debug host gets hot reload.
+/// `bun run dev` serves the dashboard from Vite so the debug host gets hot reload.
 fn dev_dashboard_url() -> Result<Option<Url>, String> {
     if !cfg!(debug_assertions) {
         return Ok(None);
@@ -427,6 +441,7 @@ fn send_desktop_prefs(app: &AppHandle) {
     let message = serde_json::json!({
         "type": "raceiq-desktop-prefs",
         "keepRunningWhenClosed": keep_running_when_closed,
+        "startAtLogin": crate::login_startup(app),
     });
     if let Err(error) = send(app, &message) {
         eprintln!("Unable to send desktop preferences: {error}");
@@ -441,6 +456,28 @@ pub fn set_keep_running(app: &AppHandle, enabled: bool) {
         eprintln!("Unable to save desktop close preference: {error}");
     }
     send_desktop_prefs(app);
+}
+
+pub fn set_start_at_login(app: &AppHandle, enabled: bool) {
+    if let Err(error) = crate::set_login_startup(app, enabled) {
+        eprintln!("Unable to change start at login: {error}");
+    }
+    send_desktop_prefs(app);
+}
+
+fn pick_folder(app: &AppHandle, directory: String) {
+    let mut dialog = app.dialog().file().set_directory(directory);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    let app = app.clone();
+    dialog.pick_folder(move |folder| {
+        let folder = folder.and_then(|folder| folder.into_path().ok());
+        let message = serde_json::json!({ "type": "raceiq-folder-picked", "directory": folder });
+        if let Err(error) = send(&app, &message) {
+            eprintln!("Unable to send the chosen folder: {error}");
+        }
+    });
 }
 
 pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
@@ -627,7 +664,8 @@ mod tests {
         assert!(matches!(
             message,
             BackendMessage::DesktopSet {
-                keep_running_when_closed: true
+                keep_running_when_closed: Some(true),
+                start_at_login: None,
             }
         ));
     }

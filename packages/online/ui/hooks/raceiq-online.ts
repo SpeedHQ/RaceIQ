@@ -1,7 +1,7 @@
 
 import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { CancelledError, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CancelSignInInput, ConnectInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferenceChange, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferenceChange, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "../../contracts/ui-host";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "../lib/raceiq-online-state-cache";
 import { isCurrentOnlineGeneration, isOnlineStateRevisionCurrent, isOptOut, isSignInUrl, OnlineTransportFailure } from "../lib/raceiq-online";
@@ -34,11 +34,24 @@ function useOnlineContext() {
 export function useOnlineHost(): OnlineUiHost {
   return useOnlineContext();
 }
+/** The desktop app has no tabs: its window hands every new page to the default browser. */
+const isDesktopApp = () => "isTauri" in window;
 function openBlankTab(): Window | null {
   let tab: Window | null = null;
   try { tab = window.open("about:blank", "_blank"); } catch { /* blocked */ }
   if (tab) tab.opener = null;
   return tab;
+}
+/** False when the address is not RaceIQ's sign-in page, or no window could show it. */
+function openSignInPage(authorizationUrl: string, authOrigin: string | null, popup: Window | null): boolean {
+  try {
+    const url = new URL(authorizationUrl);
+    if (!isSignInUrl(url, authOrigin)) return false;
+    if (isDesktopApp()) window.open(url.href, "_blank");
+    else if (!popup || popup.closed) return false;
+    else popup.location.replace(url.href);
+    return true;
+  } catch { return false; }
 }
 const transport = (error: unknown) => error instanceof OnlineTransportFailure ? error : new OnlineTransportFailure("backend_unreachable");
 
@@ -189,29 +202,25 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
     }
     update(session, { commandError: { code: "external_open_failed", retryable: false, retryAfter: null } });
   };
+  const isConnectBlocked = () => session.snapshot.accountHidden || session.snapshot.signOutPending || session.snapshot.mutations > 0;
+  const startSignIn = async (popup: Window | null): Promise<ConnectResult | undefined> => {
+    if (!context()) await refresh();
+    const ctx = context();
+    const result = ctx && await mutate(() => port.connect({ ...ctx, browserReturnTo: window.location.href }), { allowObservedConnect: true });
+    if (result?.ok && openSignInPage(result.authorizationUrl, host.authOrigin, popup)) return result;
+    popup?.close();
+    if (!result?.ok) return result;
+    await cancelUnopenedSignIn(result);
+    return undefined;
+  };
   const connect = async (): Promise<ConnectResult | undefined> => {
-    if (session.snapshot.accountHidden || session.snapshot.signOutPending || session.snapshot.mutations > 0) return undefined;
+    if (isConnectBlocked()) return undefined;
     if (!hasFreshState()) await refresh();
     if (!hasFreshState()) return undefined;
-    const popup = openBlankTab();
+    const popup = isDesktopApp() ? null : openBlankTab();
     update(session, { mutations: session.snapshot.mutations + 1 });
     try {
-      if (!context()) await refresh();
-      const ctx = context();
-      if (!ctx) { popup?.close(); return undefined; }
-      const input: ConnectInput = { ...ctx, browserReturnTo: window.location.href };
-      const result = await mutate(() => port.connect(input), { allowObservedConnect: true });
-      if (!result || !result.ok) { popup?.close(); return result; }
-      try {
-        const url = new URL(result.authorizationUrl);
-        if (!isSignInUrl(url, host.authOrigin) || !popup || popup.closed) throw new Error();
-        popup.location.replace(url.href);
-      } catch {
-        popup?.close();
-        await cancelUnopenedSignIn(result);
-        return undefined;
-      }
-      return result;
+      return await startSignIn(popup);
     } finally { update(session, { mutations: Math.max(0, session.snapshot.mutations - 1) }); }
   };
   const runCommand = async (request: (ctx: OnlineMutationContext) => Promise<OnlineCommandResult>, options?: { reportError?: boolean; worksOffline?: boolean }): Promise<OnlineCommandResult | undefined> => {

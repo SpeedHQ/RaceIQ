@@ -637,9 +637,10 @@ describe("session cleanup edge cases", () => {
     expect(result.cleanedSessionIds).toEqual([]);
     expect(existsSync(path)).toBe(true);
   });
-  test("keeps queued split source unchanged during manual compression", async () => {
-    const path = capturePath("queued-source.bin");
-    writeFileSync(path, Buffer.from("queued source"));
+  test.each(["queued", "splitting", "verifying", "publishing"] as const)("keeps the source of a %s split unchanged during manual compression", async (status) => {
+    const path = capturePath(`${status}-source.bin`);
+    const source = Buffer.from("split source ".repeat(1_000));
+    writeFileSync(path, source);
     const sessionId = await createSession({ rawFile: path });
     await db.insert(sessionCaptureSplitJobs).values({
       sessionId,
@@ -647,13 +648,12 @@ describe("session cleanup edge cases", () => {
       pendingSourceRevision: "revision",
       sourcePath: path,
       stagingPath: null,
-      status: "queued",
+      status,
     }).run();
 
     await runUserCompressionNow();
 
-    expect(existsSync(path)).toBe(true);
-    expect(existsSync(`${path}.gz`)).toBe(false);
+    expect(readFileSync(path)).toEqual(source);
     expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile).toBe(path);
   });
   test("deletes shared raw source and bundle only after final session reference", async () => {
