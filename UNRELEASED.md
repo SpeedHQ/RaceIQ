@@ -47,6 +47,7 @@
 - Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.
 - On the **Tracks** page, your best lap time is now above the map, and **Review best lap** and **Open track** are at the top right of the card.
 - The **Live** page now has one layout for every game: delta, track map, sectors, inputs, laps, the pit call and a race timeline fit on one screen without scrolling. Values that only some games send, such as tire and weather readings, car damage, race events and the opponent list in Le Mans Ultimate, are no longer on this page. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The race timeline on the **Live** page marks the lap where your first tire reaches its cliff and the lap where it is dead, in games that send tire wear.
 - The desktop app opens where you left it, with the same window position and size.
 
 ### Fixes

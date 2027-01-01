@@ -66,6 +66,23 @@ test("the line marks the fuel limit only when the fuel ends before the finish", 
   expect(track()).toContain("Fuel limit");
 });
 
+test("the timeline shows the cliff and dead laps of the first tire, also when they come after the finish", async () => {
+  loadPlan();
+  const tireEstimates = { toCliff: [6, 3, 5, 5], toDead: [20, 12, 18, 18], wearPerLap: [0.02, 0.04, 0.03, 0.03] };
+  renderRouted(<RaceTimelineCard view={view()} pit={{ ...pit, tireEstimates } as LivePitData} />);
+  expect((await screen.findByTestId("race-timeline-cliff")).textContent).toContain("Lap 6");
+  expect(screen.getByTestId("race-timeline-dead").textContent).toContain("Lap 15");
+  expect(rows("tire-cliff")[0]).toContain("Lap 6");
+  expect(rows("tire-dead")[0]).toContain("Lap 15");
+});
+
+test("tires without a wear rate have no marks", async () => {
+  loadPlan();
+  renderRouted(<RaceTimelineCard view={view()} pit={pit} />);
+  await screen.findByTestId("race-timeline");
+  expect([...rows("tire-cliff"), ...rows("tire-dead")]).toEqual([]);
+});
+
 test("without a plan the timeline says so and leaves the race plan button to the header", async () => {
   renderRouted(<><RacePlanControls view={view()} pit={pit} /><RaceTimelineCard view={view()} pit={pit} /></>);
   const card = await screen.findByTestId("race-timeline");

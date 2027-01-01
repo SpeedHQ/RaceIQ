@@ -11,7 +11,7 @@ const pit = (overrides: Partial<LivePitData> = {}) => ({
 const pitWindow = (state: AdaptivePitWindow["state"], earliestLap = 4, latestLap = 5) => ({ state, earliestLap, latestLap }) as AdaptivePitWindow;
 const line = (overrides: Partial<RaceLineInput> = {}) => buildRaceLine({
   lap: 3, lapShare: 0.5, race: true, inPit: false, refuels: true, pit: pit(), pitFuelUnit: "tankFraction", plan: racePlan(), planFuel: 0.3,
-  execution: execution(), pitStops: [], window: pitWindow("upcoming"), ...overrides,
+  execution: execution(), pitStops: [], window: pitWindow("upcoming"), tireCliffLaps: null, tireDeadLaps: null, ...overrides,
 });
 const lastStint = { lap: 7, window: null, execution: execution({ currentPlanStintIndex: 1, stops: [pitStop()], remainingStopLaps: [] }) };
 
@@ -82,6 +82,11 @@ test("a long race keeps every stop in order", () => {
   const result = line({ plan, execution: execution({ remainingStopLaps: [24, 48, 72, 96] }) });
   expect(result.stops.map(({ lap, state }) => [lap, state])).toEqual([[24, "next"], [48, "later"], [72, "later"], [96, "later"]]);
   expect(result.end).toBe(121);
+});
+
+test("the tire limits are where the first tire reaches each threshold, and the current lap once it has", () => {
+  expect(line({ tireCliffLaps: 2, tireDeadLaps: 4.6 }).tireLimits).toEqual([{ kind: "cliff", position: 5.5, lap: 5 }, { kind: "dead", position: 8.1, lap: 8 }]);
+  expect(line({ tireCliffLaps: 0, tireDeadLaps: null }).tireLimits).toEqual([{ kind: "cliff", position: 3.5, lap: 3 }]);
 });
 
 test("crowded labels use the second row, then only the next stop keeps its label", () => {
