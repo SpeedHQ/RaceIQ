@@ -3,6 +3,7 @@
 - The desktop app is now the only version of RaceIQ for Windows, macOS and Linux; the browser version continues only as a Docker image. If you still use the browser version on Windows, installing the update replaces it with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
 - Older versions of RaceIQ cannot open recordings compressed by this version, or F1 25 sessions, which it converts in the background after the update. F1 25 laps you export can still be imported there.
 - The generated lap report (**Analyse Lap**) is gone. Ask **AI chat** about the lap instead.
+- **Export CSV** in Analyse is gone. Exporting a recording still works.
 - The **Community Leaderboard** times in a track's **Laps** tab are gone. The tab now shows your own stats and laps only.
 - The **Pit Crew** page for Forza Motorsport, Forza spec tables, car comparison, F1 team profiles and tire temperature guides are gone. Corner advice moved from a track's **Guides** tab to **Info**.
 
@@ -53,6 +54,7 @@
 - The **Live** page shows the range of laps to pit in, on the pit call and on the race timeline, also when no race plan is loaded.
 - On the **Home** page, the **Laps this session** chart fills its card.
 - The desktop app opens where you left it, with the same window position and size.
+- Exported recordings include your driver name in `manifest.json`. Recordings you imported from someone else do not get your name.
 
 ### Fixes
 

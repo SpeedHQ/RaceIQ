@@ -122,6 +122,8 @@ interface ManifestEntry {
   carName: string;
   trackName: string;
   createdAt: string;
+  /** Absent for other people's sessions, when no name is set, and in older archives. */
+  driverName?: string;
   /** Explicit retention state; absent means legacy/unknown. */
   opponentRetention?: "retained" | "removed" | "not-recorded";
   opponentCompanionFile?: string;
@@ -1027,6 +1029,7 @@ async function exportCaptureSession(
 export async function buildLapsZip(
   lapIds: number[],
   options?: { opponentLap: string; opponentRevision: string },
+  driverName = "",
 ): Promise<{ bytes: Uint8Array; manifest: LapsZipManifest }> {
   const wanted = new Set(lapIds);
   const allRows = await getLapsRaw();
@@ -1053,7 +1056,7 @@ export async function buildLapsZip(
     }
     if (!exported) continue;
     Object.assign(files, exported.members);
-    entries.push(exported.entry);
+    entries.push(driverName && rows[0]!.sessionOwnership === "mine" ? { ...exported.entry, driverName } : exported.entry);
   }
   if (entries.length === 0) {
     throw new Error("None of the selected laps have a raw capture available to export");

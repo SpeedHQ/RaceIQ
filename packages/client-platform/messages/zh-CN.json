@@ -810,7 +810,6 @@
   "analyse_search_laps_placeholder": "搜索单圈...",
   "analyse_car_setup_button": "赛车设置",
   "analyse_guide_button": "指南",
-  "analyse_export_csv_button": "导出 CSV",
   "analyse_export_import_button": "导出 / 导入",
   "analyse_import_result_title": "导入完成",
   "analyse_import_packets_label": "数据包",
