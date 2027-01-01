@@ -98,6 +98,15 @@ test("a cleared, longer or different penalty is new, a shorter one is not", () =
   expect(step([car()])).toHaveLength(1);
 });
 
+test("your time penalty is called with what was added, not with the total", () => {
+  const step = race();
+  const player = (seconds: number) => [car({ role: "player", position: 9, carKey: null, penalty: { kind: "time", seconds } })];
+  expect(step(player(0.5))).toEqual([{ role: "player", kind: "time", seconds: 0.5 }]);
+  expect(step(player(2.3))).toEqual([{ role: "player", kind: "time", seconds: 1.8 }]);
+  expect(step(player(2.3))).toEqual([]);
+  expect(step(player(1))).toEqual([]);
+});
+
 test("a distance that counts down is called once, without its amount", () => {
   const step = race();
   const distance = (value: number) => [{ role: "player", position: 9, carKey: null, penalty: { kind: "distance", value, unit: "km" } }] as const;
@@ -108,7 +117,8 @@ test("a distance that counts down is called once, without its amount", () => {
 test.each([
   [{ role: "ahead", kind: "time", seconds: 5 }, "Time penalty for the car ahead: five seconds."],
   [{ role: "behind", kind: "drive-through", seconds: null }, "The car behind has a drive-through penalty."],
-  [{ role: "player", kind: "distance", seconds: null }, "You have a penalty."],
+  [{ role: "player", kind: "distance", seconds: null }, "You have a penalty. Try to keep it clean."],
+  [{ role: "player", kind: "time", seconds: 2 }, "You got a time penalty: two seconds. Try to keep it clean."],
 ])("says %j", (payload, text) => {
   expect(renderRaceEngineerEvent({ eventKey: "standings-penalty", family: "Penalties", payload } as unknown as RaceEventV1)?.text).toBe(text);
 });

@@ -228,7 +228,7 @@ export const nl: CalloutLocale = {
     ? ["Één incidentpunt over tot de limiet.", "Voorzichtig, nog één incidentpunt over."]
     : [`${capitalize(remaining)} incidentpunten over tot de limiet.`, `Voorzichtig, nog ${remaining} incidentpunten over.`],
   standingsPenalty: {
-    player: { time: (amount) => [`Je hebt een tijdstraf: ${amount}.`], driveThrough: ["Je hebt een drive-through."], generic: ["Je hebt een straf."] },
+    player: { time: (amount) => [`Je hebt een tijdstraf gekregen: ${amount}. Probeer het netjes te houden.`], driveThrough: ["Je hebt een drive-through-straf. Probeer het netjes te houden."], generic: ["Je hebt een straf. Probeer het netjes te houden."] },
     ahead: { time: (amount) => [`Tijdstraf voor de auto voor je: ${amount}.`], driveThrough: ["De auto voor je heeft een drive-through."], generic: ["De auto voor je heeft een straf."] },
     behind: { time: (amount) => [`Tijdstraf voor de auto achter je: ${amount}.`], driveThrough: ["De auto achter je heeft een drive-through."], generic: ["De auto achter je heeft een straf."] },
   },

@@ -58,6 +58,8 @@ export class ScreenStandingsService {
   private editTimer: Fiber.Fiber<void> | null = null;
   private problem: ScreenStandingsProblem | null = null;
   private shellSeenAtMs = -Infinity;
+  private loggedState: string | null = null;
+  private isReadLogged = false;
   private readonly now: () => number;
 
   private readonly deps: ScreenStandingsServiceDeps;
@@ -110,6 +112,7 @@ export class ScreenStandingsService {
     const gameId = live.gameId ?? this.deps.runningGame();
     const { edit } = this;
     const settings = this.deps.settings();
+    this.logState(gameId, live);
     return {
       gameId,
       capture: live.capture,
@@ -121,8 +124,23 @@ export class ScreenStandingsService {
     };
   }
 
-  read(read: ScreenStandingsRead): Promise<{ capture: boolean }> {
-    return this.deps.live.read(read);
+  async read(read: ScreenStandingsRead): Promise<{ capture: boolean }> {
+    const answer = await this.deps.live.read(read);
+    if (!this.isReadLogged) {
+      this.isReadLogged = true;
+      const { sequence, capturedAgoMs, rows, lapCount, tire } = read;
+      console.log(`[OCR] First read: ${JSON.stringify({ sequence, capturedAgoMs, rows: rows.length, lapCount, tire, ...answer })}`);
+    }
+    return answer;
+  }
+
+  /** The desktop app asks for the config all the time, so a missing line means that it does not. */
+  private logState(gameId: ScreenStandingsGame | null, live: ScreenStandingsLiveState): void {
+    const state = `${this.stateOf(gameId, live)} (game ${gameId}, capture ${live.capture}, problem ${this.problem})`;
+    if (state === this.loggedState) return;
+    this.loggedState = state;
+    this.isReadLogged = false;
+    console.log(`[OCR] ${state}`);
   }
 
   async status(askedGameId: ScreenStandingsGame | null): Promise<ScreenStandingsStatus> {

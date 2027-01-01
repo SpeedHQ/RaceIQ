@@ -55,6 +55,10 @@ interface StandingsPenaltyState { player: ScreenPenalty | null; cars: CalledPena
 const isNewPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): boolean =>
   called?.kind !== shown.kind || (called.kind === "time" && shown.kind === "time" && shown.seconds > called.seconds);
 
+/** The screen shows the total of all time penalties. */
+const addedPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): ScreenPenalty =>
+  called?.kind === "time" && shown.kind === "time" ? { ...shown, seconds: Math.round((shown.seconds - called.seconds) * 1000) / 1000 } : shown;
+
 /** Overtaking swaps places with the player, so a car without a known name or number is followed by its place. */
 const followOvertake = (state: StandingsPenaltyState, position: unknown): void => {
   if (!finite(position)) return;
@@ -77,26 +81,26 @@ const calledCar = (cars: readonly CalledPenalty[], reading: ScreenPenaltyReading
     cars.find((car) => isRespelled(car, reading));
 };
 
-/** Remembers what is shown and returns whether the driver has not heard it yet. */
-const rememberPenalty = (state: StandingsPenaltyState, reading: ScreenPenaltyReading): boolean => {
+/** Remembers what is shown and returns what the driver has not heard yet: what was added for them, the total for another car. */
+const rememberPenalty = (state: StandingsPenaltyState, reading: ScreenPenaltyReading): ScreenPenalty | null => {
   const { role, carKey, position, penalty } = reading;
   if (role === "player") {
-    const isNew = penalty !== null && isNewPenalty(state.player, penalty);
+    const called = state.player;
     state.player = penalty;
-    return isNew;
+    return penalty !== null && isNewPenalty(called, penalty) ? addedPenalty(called, penalty) : null;
   }
   const called = calledCar(state.cars, reading);
   if (penalty === null) {
     state.cars = state.cars.filter((car) => car !== called);
-    return false;
+    return null;
   }
   if (!called) {
     state.cars.push({ carKey, position, penalty });
-    return true;
+    return penalty;
   }
   const isNew = isNewPenalty(called.penalty, penalty);
   Object.assign(called, { carKey: carKey ?? called.carKey, position, penalty });
-  return isNew;
+  return isNew ? penalty : null;
 };
 
 export const standingsPenaltyFromScreen = defineHandler({
@@ -107,9 +111,9 @@ export const standingsPenaltyFromScreen = defineHandler({
   run({ frame, context }, state, emit) {
     followOvertake(state, frame.ok("race.race-position"));
     for (const reading of context.screenPenalties ?? []) {
-      const { role, penalty } = reading;
-      if (!rememberPenalty(state, reading) || penalty === null) continue;
-      emit("standings-penalty", { role, kind: penalty.kind, seconds: penalty.kind === "time" ? penalty.seconds : null }, ["race.race-position"]);
+      const penalty = rememberPenalty(state, reading);
+      if (penalty === null) continue;
+      emit("standings-penalty", { role: reading.role, kind: penalty.kind, seconds: penalty.kind === "time" ? penalty.seconds : null }, ["race.race-position"]);
     }
   },
 });
