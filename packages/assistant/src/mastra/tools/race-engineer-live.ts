@@ -44,7 +44,7 @@ const lapNumber = z.int().min(0);
 export const raceEngineerLiveTools = {
   get_race_status: createTool({
     id: "get_race_status",
-    description: "Player's position, lap, race length, time left, flags, pit state and, when known, stops made.",
+    description: "Player's position, lap, race length, time left, flags, pit state and, when known, tyre compound and stops made.",
     inputSchema: z.object({}),
     execute: async (_input, context) => queryEngineer("get_race_status", {}, context?.requestContext),
   }),

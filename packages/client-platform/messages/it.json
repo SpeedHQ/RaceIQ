@@ -2719,7 +2719,7 @@
   "settings_standings_edit_waiting": "Apertura del riquadro nel gioco...",
   "settings_standings_edit_open": "Allinea il riquadro alla classifica in {game}, poi seleziona \"Salva\" nel gioco.",
   "settings_standings_edit_error": "Impossibile raggiungere RaceIQ. Riprova.",
-  "settings_standings_edit_help_forza": "Mostra la mini classifica e imposta l'intervallo su tempo. Metti il riquadro grande sulla classifica e quello piccolo sul conteggio giri, tipo 4/13. Trascina un angolo per ridimensionare. Tasti: Tab cambia riquadro, frecce spostano, Shift+frecce ridimensionano.",
+  "settings_standings_edit_help_forza": "Mostra la mini classifica e imposta l'intervallo sul tempo. Metti il riquadro grande sulla classifica, uno piccolo sul conteggio giri, tipo 4/13, e uno sulla lettera della gomma. Trascina un angolo per ridimensionare. Tasti: Tab cambia riquadro, frecce spostano, Shift+frecce ridimensionano.",
   "settings_standings_edit_help_evo": "Mostra la pagina Realtime Leaderboard. Trascina il riquadro sulla classifica o trascina un angolo per ridimensionarlo. Lascia lo spazio a destra per le penalità. Tasti: frecce per spostare, Maiusc+frecce per ridimensionare.",
   "settings_standings_reset": "Reimposta",
   "settings_standings_testing": "Prova in corso...",

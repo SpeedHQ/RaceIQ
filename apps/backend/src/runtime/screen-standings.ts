@@ -3,7 +3,7 @@ import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-s
 import { ScreenStandingsService, type ScreenStandingsLivePort } from "@raceiq/backend-core/live-strategy/screen-standings/service";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { didSettingsLoadFail, loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
-import { type ScreenStandingsGameSettings, ScreenStandingsGameSchema, type ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
+import { type ScreenStandingsRegions, ScreenStandingsGameSchema, type ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { createScreenStandingsRoutes } from "@raceiq/settings/server";
 import { isTrustedLocalRequest } from "./http-access";
 
@@ -19,7 +19,7 @@ export function setScreenStandingsWorker(port: ScreenStandingsLivePort | null): 
 
 const livePort = (): ScreenStandingsLivePort => worker && getRemoteLivePipeline()?.state.session ? worker : thisThread;
 
-function saveRegions(gameId: ScreenStandingsGame, regions: Pick<ScreenStandingsGameSettings, "region" | "lapRegion">): void {
+function saveRegions(gameId: ScreenStandingsGame, regions: ScreenStandingsRegions): void {
   const settings = loadSettings({ syncLaunchOnLogin: false });
   if (didSettingsLoadFail()) throw new Error("The settings file could not be read, so the board area was not stored");
   const { screenStandings } = settings;

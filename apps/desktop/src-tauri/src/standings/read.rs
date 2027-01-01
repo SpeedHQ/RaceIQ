@@ -1,9 +1,9 @@
 //! Turns one picture of the board into the read that the backend validates.
 
 use super::colors::{self, GapColor};
-use super::layout::{Board, Cell, Column, Game};
+use super::layout::{Board, Cell, Column, Game, Hud, HudPart};
 use super::recognize::{CellText, OcrText, Recognizer};
-use image::RgbImage;
+use image::{Rgb, RgbImage};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -16,6 +16,8 @@ pub struct Read {
     rows: Vec<Row>,
     /// Such as `4/13`.
     lap_count: Option<OcrText>,
+    /// The letter of the fitted compound.
+    tire: Option<OcrText>,
 }
 
 impl Read {
@@ -24,7 +26,7 @@ impl Read {
         sequence: u64,
         captured_ago: std::time::Duration,
         rows: Vec<Row>,
-        lap_count: Option<OcrText>,
+        [lap_count, tire]: Hud<OcrText>,
     ) -> Self {
         let captured_ago_ms = captured_ago.as_millis().try_into().unwrap_or(u64::MAX);
         Self {
@@ -34,6 +36,7 @@ impl Read {
             captured_ago_ms,
             rows,
             lap_count,
+            tire,
         }
     }
 }
@@ -55,7 +58,7 @@ pub struct Row {
 pub trait Reader {
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String>;
 
-    fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String>;
+    fn hud(&mut self, part: HudPart, image: &RgbImage) -> Result<Option<OcrText>, String>;
 }
 
 /// Practice shows the time left and then the lap. The model sees no space between them, but seconds
@@ -69,13 +72,46 @@ fn lap_after_time(mut text: String) -> String {
     text
 }
 
+/// Only the compound's letter: the model can take the ring around it for a part of it.
+fn inside_ring(image: &RgbImage) -> RgbImage {
+    const RADIUS: f32 = 0.3;
+    const MARGIN: f32 = 0.15;
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let (left, top) = ((width * MARGIN) as u32, (height * MARGIN) as u32);
+    RgbImage::from_fn(
+        image.width() - 2 * left,
+        image.height() - 2 * top,
+        |x, y| {
+            let (x, y) = (x + left, y + top);
+            let across = (x as f32 + 0.5) / width - 0.5;
+            let down = (y as f32 + 0.5) / height - 0.5;
+            if across.hypot(down) <= RADIUS {
+                *image.get_pixel(x, y)
+            } else {
+                Rgb([0; 3])
+            }
+        },
+    )
+}
+
 impl Reader for Recognizer {
-    fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String> {
-        let count = self.read(image, CellText::LapCounter)?;
-        Ok(count.map(|count| OcrText {
-            text: lap_after_time(count.text),
-            ..count
-        }))
+    fn hud(&mut self, part: HudPart, image: &RgbImage) -> Result<Option<OcrText>, String> {
+        match part {
+            HudPart::LapCounter => {
+                let count = self.read(image, CellText::LapCounter)?;
+                Ok(count.map(|count| OcrText {
+                    text: lap_after_time(count.text),
+                    ..count
+                }))
+            }
+            HudPart::Tire => {
+                let letter = self.read(&inside_ring(image), CellText::Tire)?;
+                Ok(letter.map(|letter| OcrText {
+                    text: letter.text.to_uppercase(),
+                    ..letter
+                }))
+            }
+        }
     }
 
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String> {

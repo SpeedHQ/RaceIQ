@@ -51,6 +51,8 @@ export interface EngineerRaceStatus {
   penalty?: EngineerPenalty | null;
   /** Stops the player has made, when the standings board counts them. */
   pitStops?: number | null;
+  /** The fitted tyres, when they were read from the game screen. */
+  tyreCompound?: string;
   sessionType: string | null;
   position: number | null;
   classPosition: number | null;

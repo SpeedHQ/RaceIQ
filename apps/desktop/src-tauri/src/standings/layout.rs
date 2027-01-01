@@ -36,12 +36,43 @@ pub struct Layout {
     pub region: PixelRect,
     pub rows: Rows,
     pub columns: Columns,
-    /// The current lap and the race length, in the window. The game keeps its distance to the right.
-    #[serde(rename = "lapCounter")]
-    pub lap_counter: Option<PixelRect>,
+    /// In the window.
+    #[serde(flatten)]
+    hud: HudLayout,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HudLayout {
+    lap_counter: Option<PixelRect>,
+    tire: Option<PixelRect>,
+}
+
+/// What is read beside the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudPart {
+    /// The current lap and the race length, or the time left of practice.
+    LapCounter,
+    /// The letter of the fitted tire compound.
+    Tire,
+}
+
+impl HudPart {
+    pub const ALL: [Self; 2] = [Self::LapCounter, Self::Tire];
+}
+
+/// One value for each of `HudPart::ALL`.
+pub type Hud<T> = [Option<T>; 2];
+
 impl Layout {
+    /// `None` when the game does not show this part.
+    pub fn hud(&self, part: HudPart) -> Option<PixelRect> {
+        match part {
+            HudPart::LapCounter => self.hud.lap_counter,
+            HudPart::Tire => self.hud.tire,
+        }
+    }
+
     /// Every cell, from the top left of the region.
     pub fn cells(&self) -> impl Iterator<Item = PixelRect> + '_ {
         let Columns {
@@ -122,8 +153,8 @@ pub struct Region {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Areas {
     pub board: Region,
-    /// `None` when the game shows no lap counter, or the driver never placed it.
-    pub lap_counter: Option<Region>,
+    /// `None` when the game does not show this part, or the driver never placed it.
+    pub hud: Hud<Region>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

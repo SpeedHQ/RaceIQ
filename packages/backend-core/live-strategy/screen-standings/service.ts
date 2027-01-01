@@ -1,6 +1,6 @@
 import {
   isScreenStandingsEditActive, type ScreenStandingsConfig, type ScreenStandingsEditReport, type ScreenStandingsEditRequest,
-  type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsGameSettings, type ScreenStandingsProblem, type ScreenStandingsRead, type ScreenStandingsSettings,
+  type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsRegions, type ScreenStandingsProblem, type ScreenStandingsRead, type ScreenStandingsSettings,
   type ScreenStandingsState, type ScreenStandingsStatus,
 } from "@raceiq/shared/telemetry/live/screen-standings";
 import { Deferred, type Duration, Effect, Fiber } from "effect";
@@ -21,7 +21,7 @@ interface ScreenStandingsServiceDeps {
   live: ScreenStandingsLivePort;
   settings(): ScreenStandingsSettings;
   /** Throws when the regions could not be stored. */
-  saveRegions(gameId: ScreenStandingsGame, regions: Pick<ScreenStandingsGameSettings, "region" | "lapRegion">): void;
+  saveRegions(gameId: ScreenStandingsGame, regions: ScreenStandingsRegions): void;
   /** A supported game whose process runs, for when it sends no telemetry. */
   runningGame(): ScreenStandingsGame | null;
   now?(): number;
@@ -116,7 +116,8 @@ export class ScreenStandingsService {
       readRequest: live.readRequest + this.editChanges,
       region: gameId ? settings[gameId].region : null,
       lapRegion: gameId ? settings[gameId].lapRegion : undefined,
-      edit: edit && isScreenStandingsEditActive(edit.status) ? { editId: edit.editId, gameId: edit.gameId, region: settings[edit.gameId].region, lapRegion: settings[edit.gameId].lapRegion, labels: edit.labels } : null,
+      tireRegion: gameId ? settings[gameId].tireRegion : undefined,
+      edit: edit && isScreenStandingsEditActive(edit.status) ? { editId: edit.editId, gameId: edit.gameId, region: settings[edit.gameId].region, lapRegion: settings[edit.gameId].lapRegion, tireRegion: settings[edit.gameId].tireRegion, labels: edit.labels } : null,
     };
   }
 
@@ -189,7 +190,7 @@ export class ScreenStandingsService {
   reportEdit(editId: string, report: ScreenStandingsEditReport): boolean {
     const edit = this.editOf(editId);
     if (!edit || !isScreenStandingsEditActive(edit.status)) return false;
-    if (report.state === "saved") this.deps.saveRegions(edit.gameId, { region: report.region, lapRegion: report.lapRegion });
+    if (report.state === "saved") this.deps.saveRegions(edit.gameId, { region: report.region, lapRegion: report.lapRegion, tireRegion: report.tireRegion });
     this.changeEdit({ ...edit, status: report.state === "saved" ? { state: "saved" } : report });
     return true;
   }

@@ -19,15 +19,15 @@ pub use self::windows::start;
 
 use super::canvas::{Color, Point, Rect};
 use super::client::Problem;
-use super::layout::{Areas, Game};
+use super::layout::{Areas, Game, Hud};
 use image::RgbImage;
 use std::time::Instant;
 
 pub struct Shot {
     /// Only the pixels of the board.
     pub image: RgbImage,
-    /// The pixels of the lap counter; `None` when the game shows none.
-    pub lap_counter: Option<RgbImage>,
+    /// The pixels of each part; `None` when the game does not show it.
+    pub hud: Hud<RgbImage>,
     /// Size of the game window's client area.
     pub window: (u32, u32),
     /// When this picture was on screen.
@@ -57,7 +57,7 @@ impl From<String> for Failure {
 
 pub trait Screen {
     /// Finds the game window and captures one picture of it, without the windows above it. No
-    /// capture stays open afterwards. A lap counter that was never placed is taken from its default place.
+    /// capture stays open afterwards. A part that was never placed is taken from its default place.
     fn shot(&mut self, game: Game, areas: Areas) -> Result<Shot, Failure>;
 }
 

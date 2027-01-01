@@ -50,7 +50,7 @@ export class FakeShell {
       this.config = config;
       await this.followEdit(config.edit?.editId ?? null);
       if (config.capture && config.gameId) {
-        const read: ScreenStandingsRead = { version: 1, gameId: config.gameId, sequence: this.reads, capturedAgoMs: 50, rows: this.boards[config.gameId], lapCount: null };
+        const read: ScreenStandingsRead = { version: 1, gameId: config.gameId, sequence: this.reads, capturedAgoMs: 50, rows: this.boards[config.gameId], lapCount: null, tire: null };
         await this.request("POST", "/reads", read);
         this.reads++;
       }

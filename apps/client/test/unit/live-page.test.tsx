@@ -93,12 +93,14 @@ test("the header shows Forza's race length once the lap counter on screen is rea
   expect(screen.queryByText(`${lap}/${lap + 9}`)).toBeNull();
 });
 
-test("the header shows the practice time that was read from the game screen", async () => {
+test("the header shows the practice time and the tires that were read from the game screen", async () => {
   await openLive("fm-2023");
   const { view } = fakeForzaSemanticFixture;
   const frame = (context: object) => ({ telemetryFrame: { receivedAtMs: Date.now(), context } }) as Partial<TelemetryState>;
-  receive(view, frame({ practiceTimeLeftS: 740 }));
+  receive(view, frame({ practiceTimeLeftS: 740, tireCompound: "wet" }));
   expect(screen.getByText("12:20")).toBeDefined();
+  expect(screen.getByText("Wet")).toBeDefined();
   receive(view, frame({}));
   expect(screen.queryByText("12:20")).toBeNull();
+  expect(screen.queryByText("Wet")).toBeNull();
 });

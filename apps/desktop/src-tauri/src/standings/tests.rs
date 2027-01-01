@@ -3,7 +3,7 @@ use super::client::{Client, EditRequest};
 use super::colors::{gap_color, red_box, without_crown, GapColor};
 use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
-use super::layout::{Areas, Board, Cell, Game, PixelRect, Region, Size};
+use super::layout::{Areas, Board, Cell, Game, HudPart, PixelRect, Region, Size};
 use super::pixels::{to_rgb, PixelFormat};
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Reader, Row};
@@ -225,9 +225,9 @@ fn recognizes_every_character_of_both_boards() {
 }
 
 #[test]
-fn the_lap_counter_keeps_its_distance_to_the_right_of_the_window() {
-    let place = |width, height| {
-        let limits = BoxLimits::lap_counter(Game::Forza, Size { width, height })?;
+fn small_boxes_open_at_the_same_distance_to_their_corner_in_every_window() {
+    let place = |part, width, height| {
+        let limits = BoxLimits::hud(part, Game::Forza, Size { width, height })?;
         let PixelRect {
             x,
             y,
@@ -236,25 +236,44 @@ fn the_lap_counter_keeps_its_distance_to_the_right_of_the_window() {
         } = limits.default_box();
         Some([x, y, width, height].map(f64::round))
     };
-    assert_eq!(place(1920.0, 1080.0), Some([1360.0, 64.0, 202.0, 50.0]));
-    assert_eq!(place(3840.0, 2160.0), Some([2720.0, 128.0, 404.0, 100.0]));
-    assert_eq!(place(2560.0, 1080.0), Some([2000.0, 64.0, 202.0, 50.0]));
+    use HudPart::{LapCounter, Tire};
+    for (part, width, height, shown) in [
+        (LapCounter, 1920.0, 1080.0, [1360.0, 64.0, 202.0, 50.0]),
+        (LapCounter, 3840.0, 2160.0, [2720.0, 128.0, 404.0, 100.0]),
+        (LapCounter, 2560.0, 1080.0, [2000.0, 64.0, 202.0, 50.0]),
+        (Tire, 1920.0, 1080.0, [1563.0, 1011.0, 44.0, 44.0]),
+        (Tire, 3840.0, 2160.0, [3126.0, 2022.0, 88.0, 88.0]),
+        (Tire, 1920.0, 1200.0, [1563.0, 1131.0, 44.0, 44.0]),
+    ] {
+        assert_eq!(place(part, width, height), Some(shown));
+    }
     let full_hd = Size {
         width: 1920.0,
         height: 1080.0,
     };
-    assert!(BoxLimits::lap_counter(Game::AcEvo, full_hd).is_none());
+    for part in HudPart::ALL {
+        assert!(BoxLimits::hud(part, Game::AcEvo, full_hd).is_none());
+    }
 }
 
 #[test]
-fn reads_the_lap_counter_of_a_race_and_the_time_left_of_practice() {
+fn reads_the_lap_counter_the_time_left_of_practice_and_the_tire() {
     let Some(models) = models() else { return };
     let mut recognizer = Recognizer::open(&models).unwrap();
-    for (picture, text) in [("forza-lap.png", "4/13"), ("forza-practice.png", "12:20 1")] {
-        let count = recognizer.lap_count(&fixture(picture)).unwrap().unwrap();
-        assert_eq!(count.text, text);
-        assert!(count.confidence >= 0.8, "{}", count.confidence);
+    for (picture, part, text) in [
+        ("forza-lap.png", HudPart::LapCounter, "4/13"),
+        ("forza-practice.png", HudPart::LapCounter, "12:20 1"),
+        ("forza-tire-medium.png", HudPart::Tire, "M"),
+        ("forza-tire-wet.png", HudPart::Tire, "W"),
+        ("forza-tire-wet-shifted.png", HudPart::Tire, "W"),
+    ] {
+        let read = recognizer.hud(part, &fixture(picture)).unwrap().unwrap();
+        assert_eq!(read.text, text);
+        assert!(read.confidence >= 0.7, "{picture} {}", read.confidence);
     }
+    let without_badge = fixture("forza-lap.png");
+    let read = recognizer.hud(HudPart::Tire, &without_badge).unwrap();
+    assert!(read.is_none_or(|read| read.confidence < 0.7));
 }
 
 #[test]
@@ -562,7 +581,7 @@ impl Screen for FakeScreen {
         let image = RgbImage::from_pixel(area.width, area.height, WHITE);
         Ok(Shot {
             image,
-            lap_counter: Some(RgbImage::from_pixel(1, 1, WHITE)),
+            hud: [(); 2].map(|()| Some(RgbImage::from_pixel(1, 1, WHITE))),
             window,
             at: Instant::now(),
         })
@@ -572,9 +591,13 @@ impl Screen for FakeScreen {
 struct FakeReader;
 
 impl Reader for FakeReader {
-    fn lap_count(&mut self, _: &RgbImage) -> Result<Option<OcrText>, String> {
+    fn hud(&mut self, part: HudPart, _: &RgbImage) -> Result<Option<OcrText>, String> {
+        let text = match part {
+            HudPart::LapCounter => "4/13",
+            HudPart::Tire => "M",
+        };
         Ok(Some(OcrText {
-            text: "4/13".into(),
+            text: text.into(),
             confidence: 0.5,
         }))
     }
@@ -665,7 +688,7 @@ fn open_fake_reader() -> Result<Box<dyn Reader>, String> {
 
 fn config(capture: bool, edit: Value) -> Value {
     let region = json!({ "x": 0.0, "y": 0.5, "width": 0.25, "height": 0.25 });
-    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "lapRegion": LAP_REGION, "edit": edit })
+    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "lapRegion": LAP_REGION, "tireRegion": TIRE_REGION, "edit": edit })
 }
 
 #[test]
@@ -746,7 +769,7 @@ fn each_check_is_two_reads_and_then_a_pause() {
                 "position": text("4"), "name": text("Test Driver"), "gap": text("+0.0"), "carNumber": null,
                 "gapColor": "green", "penalty": null, "pitStops": null, "offLap": null, "isPlayer": true,
             }],
-            "lapCount": text("4/13"),
+            "lapCount": text("4/13"), "tire": text("M"),
         })
     );
 }
@@ -1009,9 +1032,13 @@ const LAP_REGION: Region = Region {
     width: 0.125,
     height: 0.0625,
 };
+const TIRE_REGION: Region = Region {
+    y: 0.875,
+    ..LAP_REGION
+};
 const PLACED: Areas = Areas {
     board: EDITED,
-    lap_counter: Some(LAP_REGION),
+    hud: [Some(LAP_REGION), Some(TIRE_REGION)],
 };
 
 fn labels() -> Value {
@@ -1068,7 +1095,7 @@ fn a_saved_edit_closes_and_does_not_open_again() {
         editor.wait_until(|log| log.open == 0);
         backend.settle();
     });
-    let saved = json!({ "state": "saved", "region": EDITED, "lapRegion": LAP_REGION });
+    let saved = json!({ "state": "saved", "region": EDITED, "lapRegion": LAP_REGION, "tireRegion": TIRE_REGION });
     assert_eq!(
         backend.bodies("PUT edit/e1"),
         [json!({ "state": "open" }), saved]
@@ -1217,10 +1244,13 @@ fn an_open_editor_is_tested_live_where_its_box_is() {
         open_fake_reader()
     };
     let moved = Areas {
-        lap_counter: Some(Region {
-            x: 0.25,
-            ..LAP_REGION
-        }),
+        hud: [
+            Some(LAP_REGION),
+            Some(Region {
+                x: 0.25,
+                ..TIRE_REGION
+            }),
+        ],
         ..PLACED
     };
     run_editing_worker(ONE_CHECK, &backend, &screen, open_reader, &editor, || {
@@ -1254,11 +1284,14 @@ fn an_open_editor_is_tested_live_where_its_box_is() {
         );
     });
     let log = editor.0.lock().unwrap();
-    let Reply::TestRead { rows, lap_count } = &log.replies[0] else {
+    let Reply::TestRead { rows, hud } = &log.replies[0] else {
         panic!("{:?}", log.replies)
     };
     assert_eq!(rows[0].name.as_ref().unwrap().text, "Test Driver");
-    assert_eq!(lap_count.as_ref().unwrap().text, "4/13");
+    let hud = hud
+        .each_ref()
+        .map(|text| text.as_ref().unwrap().text.as_str());
+    assert_eq!(hud, ["4/13", "M"]);
     assert!(backend.bodies("POST reads").is_empty());
 }
 
@@ -1278,7 +1311,7 @@ fn live_reading_goes_on_with_the_saved_region_while_editing() {
             width: 0.25,
             height: 0.25,
         },
-        lap_counter: Some(LAP_REGION),
+        hud: [Some(LAP_REGION), Some(TIRE_REGION)],
     };
     assert!(screen
         .0

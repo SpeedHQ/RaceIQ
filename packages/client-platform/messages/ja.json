@@ -2719,7 +2719,7 @@
   "settings_standings_edit_waiting": "ゲーム内に枠を表示しています...",
   "settings_standings_edit_open": "{game}の順位表に枠を合わせてから、ゲーム内で「保存」を選択してください。",
   "settings_standings_edit_error": "RaceIQに接続できませんでした。もう一度お試しください。",
-  "settings_standings_edit_help_forza": "ミニ順位表を表示し、間隔をタイムに設定してね。大きい枠は順位表に、小さい枠は4/13のような周回数に重ねよう。角をドラッグでサイズ変更。キー：Tabで枠切替、矢印で移動、Shift+矢印でサイズ変更。",
+  "settings_standings_edit_help_forza": "ミニ順位表を表示し、間隔を「タイム」に設定してね。大きい枠は順位表に、小さい枠の1つは周回数（例：4/13）に、もう1つはタイヤの文字に重ねてね。角をドラッグでサイズ変更。キー操作：Tabで枠を切替、矢印で移動、Shift+矢印でサイズ変更。",
   "settings_standings_edit_help_evo": "Realtime Leaderboardページを表示してください。枠を順位表の上にドラッグするか、角をドラッグしてサイズを変更します。右側のスペースはペナルティ表示用に空けておいてください。キー操作: 矢印で移動、Shift+矢印でサイズ変更。",
   "settings_standings_reset": "リセット",
   "settings_standings_testing": "テスト中...",

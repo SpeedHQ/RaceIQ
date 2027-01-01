@@ -27,6 +27,7 @@ pub struct Config {
     pub read_request: u64,
     pub region: Option<Region>,
     pub lap_region: Option<Region>,
+    pub tire_region: Option<Region>,
     pub edit: Option<EditRequest>,
 }
 
@@ -39,6 +40,7 @@ pub struct EditRequest {
     /// The saved one, if any.
     pub region: Option<Region>,
     pub lap_region: Option<Region>,
+    pub tire_region: Option<Region>,
     pub labels: Labels,
 }
 
@@ -65,6 +67,8 @@ pub enum EditReport {
         region: Region,
         #[serde(skip_serializing_if = "Option::is_none")]
         lap_region: Option<Region>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tire_region: Option<Region>,
     },
     Cancelled,
     Failed {
@@ -74,9 +78,11 @@ pub enum EditReport {
 
 impl EditReport {
     pub fn saved(areas: Areas) -> Self {
+        let [lap_region, tire_region] = areas.hud;
         Self::Saved {
             region: areas.board,
-            lap_region: areas.lap_counter,
+            lap_region,
+            tire_region,
         }
     }
 }

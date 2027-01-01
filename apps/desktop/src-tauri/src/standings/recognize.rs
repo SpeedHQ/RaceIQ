@@ -35,6 +35,7 @@ pub enum CellText {
     ForzaPenalty,
     AcEvoPenalty,
     LapCounter,
+    Tire,
 }
 
 impl CellText {
@@ -46,6 +47,8 @@ impl CellText {
             Self::ForzaPenalty => Some("+0123456789. MIK"),
             Self::AcEvoPenalty => Some("+0123456789.sDT"),
             Self::LapCounter => Some("0123456789/:"),
+            // The model shares its confidence between a letter and its small form.
+            Self::Tire => Some("SMHWsmhw"),
         }
     }
 }

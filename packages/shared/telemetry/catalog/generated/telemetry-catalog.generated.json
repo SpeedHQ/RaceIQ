@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "321613c857b8d6f4a4087dfd56e2c82383909614a73d851c4379997a1ab2ac63"
+    "contentHash": "4804d9698ff5b4e698125dc79f2adf71ce7ba877d42efb4cd071cf44ab7fd5b3"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -1337,6 +1337,7 @@
         "tires.rear-tire-sets-used",
         "tires.right-tire-sets-available",
         "tires.right-tire-sets-used",
+        "tires.screen-tire-compound",
         "tires.slip-vibrations",
         "tires.surface-rumble",
         "tires.temp-cl",
@@ -80372,6 +80373,72 @@
       "limitations": []
     },
     {
+      "id": "tires.screen-tire-compound",
+      "label": "Screen Tire Compound",
+      "description": "Fitted tires that RaceIQ read from the game screen; the game does not send them.",
+      "parentId": "tires",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "packetFields": [
+        "screenTireCompound"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "tires.slip-vibrations",
       "label": "Slip Vibrations",
       "description": "Slip Vibrations source value reported by acc in ratio.",
@@ -119684,8 +119751,8 @@
     ]
   },
   "coverage": {
-    "normalizedPacketFields": 154,
-    "semanticVariables": 928,
+    "normalizedPacketFields": 155,
+    "semanticVariables": 929,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,

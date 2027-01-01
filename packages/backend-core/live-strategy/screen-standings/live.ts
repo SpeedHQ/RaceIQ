@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import {
   ScreenStandingsGameSchema,
-  type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenStandingsSettings,
+  type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenTireCompound, type ScreenStandingsSettings,
 } from "@raceiq/shared/telemetry/live/screen-standings";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -12,6 +12,7 @@ import { Deferred, Effect, Fiber } from "effect";
 import { isRaceSession } from "../race-session";
 import { LapCountTracker } from "./lap-count";
 import { READ_EXPIRES_MS, ScreenStandingsTracker } from "./tracker";
+import { TireTracker } from "./tire";
 import { validateScreenRead, type TelemetryGaps } from "./validate";
 
 const PACKET_MAX_AGE_MS = 1_000;
@@ -74,6 +75,7 @@ const needsNewRead = (previous: LatestPacket, next: LatestPacket): boolean =>
 export class LiveScreenStandings {
   private readonly tracker = new ScreenStandingsTracker();
   private readonly lapCount = new LapCountTracker();
+  private readonly tire = new TireTracker();
   private settings: ScreenStandingsSettings | null = null;
   private packet: LatestPacket | null = null;
   private telemetryGaps: TelemetryGaps = { ahead: null, behind: null };
@@ -128,6 +130,7 @@ export class LiveScreenStandings {
   reset(): void {
     this.tracker.clear();
     this.lapCount.clear();
+    this.tire.clear();
     this.packet = null;
     this.telemetryGaps = { ahead: null, behind: null };
     this.refreshGate();
@@ -150,6 +153,7 @@ export class LiveScreenStandings {
       this.readableAtMs = -Infinity;
       this.tracker.clear();
       this.lapCount.clear();
+      this.tire.clear();
       this.openRequest = null;
       this.settleQuestion();
     }
@@ -209,6 +213,7 @@ export class LiveScreenStandings {
     const capturedAtMs = this.deps.now() - read.capturedAgoMs;
     if (capturedAtMs < openedAtMs) return { capture };
     this.answerRequest(capturedAtMs);
+    if (read.tire) this.tire.add(read.tire);
     if (read.lapCount) this.lapCount.add(read.lapCount, packet.lap, capturedAtMs);
     const validated = validateScreenRead(read, packet.position, this.telemetryGaps);
     if (validated) {
@@ -240,6 +245,10 @@ export class LiveScreenStandings {
 
   get practiceTimeLeftS(): number | null {
     return this.refreshGate() ? this.lapCount.practiceTimeLeftS(this.deps.now()) : null;
+  }
+
+  get tireCompound(): ScreenTireCompound | null {
+    return this.refreshGate() ? this.tire.compound : null;
   }
 
   get penalties(): ScreenPenaltyReading[] {

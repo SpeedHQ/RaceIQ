@@ -1,11 +1,11 @@
 //! Where a box may be in the game window, and how it moves. All sizes are window pixels.
 
-use super::layout::{Game, PixelRect, Region, Size};
+use super::layout::{Game, HudPart, PixelRect, Region, Size};
 
 /// Text in lower rows cannot be read.
 const MIN_ROW_HEIGHT: f64 = 10.0;
-/// The digits fill about half of the height.
-const MIN_LAP_COUNTER_HEIGHT: f64 = 20.0;
+/// The characters fill about half of the height.
+const MIN_HUD_HEIGHT: f64 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corner {
@@ -71,18 +71,22 @@ impl BoxLimits {
         )
     }
 
-    /// `None` when the game shows no lap counter. The game keeps its distance to the right.
-    pub fn lap_counter(game: Game, window: Size) -> Option<Self> {
+    /// `None` when the game does not show this part. The game keeps its distance to the nearest corner.
+    pub fn hud(part: HudPart, game: Game, window: Size) -> Option<Self> {
         let layout = game.layout();
-        let counter = layout.lap_counter?;
-        let scale = scale(layout.window, window);
-        let home = PixelRect {
-            x: window.width - (layout.window.width - counter.x) * scale,
-            y: counter.y * scale,
-            width: counter.width * scale,
-            height: counter.height * scale,
+        let (reference, shown) = (layout.window, layout.hud(part)?);
+        let scale = scale(reference, window);
+        let y = match part {
+            HudPart::LapCounter => shown.y * scale,
+            HudPart::Tire => window.height - (reference.height - shown.y) * scale,
         };
-        let min_width = counter.width * MIN_LAP_COUNTER_HEIGHT / counter.height;
+        let home = PixelRect {
+            x: window.width - (reference.width - shown.x) * scale,
+            y,
+            width: shown.width * scale,
+            height: shown.height * scale,
+        };
+        let min_width = shown.width * MIN_HUD_HEIGHT / shown.height;
         Some(Self::new(window, home, min_width))
     }
 

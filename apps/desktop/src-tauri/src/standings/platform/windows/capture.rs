@@ -2,7 +2,7 @@
 
 use crate::standings::board_box::BoxLimits;
 use crate::standings::canvas::Rect;
-use crate::standings::layout::{Areas, Game, PixelArea, Size};
+use crate::standings::layout::{Areas, Game, HudPart, PixelArea, Size};
 use crate::standings::pixels::{to_rgb, PixelFormat};
 use crate::standings::platform::Shot;
 use image::RgbImage;
@@ -160,21 +160,23 @@ impl FrameCopier {
             .pixels(window)
             .ok_or("the board is outside the window")?;
         let image = self.copy_area(frame, offset, area)?;
-        let lap_region = self.areas.lap_counter.or_else(|| {
-            let size = Size {
-                width: window.0.into(),
-                height: window.1.into(),
-            };
-            let limits = BoxLimits::lap_counter(self.game, size)?;
-            Some(limits.to_region(&limits.default_box()))
-        });
-        let lap_counter = lap_region
-            .and_then(|region| region.pixels(window))
-            .map(|area| self.copy_area(frame, offset, area))
-            .transpose()?;
+        let size = Size {
+            width: window.0.into(),
+            height: window.1.into(),
+        };
+        let mut hud = [None, None];
+        for (index, part) in HudPart::ALL.into_iter().enumerate() {
+            let region = self.areas.hud[index].or_else(|| {
+                let limits = BoxLimits::hud(part, self.game, size)?;
+                Some(limits.to_region(&limits.default_box()))
+            });
+            if let Some(area) = region.and_then(|region| region.pixels(window)) {
+                hud[index] = Some(self.copy_area(frame, offset, area)?);
+            }
+        }
         Ok(Shot {
             image,
-            lap_counter,
+            hud,
             window,
             at,
         })

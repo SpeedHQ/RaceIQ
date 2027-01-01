@@ -6,7 +6,7 @@ use crate::standings::canvas::{Canvas, Color, Point, Rect};
 use crate::standings::client::EditRequest;
 use crate::standings::edit_window::{self, EditWindow, Events};
 use crate::standings::editor::{Button, Editor, EditorEvent, Reply};
-use crate::standings::layout::{Game, PixelRect, Region, Size};
+use crate::standings::layout::{Game, HudPart, PixelRect, Region, Size};
 use crate::standings::platform::{
     Cursor, Event, Failure, Input, Key, KeyPress, NativeWindow, TextFlow,
 };
@@ -342,7 +342,7 @@ fn tab_reaches_every_button_in_both_directions() {
     let mut editor = arranged(None, FULL_HD);
     let region = editor.areas();
     assert_eq!(editor.input(key(Key::Space)), None);
-    for _ in 0..3 {
+    for _ in 0..4 {
         editor.input(key(Key::Tab));
     }
     assert_eq!(editor.input(key(Key::Enter)), Some(EditorEvent::Cancelled));
@@ -406,7 +406,7 @@ fn row(position: &str, name: &str) -> Row {
 fn read(rows: Vec<Row>) -> Reply {
     Reply::TestRead {
         rows,
-        lap_count: None,
+        hud: [None, None],
     }
 }
 
@@ -459,63 +459,73 @@ fn the_box_keeps_its_fractions_when_the_game_window_changes() {
 }
 
 #[test]
-fn the_lap_counter_has_its_own_box_with_its_reading_beside_it() {
-    let mut editor = arranged(None, FULL_HD);
-    let start = editor.areas();
-    let shown = editor.view().lap_counter().unwrap();
-    let middle = center(&shown);
-    assert_eq!(editor.cursor(middle), Cursor::Move);
-    editor.input(Input::Press(middle));
-    editor.input(Input::Move(Point {
-        x: middle.x - 300,
-        y: middle.y + 400,
-    }));
-    editor.input(Input::Release(middle));
-    editor.input(key(Key::Right));
-    let moved = editor.areas();
-    assert_eq!(moved.board, start.board);
-    let (from, to) = (start.lap_counter.unwrap(), moved.lap_counter.unwrap());
-    assert_close((to.x - from.x) * FULL_HD.width, -299.0);
-    assert_close((to.y - from.y) * FULL_HD.height, 400.0);
+fn every_small_box_moves_alone_and_shows_its_reading_beside_it() {
+    for (index, part) in HudPart::ALL.into_iter().enumerate() {
+        let mut editor = arranged(None, FULL_HD);
+        let start = editor.areas();
+        let middle = center(&editor.view().small_box(part));
+        assert_eq!(editor.cursor(middle), Cursor::Move);
+        editor.input(Input::Press(middle));
+        editor.input(Input::Move(Point {
+            x: middle.x - 300,
+            y: 500,
+        }));
+        editor.input(Input::Release(middle));
+        editor.input(key(Key::Right));
+        let moved = editor.areas();
+        assert_eq!(moved.board, start.board);
+        assert_eq!(moved.hud[1 - index], start.hud[1 - index]);
+        let (from, to) = (start.hud[index].unwrap(), moved.hud[index].unwrap());
+        assert_close((to.x - from.x) * FULL_HD.width, -299.0);
+        assert_close((to.y - from.y) * FULL_HD.height, f64::from(500 - middle.y));
 
-    editor.reply(Reply::TestRead {
-        rows: Vec::new(),
-        lap_count: Some(OcrText {
-            text: "4/13".into(),
-            confidence: 1.0,
-        }),
-    });
-    assert!(shown_texts(&mut editor).contains(&"4/13".into()));
-    let view = editor.view();
-    let (tag, lap_counter) = (view.lap_tag.unwrap(), view.lap_counter().unwrap());
-    assert!(tag.bottom() <= lap_counter.y || tag.y >= lap_counter.bottom());
-    assert!(is_inside(&tag, &view.window) && is_inside(&lap_counter, &view.window));
+        editor.reply(Reply::TestRead {
+            rows: Vec::new(),
+            hud: ["4/13", "M"].map(|text| {
+                Some(OcrText {
+                    text: text.into(),
+                    confidence: 1.0,
+                })
+            }),
+        });
+        let texts = shown_texts(&mut editor);
+        assert!(texts.contains(&"4/13".into()) && texts.contains(&"M".into()));
+        let view = editor.view();
+        let (tag, small) = (view.tags[index], view.small_box(part));
+        assert!(tag.bottom() <= small.y || tag.y >= small.bottom());
+        assert!(is_inside(&tag, &view.window) && is_inside(&small, &view.window));
 
-    click(&mut editor, Button::Reset);
-    assert_eq!(editor.areas(), start);
+        click(&mut editor, Button::Reset);
+        assert_eq!(editor.areas(), start);
+    }
 }
 
 #[test]
-fn tab_reaches_both_boxes_and_a_saved_lap_counter_opens_where_it_was() {
+fn tab_reaches_every_box_and_saved_boxes_open_where_they_were() {
     let mut editor = arranged(None, FULL_HD);
     let start = editor.areas();
-    editor.input(key(Key::Tab));
-    editor.input(key(Key::Down));
+    for _ in HudPart::ALL {
+        editor.input(key(Key::Tab));
+        editor.input(key(Key::Up));
+    }
     let moved = editor.areas();
     assert_eq!(moved.board, start.board);
-    assert_ne!(moved.lap_counter, start.lap_counter);
-
+    let [lap_region, tire_region] = moved.hud;
     let saved = EditRequest {
-        lap_region: moved.lap_counter,
+        lap_region,
+        tire_region,
         ..request(None)
     };
-    let opened = Editor::new(saved, FULL_HD).areas().lap_counter.unwrap();
-    assert_close(opened.y, moved.lap_counter.unwrap().y);
+    let opened = Editor::new(saved, FULL_HD).areas();
+    for index in [0, 1] {
+        assert_ne!(moved.hud[index], start.hud[index]);
+        assert_close(opened.hud[index].unwrap().y, moved.hud[index].unwrap().y);
+    }
 
     let mut ac_evo = edit("e2");
     ac_evo["gameId"] = json!("ac-evo");
     let editor = Editor::new(serde_json::from_value(ac_evo).unwrap(), FULL_HD);
-    assert_eq!(editor.areas().lap_counter, None);
+    assert_eq!(editor.areas().hud, [None, None]);
 }
 
 fn is_inside(inner: &Rect, outer: &Rect) -> bool {

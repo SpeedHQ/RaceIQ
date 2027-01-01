@@ -4,7 +4,7 @@
 use super::board_box::{BoxLimits, Corner};
 use super::canvas::{Canvas, Color, Point, Rect};
 use super::client::{EditRequest, Labels};
-use super::layout::{Areas, Game, PixelRect, Region, Size};
+use super::layout::{Areas, Game, Hud, HudPart, PixelRect, Region, Size};
 use super::platform::{Cursor, Input, Key, KeyPress, TextFlow};
 use super::read::Row;
 use super::recognize::OcrText;
@@ -43,10 +43,7 @@ pub enum EditorEvent {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reply {
-    TestRead {
-        rows: Vec<Row>,
-        lap_count: Option<OcrText>,
-    },
+    TestRead { rows: Vec<Row>, hud: Hud<OcrText> },
     TestFailed,
     SaveFailed,
     Saved,
@@ -91,7 +88,7 @@ enum TestResult {
     None,
     Read {
         rows: Vec<RowText>,
-        lap_count: Option<String>,
+        hud: Hud<String>,
     },
     Failed,
 }
@@ -134,8 +131,8 @@ pub struct View {
     pub window: Rect,
     pub panel: Rect,
     pub texts: Vec<Text>,
-    /// Beside the lap counter's box, with what was read in it.
-    pub lap_tag: Option<Rect>,
+    /// Beside each small box, with what was read in it.
+    pub tags: Vec<Rect>,
     boxes: Vec<BoxView>,
     buttons: Vec<ButtonView>,
     scale: f64,
@@ -181,18 +178,21 @@ impl EditBox {
     }
 }
 
+/// The board, and then the parts that the game shows.
 fn limits(game: Game, window: Size) -> impl Iterator<Item = BoxLimits> {
-    std::iter::once(BoxLimits::board(game, window)).chain(BoxLimits::lap_counter(game, window))
+    let hud = HudPart::ALL
+        .into_iter()
+        .map_while(move |part| BoxLimits::hud(part, game, window));
+    std::iter::once(BoxLimits::board(game, window)).chain(hud)
 }
 
 const BOARD: usize = 0;
-const LAP_COUNTER: usize = 1;
 
 pub struct Editor {
     game: Game,
     labels: Labels,
     window: Size,
-    /// The board, and the lap counter when the game shows one.
+    /// The board, and then the parts that the game shows.
     boxes: Vec<EditBox>,
     /// The box that the keys move.
     active: usize,
@@ -208,7 +208,7 @@ pub struct Editor {
 
 impl Editor {
     pub fn new(request: EditRequest, window: Size) -> Self {
-        let saved = [request.region, request.lap_region];
+        let saved = [request.region, request.lap_region, request.tire_region];
         Self {
             game: request.game_id,
             labels: request.labels,
@@ -234,7 +234,7 @@ impl Editor {
     pub fn areas(&self) -> Areas {
         Areas {
             board: self.boxes[BOARD].region(),
-            lap_counter: self.boxes.get(LAP_COUNTER).map(EditBox::region),
+            hud: [1, 2].map(|index| self.boxes.get(index).map(EditBox::region)),
         }
     }
 
@@ -434,10 +434,10 @@ impl Editor {
 
     pub fn reply(&mut self, reply: Reply) {
         match reply {
-            Reply::TestRead { rows, lap_count } => {
+            Reply::TestRead { rows, hud } => {
                 self.test = TestResult::Read {
                     rows: row_texts(rows),
-                    lap_count: lap_count.map(|count| count.text),
+                    hud: hud.map(|text| text.map(|text| text.text)),
                 }
             }
             Reply::TestFailed => self.test = TestResult::Failed,
@@ -467,19 +467,19 @@ impl Editor {
         let area = panel.area.moved(place.x, place.y);
         window = window.union(&area);
 
-        let mut lap_tag = None;
-        if let Some(lap_counter) = boxes.get(LAP_COUNTER) {
-            let surrounded = lap_counter.surrounded();
-            let tag = self.lap_tag(&surrounded, scale, measure);
+        let mut tags = Vec::new();
+        for (part, small) in HudPart::ALL.into_iter().zip(&boxes[BOARD + 1..]) {
+            let surrounded = small.surrounded();
+            let tag = self.tag(part, &surrounded, scale, measure);
             window = window.union(&surrounded).union(&tag.area);
-            lap_tag = Some(tag.area);
+            tags.push(tag.area);
             panel.texts.push(tag);
         }
         self.view = View {
             window,
             panel: area,
             texts: panel.texts,
-            lap_tag,
+            tags,
             boxes,
             buttons: panel.buttons,
             scale,
@@ -533,22 +533,26 @@ impl Editor {
     }
 
     /// Wide enough for every reading, so that it does not change size with each test.
-    fn lap_tag(&self, lap_counter: &Rect, scale: f64, measure: Measure) -> Text {
-        let (width, height) = measure("00:00:00 00", None);
+    fn tag(&self, part: HudPart, small: &Rect, scale: f64, measure: Measure) -> Text {
+        let widest = match part {
+            HudPart::LapCounter => "00:00:00 00",
+            HudPart::Tire => "W",
+        };
+        let (width, height) = measure(widest, None);
         let tag = Rect {
             x: 0,
             y: 0,
             width: width + 2 * scaled(GAP, scale),
             height: height + scaled(GAP, scale),
         };
-        let place = self.panel_place(lap_counter, &tag, scaled(GAP, scale));
-        let count = match &self.test {
-            TestResult::Read { lap_count, .. } => lap_count.clone(),
+        let place = self.panel_place(small, &tag, scaled(GAP, scale));
+        let text = match &self.test {
+            TestResult::Read { hud, .. } => hud[part as usize].clone(),
             _ => None,
         };
         Text {
-            color: if count.is_some() { TEXT } else { MUTED },
-            text: count.unwrap_or_else(|| "–".to_owned()),
+            color: if text.is_some() { TEXT } else { MUTED },
+            text: text.unwrap_or_else(|| "–".to_owned()),
             area: tag.moved(place.x, place.y),
             flow: TextFlow::Centered,
         }
@@ -813,7 +817,7 @@ impl View {
         for view in &self.boxes {
             view.paint(canvas, self.scale);
         }
-        if let Some(tag) = &self.lap_tag {
+        for tag in &self.tags {
             canvas.fill(tag, PANEL);
             canvas.frame(tag, edge, PANEL_EDGE);
         }
@@ -848,7 +852,7 @@ impl View {
     }
 
     #[cfg(test)]
-    pub fn lap_counter(&self) -> Option<Rect> {
-        self.boxes.get(LAP_COUNTER).map(|view| view.area)
+    pub fn small_box(&self, part: HudPart) -> Rect {
+        self.boxes[1 + part as usize].area
     }
 }

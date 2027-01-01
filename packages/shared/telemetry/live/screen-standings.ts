@@ -19,8 +19,11 @@ const ScreenStandingsGameSettingsSchema = z.object({
   region: NormalizedRectSchema.nullable().default(null),
   /** Forza's lap counter; absent until the driver saves it, and then read from its default place. */
   lapRegion: NormalizedRectSchema.optional(),
+  /** Forza's tire letter, with the same rule. */
+  tireRegion: NormalizedRectSchema.optional(),
 });
 export type ScreenStandingsGameSettings = z.infer<typeof ScreenStandingsGameSettingsSchema>;
+export type ScreenStandingsRegions = Omit<ScreenStandingsGameSettings, "enabled">;
 
 export type ScreenStandingsSettings = Record<ScreenStandingsGame, ScreenStandingsGameSettings>;
 export const DEFAULT_SCREEN_STANDINGS_SETTINGS: ScreenStandingsSettings = {
@@ -34,6 +37,9 @@ export const ScreenStandingsSettingsSchema = z.object({
 
 const OcrTextSchema = z.object({ text: z.string().max(80), confidence: z.number().min(0).max(1) });
 export type OcrText = z.infer<typeof OcrTextSchema>;
+
+/** What the letters S, M, H and W beside Forza's tires stand for. */
+export type ScreenTireCompound = "soft" | "medium" | "hard" | "wet";
 
 const ScreenRowSchema = z.object({
   position: OcrTextSchema.nullable(),
@@ -66,6 +72,8 @@ export const ScreenStandingsReadSchema = z.object({
   rows: z.array(ScreenRowSchema).max(10),
   /** The lap counter as shown: `4/13` in a race, and in Forza practice the time left and the lap, such as `12:20 4`. */
   lapCount: OcrTextSchema.nullable(),
+  /** Forza only: the letter of the fitted compound. */
+  tire: OcrTextSchema.nullable(),
 });
 export type ScreenStandingsRead = z.infer<typeof ScreenStandingsReadSchema>;
 
@@ -92,8 +100,8 @@ export type ScreenStandingsEditRequest = z.infer<typeof ScreenStandingsEditReque
 
 export const ScreenStandingsEditReportSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("open") }),
-  /** `lapRegion` is absent for a game without a lap counter. */
-  z.object({ state: z.literal("saved"), region: NormalizedRectSchema, lapRegion: NormalizedRectSchema.optional() }),
+  /** The small regions are absent for a game that does not show them. */
+  z.object({ state: z.literal("saved"), region: NormalizedRectSchema, lapRegion: NormalizedRectSchema.optional(), tireRegion: NormalizedRectSchema.optional() }),
   z.object({ state: z.literal("cancelled") }),
   z.object({ state: z.literal("failed"), problem: ScreenStandingsProblemSchema.exclude(["unsupported"]) }),
 ]);
@@ -111,10 +119,11 @@ export interface ScreenStandingsConfig {
   capture: boolean;
   region: NormalizedRect | null;
   lapRegion?: NormalizedRect;
+  tireRegion?: NormalizedRect;
   /** Changes when the board must be read at once. */
   readRequest: number;
   /** The boxes to show over the game; null closes them. The regions are the saved ones, null or absent when never chosen. */
-  edit: { editId: string; gameId: ScreenStandingsGame; region: NormalizedRect | null; lapRegion?: NormalizedRect; labels: ScreenStandingsEditLabels } | null;
+  edit: { editId: string; gameId: ScreenStandingsGame; region: NormalizedRect | null; lapRegion?: NormalizedRect; tireRegion?: NormalizedRect; labels: ScreenStandingsEditLabels } | null;
 }
 
 /** A distance is never converted to seconds. */

@@ -2717,7 +2717,7 @@
   "settings_standings_edit_waiting": "A abrir a caixa no jogo...",
   "settings_standings_edit_open": "Alinhe a caixa com a tabela em {game} e, em seguida, selecione \"Guardar\" no jogo.",
   "settings_standings_edit_error": "Não foi possível contactar o RaceIQ. Tente novamente.",
-  "settings_standings_edit_help_forza": "Mostra a minitabela e define o intervalo para tempo. Põe a caixa grande sobre a tabela e a pequena sobre o contador de voltas, como 4/13. Arrasta um canto para redimensionar. Teclas: Tab muda de caixa, setas movem, Shift+setas redimensionam.",
+  "settings_standings_edit_help_forza": "Mostra a minitabela e define o intervalo para tempo. Põe a caixa grande sobre a tabela, uma pequena sobre a contagem de voltas, como 4/13, e outra sobre a letra do pneu. Arrasta um canto para redimensionar. Teclas: Tab muda de caixa, setas movem, Shift+setas redimensionam.",
   "settings_standings_edit_help_evo": "Mostre a página Realtime Leaderboard. Arraste a caixa para cima da tabela ou arraste um canto para a redimensionar. Deixe o espaço à direita para as penalizações. Teclas: setas movem, Shift+setas redimensionam.",
   "settings_standings_reset": "Repor",
   "settings_standings_testing": "A testar...",

@@ -2719,7 +2719,7 @@
   "settings_standings_edit_waiting": "Otwieranie ramki w grze...",
   "settings_standings_edit_open": "Dopasuj ramkę do tabeli w grze {game}, a następnie wybierz w grze „Zapisz”.",
   "settings_standings_edit_error": "Nie można połączyć się z RaceIQ. Spróbuj ponownie.",
-  "settings_standings_edit_help_forza": "Włącz minitabelę i ustaw w niej odstępy na czas. Dużą ramkę ustaw na tabeli, a małą na liczniku okrążeń, np. 4/13. Przeciągnij róg, by zmienić rozmiar. Klawisze: Tab przełącza ramkę, strzałki przesuwają, Shift+strzałki zmieniają rozmiar.",
+  "settings_standings_edit_help_forza": "Pokaż minitabelę i ustaw interwał na czas. Duże pole daj na tabelę, jedno małe na licznik okrążeń, np. 4/13, a drugie na literę opony. Przeciągnij róg, by zmienić rozmiar. Klawisze: Tab przełącza pole, strzałki przesuwają, Shift+strzałki zmieniają rozmiar.",
   "settings_standings_edit_help_evo": "Wyświetl stronę Realtime Leaderboard. Przeciągnij ramkę na tabelę lub przeciągnij róg, aby zmienić rozmiar. Zostaw miejsce po prawej na kary. Klawisze: strzałki przesuwają, Shift+strzałki zmieniają rozmiar.",
   "settings_standings_reset": "Resetuj",
   "settings_standings_testing": "Testowanie...",

@@ -43,7 +43,7 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
       drive(packet);
     }
   };
-  const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++, laps = null as string | null } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows, lapCount: cell(laps) });
+  const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++, laps = null as string | null, tire = null as string | null } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows, lapCount: cell(laps), tire: cell(tire) });
   let fed = 0;
   /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const feed = (...reads: ScreenRow[][]) => {
@@ -139,6 +139,20 @@ describe("Forza board", () => {
     practice("9:59 4");
     wait(12_000);
     expect([live.state.isPractice, live.practiceTimeLeftS]).toEqual([false, null]);
+  });
+
+  test("the tires change only after two reads show the same letter, and a pause forgets them", () => {
+    const { live, read, wait, drive } = board("fm-2023", 9);
+    const fitted = (tire: string | null) => {
+      wait(250);
+      read(forza(), { tire });
+      return live.tireCompound;
+    };
+    expect([fitted("M"), fitted("M"), fitted("H"), fitted("M"), fitted(null)]).toEqual([null, "medium", "medium", "medium", "medium"]);
+    expect([fitted("W"), fitted("W"), fitted("X"), fitted("S"), fitted("S")]).toEqual(["medium", "wet", "wet", "wet", "soft"]);
+    drive({ IsRaceOn: 0 });
+    drive();
+    expect(live.tireCompound).toBeNull();
   });
 
   test("a race that starts over does not keep the old length, and a new position does", () => {

@@ -2719,7 +2719,7 @@
   "settings_standings_edit_waiting": "Abriendo el recuadro en el juego...",
   "settings_standings_edit_open": "Alinea el recuadro con la tabla en {game} y luego selecciona «Guardar» en el juego.",
   "settings_standings_edit_error": "No se pudo conectar con RaceIQ. Inténtalo de nuevo.",
-  "settings_standings_edit_help_forza": "Muestra la minitabla y pon su intervalo en tiempo. Coloca el cuadro grande sobre la tabla y el pequeño sobre las vueltas, como 4/13. Arrastra una esquina para redimensionar. Teclas: Tab cambia de cuadro, flechas mueven, Shift+flechas redimensionan.",
+  "settings_standings_edit_help_forza": "Muestra la minitabla y pon su intervalo en tiempo. Coloca la caja grande sobre la tabla, una pequeña sobre las vueltas, como 4/13, y otra sobre la letra del neumático. Arrastra una esquina para redimensionar. Teclas: Tab cambia de caja, flechas mueven, Shift+flechas redimensionan.",
   "settings_standings_edit_help_evo": "Muestra la página Realtime Leaderboard. Arrastra el recuadro sobre la tabla o arrastra una esquina para cambiar el tamaño. Deja el espacio de la derecha para las penalizaciones. Teclas: flechas para mover, Mayús+flechas para cambiar el tamaño.",
   "settings_standings_reset": "Restablecer",
   "settings_standings_testing": "Probando...",

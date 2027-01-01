@@ -3,7 +3,7 @@
 use super::client::{Client, Config, EditReport, EditRequest, Problem};
 use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
-use super::layout::{Areas, Board, Game, Region};
+use super::layout::{Areas, Board, Game, Hud, HudPart, Region};
 use super::pixels::is_black;
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Read, Reader, Row};
@@ -206,7 +206,7 @@ where
         let was_live = self.live.is_some();
         let areas = config.region.map(|board| Areas {
             board,
-            lap_counter: config.lap_region,
+            hud: [config.lap_region, config.tire_region],
         });
         self.live = config.game_id.zip(areas).filter(|_| config.capture);
         let is_requested =
@@ -249,8 +249,8 @@ where
         } else {
             self.black_reads = 0;
         }
-        let (rows, lap_count) = self.texts(game, &areas.board, &shot)?;
-        let read = Read::new(game, self.sequence, shot.at.elapsed(), rows, lap_count);
+        let (rows, hud) = self.texts(game, &areas.board, &shot)?;
+        let read = Read::new(game, self.sequence, shot.at.elapsed(), rows, hud);
         self.sequence += 1;
         if !self.client.post_read(&read).unwrap_or(false) {
             self.stop_live();
@@ -263,15 +263,17 @@ where
         game: Game,
         region: &Region,
         shot: &Shot,
-    ) -> Result<(Vec<Row>, Option<OcrText>), Failure> {
+    ) -> Result<(Vec<Row>, Hud<OcrText>), Failure> {
         let board = Board::new(game, region, shot.window, &shot.image)
             .ok_or_else(|| Failure::Failed("the board is outside the window".into()))?;
         let reader = self.load_reader()?;
-        let lap_count = match &shot.lap_counter {
-            Some(image) => reader.lap_count(image)?,
-            None => None,
-        };
-        Ok((reader.rows(&board)?, lap_count))
+        let mut hud = [None, None];
+        for (index, part) in HudPart::ALL.into_iter().enumerate() {
+            if let Some(image) = &shot.hud[index] {
+                hud[index] = reader.hud(part, image)?;
+            }
+        }
+        Ok((reader.rows(&board)?, hud))
     }
 
     fn load_reader(&mut self) -> Result<&mut Box<dyn Reader>, Failure> {
@@ -370,7 +372,7 @@ where
         edit.next_test = Instant::now() + self.timing.live_test;
         let had_failed = std::mem::replace(&mut edit.has_test_failed, result.is_err());
         edit.window.reply(match result {
-            Ok((rows, lap_count)) => Reply::TestRead { rows, lap_count },
+            Ok((rows, hud)) => Reply::TestRead { rows, hud },
             Err(failure) => {
                 if !had_failed {
                     eprintln!("RaceIQ standings: the test failed: {failure:?}");
@@ -380,11 +382,7 @@ where
         });
     }
 
-    fn try_test(
-        &mut self,
-        game: Game,
-        areas: Areas,
-    ) -> Result<(Vec<Row>, Option<OcrText>), Failure> {
+    fn try_test(&mut self, game: Game, areas: Areas) -> Result<(Vec<Row>, Hud<OcrText>), Failure> {
         self.load_reader()?;
         let shot = self.screen.shot(game, areas)?;
         if is_black(&shot.image) {

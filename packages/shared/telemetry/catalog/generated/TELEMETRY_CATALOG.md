@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8`
-- Content SHA-256: `321613c857b8d6f4a4087dfd56e2c82383909614a73d851c4379997a1ab2ac63`
+- Content SHA-256: `4804d9698ff5b4e698125dc79f2adf71ce7ba877d42efb4cd071cf44ab7fd5b3`
 
 ## Coverage
 
@@ -868,6 +868,7 @@
 | `tires.rear-tire-sets-used` | Rear Tire Sets Used | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.right-tire-sets-available` | Right Tire Sets Available | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.right-tire-sets-used` | Right Tire Sets Used | number | unit:unitless | unitless | scalar |  |  |  |
+| `tires.screen-tire-compound` | Screen Tire Compound | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.slip-vibrations` | Slip Vibrations | number | dimensionless | ratio | scalar |  |  |  |
 | `tires.surface-rumble` | Surface rumble | number | unit:unitless | unitless | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.temp-cl` | Temp CL | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |

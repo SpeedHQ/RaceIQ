@@ -4,7 +4,8 @@
     "region": { "x": 49, "y": 27, "width": 476, "height": 191 },
     "rows": { "top": 35, "height": 35, "step": 40, "count": 4 },
     "columns": { "position": [1, 39], "name": [51, 235], "gap": [239, 343], "penalty": [348, 440], "pitStops": [443, 474] },
-    "lapCounter": { "x": 1360, "y": 64, "width": 202, "height": 50 }
+    "lapCounter": { "x": 1360, "y": 64, "width": 202, "height": 50 },
+    "tire": { "x": 1563, "y": 1011, "width": 44, "height": 44 }
   },
   "ac-evo": {
     "window": { "width": 1280, "height": 720 },

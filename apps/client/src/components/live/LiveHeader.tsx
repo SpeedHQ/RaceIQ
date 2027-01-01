@@ -7,6 +7,13 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { formatClock } from "@raceiq/overlays/timing-common";
 import { getGame } from "@raceiq/shared/games/registry";
 
+const COMPOUND_NAMES = {
+  soft: m.strategy_compound_soft,
+  medium: m.strategy_compound_medium,
+  hard: m.strategy_compound_hard,
+  wet: m.strategy_compound_wet,
+};
+
 function Stat({ label, value, places }: { label: string; value: string; places: number }) {
   return (
     <div className="flex items-baseline gap-2">
@@ -26,6 +33,7 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
   const title = trackName || game.displayName;
   const { racePosition } = view.timing;
   const practiceTimeLeftS = useTelemetryStore((state) => state.telemetryFrame?.context.practiceTimeLeftS);
+  const tireCompound = useTelemetryStore((state) => state.telemetryFrame?.context.tireCompound);
   const timeLeftS = view.timing.timeLeftS ?? practiceTimeLeftS;
   const lapNumber = view.timing.lapNumber === undefined ? undefined : view.timing.lapNumber + 1 - (game.telemetry.lapNumberBase ?? 1);
   const { raceLapsRemaining, raceLapsRemainingSource } = useTelemetryStore((state) => state.pit) ?? {};
@@ -45,6 +53,7 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
       <dl className="flex max-w-full shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
         <Stat label={m.label_position()} value={racePosition === undefined || racePosition <= 0 ? "—" : `P${racePosition}`} places={3} />
         <Stat label={m.race_lap()} value={`${lapNumber ?? "—"}${totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}`} places={totalLaps ? 5 : 2} />
+        {tireCompound && <Stat label={m.label_tires()} value={COMPOUND_NAMES[tireCompound]()} places={4} />}
         {timeLeftS !== undefined && <Stat label={m.overlays_timing_session_time_left()} value={formatClock(timeLeftS)} places={7} />}
       </dl>
     </>

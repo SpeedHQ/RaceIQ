@@ -212,7 +212,7 @@ impl<W: NativeWindow> Session<W> {
         }
         let mut canvas = Canvas::new(window.pixels(area.width, area.height)?, area);
         canvas.make_opaque(&view.panel);
-        if let Some(tag) = &view.lap_tag {
+        for tag in &view.tags {
             canvas.make_opaque(tag);
         }
         window.present(Point {

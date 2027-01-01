@@ -93,7 +93,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   const send = (path: string, method: string, body?: unknown) => Promise.resolve(app.request(`${ROUTE}${path}`, {
     method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   }));
-  const post = async (rows: ScreenRow[], laps?: string) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows, lapCount: laps ? { text: laps, confidence: 0.95 } : null })).json() as Promise<{ capture: boolean }>;
+  const post = async (rows: ScreenRow[], laps?: string, tire?: string) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows, lapCount: laps ? { text: laps, confidence: 0.95 } : null, tire: tire ? { text: tire, confidence: 0.95 } : null })).json() as Promise<{ capture: boolean }>;
   let watched = 0;
   /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const watch = async (...boards: ScreenRow[][]) => {
@@ -161,17 +161,17 @@ test("the engineer knows the stops made in Forza, and says nothing about them in
   expect(evo.ask("next").data).not.toHaveProperty("pitStops");
 });
 
-test("the lap counter on screen gives Forza a race length", async () => {
+test("the lap counter and the tire letter on screen give Forza a race length and a compound", async () => {
   const { post, drive, pipeline } = await race("fm-2023", 9);
   const status = () => answerEngineerQuery(pipeline.engineerSession, "get_race_status", {}, CONTEXT);
   await drive();
   expect(status()).toMatchObject({ data: { lap: 3, totalLaps: null, lapsRemaining: null } });
   for (let count = 0; count < 2; count++) {
     await drive();
-    await post(forzaBoard(), "3/13");
+    await post(forzaBoard(), "3/13", "M");
   }
   await drive();
-  expect(status()).toMatchObject({ data: { lap: 3, totalLaps: 13, lapsRemaining: 11 } });
+  expect(status()).toMatchObject({ data: { lap: 3, totalLaps: 13, lapsRemaining: 11, tyreCompound: "medium" } });
 });
 
 test("practice on screen gives Forza a time left instead of an unreadable board", async () => {
@@ -339,10 +339,11 @@ test("an edit goes from the dashboard to the desktop app and back, and its resul
   expect(await report(editId, { state: "open" })).toBe(204);
   expect(await editState(editId)).toEqual({ state: "open" });
   const lapRegion = { x: 0.74, y: 0.06, width: 0.07, height: 0.05 };
-  expect(await report(editId, { state: "saved", region: NEW_REGION, lapRegion })).toBe(204);
+  const tireRegion = { x: 0.81, y: 0.94, width: 0.02, height: 0.04 };
+  expect(await report(editId, { state: "saved", region: NEW_REGION, lapRegion, tireRegion })).toBe(204);
   expect(await editState(editId)).toEqual({ state: "saved" });
-  expect(await config()).toMatchObject({ edit: null, region: NEW_REGION, lapRegion });
-  expect(settings).toEqual({ "fm-2023": { enabled: true, region: NEW_REGION, lapRegion }, "ac-evo": { enabled: false, region: null } });
+  expect(await config()).toMatchObject({ edit: null, region: NEW_REGION, lapRegion, tireRegion });
+  expect(settings).toEqual({ "fm-2023": { enabled: true, region: NEW_REGION, lapRegion, tireRegion }, "ac-evo": { enabled: false, region: null } });
   expect([await report(editId, { state: "cancelled" }), (await send(`/edit/${editId}`, "DELETE")).status, await editState(editId)]).toEqual([404, 204, { state: "saved" }]);
   await clock.runPromise(TestClock.adjust("5 minutes"));
   expect([await editState(editId), (await send(`/edit/${editId}`, "DELETE")).status]).toEqual([404, 404]);

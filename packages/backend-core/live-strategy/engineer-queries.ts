@@ -127,6 +127,7 @@ function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
     timeRemainingS: raceTimeLeftSeconds(packet) ?? packet.screenPracticeTimeLeftS ?? null,
     flags: flagsOf(packet) ?? [],
     inPit: field.playerInPit,
+    ...(packet.screenTireCompound && { tyreCompound: packet.screenTireCompound }),
     ...(field.standings && { penalty: engineerPenalty(field.standings.playerPenalty), ...pitStopsOf(field, field.standings.playerPitStops) }),
   };
 }

@@ -190,6 +190,8 @@ export interface TelemetryPacket {
   screenTotalLaps?: number;
   /** Time left of a practice session that RaceIQ read from the game screen; the game does not send it. */
   screenPracticeTimeLeftS?: number;
+  /** Fitted tires that RaceIQ read from the game screen; the game does not send them. */
+  screenTireCompound?: "soft" | "medium" | "hard" | "wet";
   LapNumber: number; // u16
   RacePosition: number; // u8
 
