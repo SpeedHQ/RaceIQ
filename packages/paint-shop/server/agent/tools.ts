@@ -1,7 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { Effect, type Semaphore } from "effect";
 import { z } from "zod";
-import { PaintChangeSchema, type PaintChange } from "../../contracts";
+import { PaintChangeSchema, type PaintChange, type PaintLayer } from "../../contracts";
 import type { PaintFailure } from "../failure";
 import type { PaintShop } from "../paint-shop";
 import { readDesign } from "../store";
@@ -29,6 +29,15 @@ function runTool<T extends object>({ requestContext }: ToolContext, operation: (
 
 const applyChange = (context: ToolContext, change: PaintChange) =>
   runTool(context, ({ shop, designId }) => shop.changeLatest(designId, change));
+
+type LayerPatch = Extract<PaintChange, { type: "update_layer" }>["patch"];
+
+/** Local models fill in every field of the patch, whatever the layer's kind. A patch with nothing for this layer stays as it is, so it is refused. */
+function withoutForeignFields(patch: LayerPatch, layer: PaintLayer | undefined): LayerPatch {
+  if (!layer) return patch;
+  const own = Object.entries(patch).filter(([field]) => field in layer);
+  return own.length ? Object.fromEntries(own) : patch;
+}
 
 const [SetBasePaint, AddLayer, UpdateLayer, RemoveLayer, ReorderLayers] = PaintChangeSchema.options;
 
@@ -61,7 +70,11 @@ export const paintShopTools = {
     id: "update_layer",
     description: "Change fields of one layer, such as its placement, colour or text. Send only the fields to change.",
     inputSchema: UpdateLayer.omit({ type: true }),
-    execute: (input, context) => applyChange(context, { type: "update_layer", ...input }),
+    execute: ({ layerId, patch }, context) => runTool(context, ({ shop, designId }) => readDesign(designId).pipe(
+      Effect.flatMap(({ design }) => shop.changeLatest(designId, {
+        type: "update_layer", layerId, patch: withoutForeignFields(patch, design.document.layers.find(({ id }) => id === layerId)),
+      })),
+    )),
   }),
   remove_layer: createTool({
     id: "remove_layer",

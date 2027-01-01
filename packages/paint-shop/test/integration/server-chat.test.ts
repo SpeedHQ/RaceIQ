@@ -68,6 +68,19 @@ test("an edit the AI gets wrong is refused and changes nothing", async () => {
   expect(await readDesign(app, design.id)).toEqual(design);
 });
 
+test("a model that fills in every field can still move a layer", async () => {
+  const opened = await newDesign(app);
+  const { design, layer } = (await sendChange(app, opened, { type: "add_layer", layer: sponsor() })).body;
+  const everyField = { name: "Sponsor", opacity: 1, finish: "gloss", color: "#ffffff", text: "RACEIQ", outline: "#000000", shape: "rectangle", number: "0", plate: "#000000", assetId: "none" };
+  const { outputs } = await ask(design.id, "Move the logo back", [[
+    { name: "update_layer", args: { layerId: layer!.id, patch: { ...everyField, placement: { x: 0.6 } } } },
+    { name: "update_layer", args: { layerId: layer!.id, patch: { number: "7" } } },
+  ]]);
+  expect(outputs).toMatchObject([{ ok: true }, { ok: false, code: "invalid_change" }]);
+  const [moved] = (await readDesign(app, design.id)).document.layers;
+  expect(moved).toEqual({ ...layer!, outline: "#000000", placement: { ...layer!.placement, x: 0.6 } } as typeof moved);
+});
+
 test("clearing the chat keeps the design, and deleting the design deletes its chat", async () => {
   const design = await newDesign(app);
   const path = `/api/paint-shop/designs/${design.id}`;
