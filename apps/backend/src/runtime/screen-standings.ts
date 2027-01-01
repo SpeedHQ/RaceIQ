@@ -3,7 +3,7 @@ import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-s
 import { ScreenStandingsService, type ScreenStandingsLivePort } from "@raceiq/backend-core/live-strategy/screen-standings/service";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { didSettingsLoadFail, loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
-import { type NormalizedRect, ScreenStandingsGameSchema, type ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
+import { type ScreenStandingsGameSettings, ScreenStandingsGameSchema, type ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
 import { createScreenStandingsRoutes } from "@raceiq/settings/server";
 import { isTrustedLocalRequest } from "./http-access";
 
@@ -19,17 +19,17 @@ export function setScreenStandingsWorker(port: ScreenStandingsLivePort | null): 
 
 const livePort = (): ScreenStandingsLivePort => worker && getRemoteLivePipeline()?.state.session ? worker : thisThread;
 
-function saveRegion(gameId: ScreenStandingsGame, region: NormalizedRect): void {
+function saveRegions(gameId: ScreenStandingsGame, regions: Pick<ScreenStandingsGameSettings, "region" | "lapRegion">): void {
   const settings = loadSettings({ syncLaunchOnLogin: false });
   if (didSettingsLoadFail()) throw new Error("The settings file could not be read, so the board area was not stored");
   const { screenStandings } = settings;
-  saveSettings({ ...settings, screenStandings: { ...screenStandings, [gameId]: { ...screenStandings[gameId], region } } });
+  saveSettings({ ...settings, screenStandings: { ...screenStandings, [gameId]: { ...screenStandings[gameId], ...regions } } });
 }
 
 const service = new ScreenStandingsService({
   live: { read: (read) => livePort().read(read), state: () => livePort().state(), questionAsked: () => livePort().questionAsked() },
   settings: () => loadSettings().screenStandings,
-  saveRegion,
+  saveRegions,
   runningGame: () => ScreenStandingsGameSchema.safeParse(getRunningGame()?.id).data ?? null,
 });
 

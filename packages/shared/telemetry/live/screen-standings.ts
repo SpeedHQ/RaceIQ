@@ -17,6 +17,8 @@ const ScreenStandingsGameSettingsSchema = z.object({
   enabled: z.boolean().default(false),
   /** Whole board; null until the driver chooses it. */
   region: NormalizedRectSchema.nullable().default(null),
+  /** Forza's lap counter; absent until the driver saves it, and then read from its default place. */
+  lapRegion: NormalizedRectSchema.optional(),
 });
 export type ScreenStandingsGameSettings = z.infer<typeof ScreenStandingsGameSettingsSchema>;
 
@@ -62,7 +64,7 @@ export const ScreenStandingsReadSchema = z.object({
   capturedAgoMs: z.number().nonnegative(),
   /** Top to bottom. */
   rows: z.array(ScreenRowSchema).max(10),
-  /** The current lap and the race length, such as `4/13`; null when the game shows none. */
+  /** The lap counter as shown: `4/13` in a race, and in Forza practice the time left and the lap, such as `12:20 4`. */
   lapCount: OcrTextSchema.nullable(),
 });
 export type ScreenStandingsRead = z.infer<typeof ScreenStandingsReadSchema>;
@@ -90,7 +92,8 @@ export type ScreenStandingsEditRequest = z.infer<typeof ScreenStandingsEditReque
 
 export const ScreenStandingsEditReportSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("open") }),
-  z.object({ state: z.literal("saved"), region: NormalizedRectSchema }),
+  /** `lapRegion` is absent for a game without a lap counter. */
+  z.object({ state: z.literal("saved"), region: NormalizedRectSchema, lapRegion: NormalizedRectSchema.optional() }),
   z.object({ state: z.literal("cancelled") }),
   z.object({ state: z.literal("failed"), problem: ScreenStandingsProblemSchema.exclude(["unsupported"]) }),
 ]);
@@ -107,10 +110,11 @@ export interface ScreenStandingsConfig {
   gameId: ScreenStandingsGame | null;
   capture: boolean;
   region: NormalizedRect | null;
+  lapRegion?: NormalizedRect;
   /** Changes when the board must be read at once. */
   readRequest: number;
-  /** The box to show over the game; null closes it. `region` is the saved one, null when never chosen. */
-  edit: { editId: string; gameId: ScreenStandingsGame; region: NormalizedRect | null; labels: ScreenStandingsEditLabels } | null;
+  /** The boxes to show over the game; null closes them. The regions are the saved ones, null or absent when never chosen. */
+  edit: { editId: string; gameId: ScreenStandingsGame; region: NormalizedRect | null; lapRegion?: NormalizedRect; labels: ScreenStandingsEditLabels } | null;
 }
 
 /** A distance is never converted to seconds. */
@@ -144,7 +148,7 @@ export interface ScreenStandings {
 }
 
 export type ScreenStandingsState =
-  | "off" | "needs-region" | "waiting-for-race" | "reading" | "unreadable" | "unsupported" | "capture-failed" | "window-not-found";
+  | "off" | "needs-region" | "waiting-for-race" | "practice" | "reading" | "unreadable" | "unsupported" | "capture-failed" | "window-not-found";
 
 export interface ScreenStandingsStatus {
   state: ScreenStandingsState;

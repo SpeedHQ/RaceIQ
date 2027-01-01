@@ -1,7 +1,8 @@
 //! Windows Graphics Capture of the game window's client area. Nothing is injected into the game.
 
+use crate::standings::board_box::BoxLimits;
 use crate::standings::canvas::Rect;
-use crate::standings::layout::{Game, PixelArea, Region};
+use crate::standings::layout::{Areas, Game, PixelArea, Size};
 use crate::standings::pixels::{to_rgb, PixelFormat};
 use crate::standings::platform::Shot;
 use image::RgbImage;
@@ -143,7 +144,7 @@ struct FrameCopier {
     window: Window,
     format: PixelFormat,
     game: Game,
-    region: Region,
+    areas: Areas,
     /// Taken by the first frame.
     reply: Option<SyncSender<Result<Shot, String>>>,
 }
@@ -154,14 +155,21 @@ impl FrameCopier {
         let window = client_size(self.window).ok_or("the window closed")?;
         let offset = client_offset(self.window).ok_or("the window has no position")?;
         let area = self
-            .region
+            .areas
+            .board
             .pixels(window)
             .ok_or("the board is outside the window")?;
         let image = self.copy_area(frame, offset, area)?;
-        let lap_counter = self
-            .game
-            .layout()
-            .lap_counter(window)
+        let lap_region = self.areas.lap_counter.or_else(|| {
+            let size = Size {
+                width: window.0.into(),
+                height: window.1.into(),
+            };
+            let limits = BoxLimits::lap_counter(self.game, size)?;
+            Some(limits.to_region(&limits.default_box()))
+        });
+        let lap_counter = lap_region
+            .and_then(|region| region.pixels(window))
             .map(|area| self.copy_area(frame, offset, area))
             .transpose()?;
         Ok(Shot {
@@ -229,7 +237,7 @@ fn wanted_format(window: Window) -> PixelFormat {
 
 /// Opens a capture session for one picture. Windows always sends a new session the window's current
 /// content first, even when the window does not change.
-pub fn capture(window: Window, game: Game, region: Region) -> Result<Shot, String> {
+pub fn capture(window: Window, game: Game, areas: Areas) -> Result<Shot, String> {
     let format = wanted_format(window);
     let (reply, shot) = sync_channel(1);
     let settings = Settings::new(
@@ -247,7 +255,7 @@ pub fn capture(window: Window, game: Game, region: Region) -> Result<Shot, Strin
             window,
             format,
             game,
-            region,
+            areas,
             reply: Some(reply),
         },
     )

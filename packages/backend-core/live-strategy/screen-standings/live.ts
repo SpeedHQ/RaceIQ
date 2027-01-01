@@ -31,6 +31,8 @@ export interface ScreenStandingsLiveState {
   readRequest: number;
   /** The gate has been open for a while without an accepted read. */
   unreadable: boolean;
+  /** The game shows the time left of a practice session. */
+  isPractice: boolean;
   latest: ScreenStandings | null;
 }
 
@@ -207,7 +209,7 @@ export class LiveScreenStandings {
     const capturedAtMs = this.deps.now() - read.capturedAgoMs;
     if (capturedAtMs < openedAtMs) return { capture };
     this.answerRequest(capturedAtMs);
-    if (read.lapCount) this.lapCount.add(read.lapCount, packet.lap);
+    if (read.lapCount) this.lapCount.add(read.lapCount, packet.lap, capturedAtMs);
     const validated = validateScreenRead(read, packet.position, this.telemetryGaps);
     if (validated) {
       this.tracker.add(validated, { gameId: read.gameId, playerPosition: packet.position, capturedAtMs });
@@ -236,6 +238,10 @@ export class LiveScreenStandings {
     return this.refreshGate() ? this.lapCount.totalLaps : null;
   }
 
+  get practiceTimeLeftS(): number | null {
+    return this.refreshGate() ? this.lapCount.practiceTimeLeftS(this.deps.now()) : null;
+  }
+
   get penalties(): ScreenPenaltyReading[] {
     return this.refreshGate() ? this.tracker.penalties(this.deps.now()) : [];
   }
@@ -249,6 +255,7 @@ export class LiveScreenStandings {
       capture,
       readRequest: this.readRequest,
       unreadable: this.openedAtMs !== null && nowMs - Math.max(this.openedAtMs, this.readableAtMs) >= READ_EXPIRES_MS,
+      isPractice: capture && this.lapCount.isPractice(nowMs),
       latest: this.standings,
     };
   }

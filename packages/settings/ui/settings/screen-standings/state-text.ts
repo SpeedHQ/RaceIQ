@@ -5,6 +5,7 @@ export function stateText(state: ScreenStandingsState | null, gameId: ScreenStan
   switch (state) {
     case "needs-region": return m.settings_standings_state_needs_region();
     case "waiting-for-race": return m.settings_standings_state_waiting();
+    case "practice": return m.settings_standings_state_practice();
     case "reading": return m.settings_standings_state_reading();
     case "unreadable": return gameId === "fm-2023" ? m.settings_standings_state_unreadable_forza() : m.settings_standings_state_unreadable_evo();
     case "unsupported": return m.settings_standings_state_unsupported();

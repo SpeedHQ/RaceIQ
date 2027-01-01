@@ -70,7 +70,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   let isTrusted = true;
   const service = new ScreenStandingsService({
     live: { read: async (read) => live.read(read), state: async () => live.state, questionAsked: () => live.questionAsked() },
-    settings: () => settings, saveRegion: (game, region) => { settings[game] = { ...settings[game], region }; }, runningGame: () => gameId, now: () => nowMs, runFork: (effect) => clock.runFork(effect),
+    settings: () => settings, saveRegions: (game, regions) => { settings[game] = { ...settings[game], ...regions }; }, runningGame: () => gameId, now: () => nowMs, runFork: (effect) => clock.runFork(effect),
   });
   live.onChange = () => service.changed();
   const app = createScreenStandingsRoutes(Object.assign(service, { isTrustedLocalRequest: () => isTrusted }));
@@ -172,6 +172,21 @@ test("the lap counter on screen gives Forza a race length", async () => {
   }
   await drive();
   expect(status()).toMatchObject({ data: { lap: 3, totalLaps: 13, lapsRemaining: 11 } });
+});
+
+test("practice on screen gives Forza a time left instead of an unreadable board", async () => {
+  const { post, drive, status, config, pipeline } = await race("fm-2023", 9);
+  await drive();
+  for (let count = 0; count < 2; count++) {
+    await drive();
+    await config();
+    await post([], "12:20 3");
+  }
+  await drive();
+  expect((await status()).state).toBe("practice");
+  expect(answerEngineerQuery(pipeline.engineerSession, "get_race_status", {}, CONTEXT)).toMatchObject({
+    data: { sessionType: "practice", lap: 3, totalLaps: null, lapsRemaining: null, timeRemainingS: expect.any(Number) },
+  });
 });
 
 test("the engineer says that a car on the board is out of the race", async () => {
@@ -323,10 +338,11 @@ test("an edit goes from the dashboard to the desktop app and back, and its resul
   expect(await editState(editId)).toEqual({ state: "waiting" });
   expect(await report(editId, { state: "open" })).toBe(204);
   expect(await editState(editId)).toEqual({ state: "open" });
-  expect(await report(editId, { state: "saved", region: NEW_REGION })).toBe(204);
+  const lapRegion = { x: 0.74, y: 0.06, width: 0.07, height: 0.05 };
+  expect(await report(editId, { state: "saved", region: NEW_REGION, lapRegion })).toBe(204);
   expect(await editState(editId)).toEqual({ state: "saved" });
-  expect(await config()).toMatchObject({ edit: null, region: NEW_REGION });
-  expect(settings).toEqual({ "fm-2023": { enabled: true, region: NEW_REGION }, "ac-evo": { enabled: false, region: null } });
+  expect(await config()).toMatchObject({ edit: null, region: NEW_REGION, lapRegion });
+  expect(settings).toEqual({ "fm-2023": { enabled: true, region: NEW_REGION, lapRegion }, "ac-evo": { enabled: false, region: null } });
   expect([await report(editId, { state: "cancelled" }), (await send(`/edit/${editId}`, "DELETE")).status, await editState(editId)]).toEqual([404, 204, { state: "saved" }]);
   await clock.runPromise(TestClock.adjust("5 minutes"));
   expect([await editState(editId), (await send(`/edit/${editId}`, "DELETE")).status]).toEqual([404, 404]);

@@ -79,7 +79,7 @@ test("a PC that cannot read the screen, or another device, disables the switch a
 
 test("every state has its own message", async () => {
   const messages = new Set<string>();
-  const states = ["waiting-for-race", "reading", "unreadable", "unsupported", "capture-failed", "window-not-found"] as const;
+  const states = ["waiting-for-race", "practice", "reading", "unreadable", "unsupported", "capture-failed", "window-not-found"] as const;
   for (const state of states) {
     const { unmount } = openControls("fm-2023", { state }, { "fm-2023": { enabled: true, region: REGION } });
     await waitFor(() => expect(screen.getByRole("status").textContent).not.toBe(""));

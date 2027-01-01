@@ -24,7 +24,9 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
   const trackName = runRoute ? `${runRoute.mapName} · ${runRoute.routeName}` : circuitName;
   const game = getGame(view.simulator);
   const title = trackName || game.displayName;
-  const { racePosition, timeLeftS } = view.timing;
+  const { racePosition } = view.timing;
+  const practiceTimeLeftS = useTelemetryStore((state) => state.telemetryFrame?.context.practiceTimeLeftS);
+  const timeLeftS = view.timing.timeLeftS ?? practiceTimeLeftS;
   const lapNumber = view.timing.lapNumber === undefined ? undefined : view.timing.lapNumber + 1 - (game.telemetry.lapNumberBase ?? 1);
   const { raceLapsRemaining, raceLapsRemainingSource } = useTelemetryStore((state) => state.pit) ?? {};
   // Forza sends no race length, so it comes from the lap counter on screen through the pit estimate.

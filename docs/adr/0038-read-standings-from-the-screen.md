@@ -15,7 +15,7 @@ Reading in the shell keeps images in the process that captured them. Checking in
 
 The driver places the board area in a native window over the running game, opened with **Edit window** in the dashboard. It exists only while editing. Capture, the native window and the loading of the text recognition library are the only parts that differ per operating system, so another system can be added without changing the rest.
 
-Forza Motorsport telemetry has no race length either, so the shell also reads the lap counter at the top right of the window. Its place is fixed, so the driver does not set it. The backend accepts the length when two reads agree and the current lap matches telemetry. It travels as `screenTotalLaps`, apart from the channels that games send.
+Forza Motorsport telemetry has no race length either, so the shell also reads the lap counter at the top right of the window. It opens at its usual place, and the driver can move its box in the edit window. The same box covers the time left that practice shows beside the lap. The backend accepts the length when two reads agree and the current lap matches telemetry. The values travel as `screenTotalLaps` and `screenPracticeTimeLeftS`, apart from the channels that games send.
 
 ## Alternatives
 

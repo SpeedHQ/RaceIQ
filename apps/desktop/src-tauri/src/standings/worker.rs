@@ -3,10 +3,11 @@
 use super::client::{Client, Config, EditReport, EditRequest, Problem};
 use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
-use super::layout::{Board, Game, Region};
+use super::layout::{Areas, Board, Game, Region};
 use super::pixels::is_black;
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Read, Reader, Row};
+use super::recognize::OcrText;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -65,8 +66,8 @@ struct Edit {
     game: Game,
     window: Box<dyn EditWindow>,
     events: Receiver<EditorEvent>,
-    /// Where the box is, once the window said so.
-    region: Option<Region>,
+    /// Where the boxes are, once the window said so.
+    areas: Option<Areas>,
     next_test: Instant,
     has_test_failed: bool,
 }
@@ -78,7 +79,7 @@ pub struct Worker<S, R, E> {
     open_editor: E,
     reader: Option<Box<dyn Reader>>,
     timing: Timing,
-    live: Option<(Game, Region)>,
+    live: Option<(Game, Areas)>,
     sequence: u64,
     read_request: Option<u64>,
     next_read: Instant,
@@ -159,7 +160,7 @@ where
             let next_test = self
                 .edit
                 .as_ref()
-                .and_then(|edit| edit.region.map(|_| edit.next_test));
+                .and_then(|edit| edit.areas.map(|_| edit.next_test));
             if next_test.is_some_and(|at| at <= now) {
                 self.test();
             } else if next_read.is_some_and(|at| at <= now) {
@@ -203,7 +204,11 @@ where
             return;
         };
         let was_live = self.live.is_some();
-        self.live = config.game_id.zip(config.region).filter(|_| config.capture);
+        let areas = config.region.map(|board| Areas {
+            board,
+            lap_counter: config.lap_region,
+        });
+        self.live = config.game_id.zip(areas).filter(|_| config.capture);
         let is_requested =
             self.read_request.replace(config.read_request) != Some(config.read_request);
         if !was_live || (is_requested && !self.is_confirming) {
@@ -223,19 +228,19 @@ where
 
     /// Returns whether the board was read.
     fn read_live(&mut self) -> bool {
-        let Some((game, region)) = self.live else {
+        let Some((game, areas)) = self.live else {
             return false;
         };
-        let result = self.try_read_live(game, region);
+        let result = self.try_read_live(game, areas);
         let was_read = result.is_ok();
         self.settle(result);
         self.report_problem();
         was_read
     }
 
-    fn try_read_live(&mut self, game: Game, region: Region) -> Result<(), Failure> {
+    fn try_read_live(&mut self, game: Game, areas: Areas) -> Result<(), Failure> {
         self.load_reader()?;
-        let shot = self.screen.shot(game, region)?;
+        let shot = self.screen.shot(game, areas)?;
         if is_black(&shot.image) {
             self.black_reads += 1;
             if self.black_reads >= BLACK_READS {
@@ -244,11 +249,7 @@ where
         } else {
             self.black_reads = 0;
         }
-        let rows = self.rows(game, &region, &shot)?;
-        let lap_count = match &shot.lap_counter {
-            Some(image) => self.load_reader()?.lap_count(image)?,
-            None => None,
-        };
+        let (rows, lap_count) = self.texts(game, &areas.board, &shot)?;
         let read = Read::new(game, self.sequence, shot.at.elapsed(), rows, lap_count);
         self.sequence += 1;
         if !self.client.post_read(&read).unwrap_or(false) {
@@ -257,10 +258,20 @@ where
         Ok(())
     }
 
-    fn rows(&mut self, game: Game, region: &Region, shot: &Shot) -> Result<Vec<Row>, Failure> {
+    fn texts(
+        &mut self,
+        game: Game,
+        region: &Region,
+        shot: &Shot,
+    ) -> Result<(Vec<Row>, Option<OcrText>), Failure> {
         let board = Board::new(game, region, shot.window, &shot.image)
             .ok_or_else(|| Failure::Failed("the board is outside the window".into()))?;
-        Ok(self.load_reader()?.rows(&board)?)
+        let reader = self.load_reader()?;
+        let lap_count = match &shot.lap_counter {
+            Some(image) => reader.lap_count(image)?,
+            None => None,
+        };
+        Ok((reader.rows(&board)?, lap_count))
     }
 
     fn load_reader(&mut self) -> Result<&mut Box<dyn Reader>, Failure> {
@@ -292,7 +303,7 @@ where
                     game,
                     window,
                     events,
-                    region: None,
+                    areas: None,
                     next_test: Instant::now(),
                     has_test_failed: false,
                 });
@@ -330,12 +341,12 @@ where
 
     fn handle_edit_event(&mut self, event: EditorEvent) {
         match event {
-            EditorEvent::Moved(region) => {
+            EditorEvent::Moved(areas) => {
                 if let Some(edit) = &mut self.edit {
-                    edit.region = Some(region);
+                    edit.areas = Some(areas);
                 }
             }
-            EditorEvent::Save(region) => self.save(region),
+            EditorEvent::Save(areas) => self.save(areas),
             EditorEvent::Cancelled => {
                 self.close_editor();
                 self.report_edit(EditReport::Cancelled);
@@ -345,21 +356,21 @@ where
 
     /// Shows in the editor what would be read at the place of its box.
     fn test(&mut self) {
-        let Some((game, region)) = self
+        let Some((game, areas)) = self
             .edit
             .as_ref()
-            .and_then(|edit| Some((edit.game, edit.region?)))
+            .and_then(|edit| Some((edit.game, edit.areas?)))
         else {
             return;
         };
-        let result = self.try_test(game, region);
+        let result = self.try_test(game, areas);
         let Some(edit) = &mut self.edit else {
             return;
         };
         edit.next_test = Instant::now() + self.timing.live_test;
         let had_failed = std::mem::replace(&mut edit.has_test_failed, result.is_err());
         edit.window.reply(match result {
-            Ok(rows) => Reply::TestRows(rows),
+            Ok((rows, lap_count)) => Reply::TestRead { rows, lap_count },
             Err(failure) => {
                 if !had_failed {
                     eprintln!("RaceIQ standings: the test failed: {failure:?}");
@@ -369,20 +380,24 @@ where
         });
     }
 
-    fn try_test(&mut self, game: Game, region: Region) -> Result<Vec<Row>, Failure> {
+    fn try_test(
+        &mut self,
+        game: Game,
+        areas: Areas,
+    ) -> Result<(Vec<Row>, Option<OcrText>), Failure> {
         self.load_reader()?;
-        let shot = self.screen.shot(game, region)?;
+        let shot = self.screen.shot(game, areas)?;
         if is_black(&shot.image) {
             return Err("the captured window is black".to_owned().into());
         }
-        self.rows(game, &region, &shot)
+        self.texts(game, &areas.board, &shot)
     }
 
-    fn save(&mut self, region: Region) {
+    fn save(&mut self, areas: Areas) {
         let Some(edit_id) = &self.edit_id else {
             return;
         };
-        match self.client.put_edit(edit_id, &EditReport::Saved { region }) {
+        match self.client.put_edit(edit_id, &EditReport::saved(areas)) {
             Ok(is_wanted) => {
                 if is_wanted {
                     self.reply(Reply::Saved);

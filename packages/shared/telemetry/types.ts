@@ -188,6 +188,8 @@ export interface TelemetryPacket {
   // Lap/position
   /** Race length that RaceIQ read from the game screen; the game does not send it. */
   screenTotalLaps?: number;
+  /** Time left of a practice session that RaceIQ read from the game screen; the game does not send it. */
+  screenPracticeTimeLeftS?: number;
   LapNumber: number; // u16
   RacePosition: number; // u8
 

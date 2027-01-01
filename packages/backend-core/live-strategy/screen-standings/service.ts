@@ -1,6 +1,6 @@
 import {
-  isScreenStandingsEditActive, type NormalizedRect, type ScreenStandingsConfig, type ScreenStandingsEditReport, type ScreenStandingsEditRequest,
-  type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsProblem, type ScreenStandingsRead, type ScreenStandingsSettings,
+  isScreenStandingsEditActive, type ScreenStandingsConfig, type ScreenStandingsEditReport, type ScreenStandingsEditRequest,
+  type ScreenStandingsEditStatus, type ScreenStandingsGame, type ScreenStandingsGameSettings, type ScreenStandingsProblem, type ScreenStandingsRead, type ScreenStandingsSettings,
   type ScreenStandingsState, type ScreenStandingsStatus,
 } from "@raceiq/shared/telemetry/live/screen-standings";
 import { Deferred, type Duration, Effect, Fiber } from "effect";
@@ -20,8 +20,8 @@ export interface ScreenStandingsLivePort {
 interface ScreenStandingsServiceDeps {
   live: ScreenStandingsLivePort;
   settings(): ScreenStandingsSettings;
-  /** Throws when the region could not be stored. */
-  saveRegion(gameId: ScreenStandingsGame, region: NormalizedRect): void;
+  /** Throws when the regions could not be stored. */
+  saveRegions(gameId: ScreenStandingsGame, regions: Pick<ScreenStandingsGameSettings, "region" | "lapRegion">): void;
   /** A supported game whose process runs, for when it sends no telemetry. */
   runningGame(): ScreenStandingsGame | null;
   now?(): number;
@@ -115,7 +115,8 @@ export class ScreenStandingsService {
       capture: live.capture,
       readRequest: live.readRequest + this.editChanges,
       region: gameId ? settings[gameId].region : null,
-      edit: edit && isScreenStandingsEditActive(edit.status) ? { editId: edit.editId, gameId: edit.gameId, region: settings[edit.gameId].region, labels: edit.labels } : null,
+      lapRegion: gameId ? settings[gameId].lapRegion : undefined,
+      edit: edit && isScreenStandingsEditActive(edit.status) ? { editId: edit.editId, gameId: edit.gameId, region: settings[edit.gameId].region, lapRegion: settings[edit.gameId].lapRegion, labels: edit.labels } : null,
     };
   }
 
@@ -129,7 +130,7 @@ export class ScreenStandingsService {
     return { state: this.stateOf(gameId, live), gameId, latest: live.latest };
   }
 
-  private stateOf(gameId: ScreenStandingsGame | null, { capture, unreadable }: ScreenStandingsLiveState): ScreenStandingsState {
+  private stateOf(gameId: ScreenStandingsGame | null, { capture, unreadable, isPractice, latest }: ScreenStandingsLiveState): ScreenStandingsState {
     if (this.problem === "unsupported" || this.now() - this.shellSeenAtMs > SHELL_GONE_MS) return "unsupported";
     const settings = this.deps.settings();
     if (gameId === null) return Object.values(settings).some(({ enabled }) => enabled) ? "waiting-for-race" : "off";
@@ -137,6 +138,7 @@ export class ScreenStandingsService {
     if (settings[gameId].region === null) return "needs-region";
     if (this.problem) return this.problem;
     if (!capture) return "waiting-for-race";
+    if (isPractice && latest === null) return "practice";
     return unreadable ? "unreadable" : "reading";
   }
 
@@ -183,11 +185,11 @@ export class ScreenStandingsService {
     return true;
   }
 
-  /** False when the edit is unknown or finished. Throws when the region could not be stored; the edit then stays as it was. */
+  /** False when the edit is unknown or finished. Throws when the regions could not be stored; the edit then stays as it was. */
   reportEdit(editId: string, report: ScreenStandingsEditReport): boolean {
     const edit = this.editOf(editId);
     if (!edit || !isScreenStandingsEditActive(edit.status)) return false;
-    if (report.state === "saved") this.deps.saveRegion(edit.gameId, report.region);
+    if (report.state === "saved") this.deps.saveRegions(edit.gameId, { region: report.region, lapRegion: report.lapRegion });
     this.changeEdit({ ...edit, status: report.state === "saved" ? { state: "saved" } : report });
     return true;
   }

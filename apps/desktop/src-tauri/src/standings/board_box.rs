@@ -1,9 +1,11 @@
-//! Where the board box may be in the game window, and how it moves. All sizes are window pixels.
+//! Where a box may be in the game window, and how it moves. All sizes are window pixels.
 
 use super::layout::{Game, PixelRect, Region, Size};
 
 /// Text in lower rows cannot be read.
 const MIN_ROW_HEIGHT: f64 = 10.0;
+/// The digits fill about half of the height.
+const MIN_LAP_COUNTER_HEIGHT: f64 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corner {
@@ -35,10 +37,14 @@ fn clamp(value: f64, min: f64, max: f64) -> f64 {
     value.min(max).max(min)
 }
 
+fn scale(reference: Size, window: Size) -> f64 {
+    (window.width / reference.width).min(window.height / reference.height)
+}
+
 /// What a box may look like in one game window.
 #[derive(Clone, Copy)]
 pub struct BoxLimits {
-    game: Game,
+    home: PixelRect,
     pub window: Size,
     pub aspect: f64,
     pub min_width: f64,
@@ -46,16 +52,48 @@ pub struct BoxLimits {
 }
 
 impl BoxLimits {
-    pub fn new(game: Game, window: Size) -> Self {
+    /// Windows of another shape keep the board's distance to the nearest edges.
+    pub fn board(game: Game, window: Size) -> Self {
         let layout = game.layout();
-        let aspect = layout.region.width / layout.region.height;
+        let (reference, region) = (layout.window, layout.region);
+        let scale = scale(reference, window);
+        let (width, height) = (region.width * scale, region.height * scale);
+        let home = PixelRect {
+            x: region.x / (reference.width - region.width) * (window.width - width),
+            y: region.y / (reference.height - region.height) * (window.height - height),
+            width,
+            height,
+        };
+        Self::new(
+            window,
+            home,
+            region.width * MIN_ROW_HEIGHT / layout.rows.height,
+        )
+    }
+
+    /// `None` when the game shows no lap counter. The game keeps its distance to the right.
+    pub fn lap_counter(game: Game, window: Size) -> Option<Self> {
+        let layout = game.layout();
+        let counter = layout.lap_counter?;
+        let scale = scale(layout.window, window);
+        let home = PixelRect {
+            x: window.width - (layout.window.width - counter.x) * scale,
+            y: counter.y * scale,
+            width: counter.width * scale,
+            height: counter.height * scale,
+        };
+        let min_width = counter.width * MIN_LAP_COUNTER_HEIGHT / counter.height;
+        Some(Self::new(window, home, min_width))
+    }
+
+    fn new(window: Size, home: PixelRect, min_width: f64) -> Self {
+        let aspect = home.width / home.height;
         let max_width = window.width.min(window.height * aspect);
-        let min_width = max_width.min(layout.region.width * MIN_ROW_HEIGHT / layout.rows.height);
         Self {
-            game,
+            home,
             window,
             aspect,
-            min_width,
+            min_width: max_width.min(min_width),
             max_width,
         }
     }
@@ -71,21 +109,12 @@ impl BoxLimits {
         }
     }
 
-    /// The game's default place. Windows of another shape keep the board's distance to the nearest edges.
+    /// The game's default place.
     pub fn default_box(&self) -> PixelRect {
-        let layout = self.game.layout();
-        let (reference, region) = (layout.window, layout.region);
-        let scale =
-            (self.window.width / reference.width).min(self.window.height / reference.height);
-        let (width, height) = (region.width * scale, region.height * scale);
-        self.place(
-            region.x / (reference.width - region.width) * (self.window.width - width),
-            region.y / (reference.height - region.height) * (self.window.height - height),
-            width,
-        )
+        self.place(self.home.x, self.home.y, self.home.width)
     }
 
-    /// Restores the board's shape when the window had another one when the region was saved.
+    /// Restores the box's shape when the window had another one when the region was saved.
     pub fn fitted(&self, region: &Region) -> PixelRect {
         let width = (region.width * self.window.width)
             .min(region.height * self.window.height * self.aspect);

@@ -118,13 +118,13 @@ const pitStopsOf = ({ standings }: RaceField, pitStops: number | null): { pitSto
 
 function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
   return {
-    sessionType: sessionTypeOf(packet),
+    sessionType: sessionTypeOf(packet) ?? (packet.screenPracticeTimeLeftS === undefined ? null : "practice"),
     position: field.player?.position ?? positive(packet.RacePosition),
     classPosition: field.player?.classPosition ?? null,
     lap: positive(raceLap(packet)),
     totalLaps: raceTotalLaps(packet),
     lapsRemaining: field.isRace === false ? null : live.pit?.raceLapsRemaining ?? null,
-    timeRemainingS: raceTimeLeftSeconds(packet),
+    timeRemainingS: raceTimeLeftSeconds(packet) ?? packet.screenPracticeTimeLeftS ?? null,
     flags: flagsOf(packet) ?? [],
     inPit: field.playerInPit,
     ...(field.standings && { penalty: engineerPenalty(field.standings.playerPenalty), ...pitStopsOf(field, field.standings.playerPitStops) }),

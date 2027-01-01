@@ -23,7 +23,7 @@ function StandingsDialog({ gameId }: { gameId: ScreenStandingsGame }) {
   // Follows an edit after the dialog closes, so that the area saved in the game shows here.
   useBoardEdit(gameId);
   if (!status.data || state === null || state === "unsupported") return null;
-  const dot = state === "reading" ? "bg-status-success" : NEEDS_DRIVER.has(state) ? "bg-status-warning" : null;
+  const dot = state === "reading" || state === "practice" ? "bg-status-success" : NEEDS_DRIVER.has(state) ? "bg-status-warning" : null;
   const text = stateText(state, gameId);
   const label = text ? `${m.settings_ocr_title()}: ${text}` : m.settings_ocr_title();
   return (

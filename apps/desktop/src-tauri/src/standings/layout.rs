@@ -38,23 +38,10 @@ pub struct Layout {
     pub columns: Columns,
     /// The current lap and the race length, in the window. The game keeps its distance to the right.
     #[serde(rename = "lapCounter")]
-    lap_counter: Option<PixelRect>,
+    pub lap_counter: Option<PixelRect>,
 }
 
 impl Layout {
-    /// The pixels of the lap counter, or `None` when the game shows none or the window is too small.
-    pub fn lap_counter(&self, (width, height): (u32, u32)) -> Option<PixelArea> {
-        let counter = self.lap_counter?;
-        let scale = f64::from(height) / self.window.height;
-        let left = f64::from(width) - (self.window.width - counter.x) * scale;
-        (left >= 0.0).then(|| PixelArea {
-            x: left.round() as u32,
-            y: (counter.y * scale).round() as u32,
-            width: ((counter.width * scale).round() as u32).max(1),
-            height: ((counter.height * scale).round() as u32).max(1),
-        })
-    }
-
     /// Every cell, from the top left of the region.
     pub fn cells(&self) -> impl Iterator<Item = PixelRect> + '_ {
         let Columns {
@@ -129,6 +116,14 @@ pub struct Region {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+/// What is read from the game window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Areas {
+    pub board: Region,
+    /// `None` when the game shows no lap counter, or the driver never placed it.
+    pub lap_counter: Option<Region>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

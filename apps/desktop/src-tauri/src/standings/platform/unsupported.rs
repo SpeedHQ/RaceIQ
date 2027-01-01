@@ -2,7 +2,7 @@
 
 use super::{Cursor, Event, Failure, NativeWindow, Platform, Screen, Shot, TextFlow};
 use crate::standings::canvas::{Color, Point, Rect};
-use crate::standings::layout::{Game, Region};
+use crate::standings::layout::{Areas, Game};
 
 pub fn start() -> Option<impl Platform> {
     None::<Nothing>
@@ -11,7 +11,7 @@ pub fn start() -> Option<impl Platform> {
 enum Nothing {}
 
 impl Screen for Nothing {
-    fn shot(&mut self, _: Game, _: Region) -> Result<Shot, Failure> {
+    fn shot(&mut self, _: Game, _: Areas) -> Result<Shot, Failure> {
         match *self {}
     }
 }

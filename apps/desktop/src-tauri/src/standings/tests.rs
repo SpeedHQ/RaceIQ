@@ -1,8 +1,9 @@
+use super::board_box::BoxLimits;
 use super::client::{Client, EditRequest};
 use super::colors::{gap_color, red_box, without_crown, GapColor};
 use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
-use super::layout::{Board, Cell, Game, Region};
+use super::layout::{Areas, Board, Cell, Game, PixelRect, Region, Size};
 use super::pixels::{to_rgb, PixelFormat};
 use super::platform::{Failure, Screen, Shot};
 use super::read::{Reader, Row};
@@ -225,27 +226,35 @@ fn recognizes_every_character_of_both_boards() {
 
 #[test]
 fn the_lap_counter_keeps_its_distance_to_the_right_of_the_window() {
-    let area = |window| {
-        let area = Game::Forza.layout().lap_counter(window)?;
-        Some((area.x, area.y, area.width, area.height))
+    let place = |width, height| {
+        let limits = BoxLimits::lap_counter(Game::Forza, Size { width, height })?;
+        let PixelRect {
+            x,
+            y,
+            width,
+            height,
+        } = limits.default_box();
+        Some([x, y, width, height].map(f64::round))
     };
-    assert_eq!(area((1920, 1080)), Some((1425, 64, 137, 50)));
-    assert_eq!(area((3840, 2160)), Some((2850, 128, 274, 100)));
-    assert_eq!(area((2560, 1080)), Some((2065, 64, 137, 50)));
-    assert_eq!(area((300, 1080)), None);
-    assert_eq!(Game::AcEvo.layout().lap_counter((1920, 1080)), None);
+    assert_eq!(place(1920.0, 1080.0), Some([1360.0, 64.0, 202.0, 50.0]));
+    assert_eq!(place(3840.0, 2160.0), Some([2720.0, 128.0, 404.0, 100.0]));
+    assert_eq!(place(2560.0, 1080.0), Some([2000.0, 64.0, 202.0, 50.0]));
+    let full_hd = Size {
+        width: 1920.0,
+        height: 1080.0,
+    };
+    assert!(BoxLimits::lap_counter(Game::AcEvo, full_hd).is_none());
 }
 
 #[test]
-fn reads_the_lap_counter() {
+fn reads_the_lap_counter_of_a_race_and_the_time_left_of_practice() {
     let Some(models) = models() else { return };
-    let count = Recognizer::open(&models)
-        .unwrap()
-        .lap_count(&fixture("forza-lap.png"))
-        .unwrap()
-        .unwrap();
-    assert_eq!(count.text, "4/13");
-    assert!(count.confidence >= 0.8, "{}", count.confidence);
+    let mut recognizer = Recognizer::open(&models).unwrap();
+    for (picture, text) in [("forza-lap.png", "4/13"), ("forza-practice.png", "12:20 1")] {
+        let count = recognizer.lap_count(&fixture(picture)).unwrap().unwrap();
+        assert_eq!(count.text, text);
+        assert!(count.confidence >= 0.8, "{}", count.confidence);
+    }
 }
 
 #[test]
@@ -532,7 +541,7 @@ fn receive(stream: &mut impl BufRead) -> (String, Value) {
 
 #[derive(Default)]
 struct ScreenLog {
-    shots: Vec<(Game, Region)>,
+    shots: Vec<(Game, Areas)>,
     taken: Vec<Instant>,
     is_missing: bool,
 }
@@ -541,15 +550,15 @@ struct ScreenLog {
 struct FakeScreen(Arc<Mutex<ScreenLog>>);
 
 impl Screen for FakeScreen {
-    fn shot(&mut self, game: Game, region: Region) -> Result<Shot, Failure> {
+    fn shot(&mut self, game: Game, areas: Areas) -> Result<Shot, Failure> {
         let mut log = self.0.lock().unwrap();
-        log.shots.push((game, region));
+        log.shots.push((game, areas));
         log.taken.push(Instant::now());
         if log.is_missing {
             return Err(Failure::WindowNotFound);
         }
         let window = (192, 108);
-        let area = region.pixels(window).unwrap();
+        let area = areas.board.pixels(window).unwrap();
         let image = RgbImage::from_pixel(area.width, area.height, WHITE);
         Ok(Shot {
             image,
@@ -656,7 +665,7 @@ fn open_fake_reader() -> Result<Box<dyn Reader>, String> {
 
 fn config(capture: bool, edit: Value) -> Value {
     let region = json!({ "x": 0.0, "y": 0.5, "width": 0.25, "height": 0.25 });
-    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "edit": edit })
+    json!({ "gameId": "ac-evo", "capture": capture, "readRequest": 0, "region": region, "lapRegion": LAP_REGION, "edit": edit })
 }
 
 #[test]
@@ -994,6 +1003,16 @@ const EDITED: Region = Region {
     width: 0.25,
     height: 0.125,
 };
+const LAP_REGION: Region = Region {
+    x: 0.75,
+    y: 0.0625,
+    width: 0.125,
+    height: 0.0625,
+};
+const PLACED: Areas = Areas {
+    board: EDITED,
+    lap_counter: Some(LAP_REGION),
+};
 
 fn labels() -> Value {
     json!({
@@ -1045,11 +1064,11 @@ fn a_saved_edit_closes_and_does_not_open_again() {
     edit_with(&backend, &editor, || {
         backend.wait_for("PUT edit/e1", 1);
         backend.settle();
-        editor.send(EditorEvent::Save(EDITED));
+        editor.send(EditorEvent::Save(PLACED));
         editor.wait_until(|log| log.open == 0);
         backend.settle();
     });
-    let saved = json!({ "state": "saved", "region": EDITED });
+    let saved = json!({ "state": "saved", "region": EDITED, "lapRegion": LAP_REGION });
     assert_eq!(
         backend.bodies("PUT edit/e1"),
         [json!({ "state": "open" }), saved]
@@ -1157,10 +1176,10 @@ fn a_save_error_keeps_the_window_open_for_another_try() {
     let editor = FakeEditor::default();
     edit_with(&backend, &editor, || {
         backend.wait_for("PUT edit/e1", 1);
-        editor.send(EditorEvent::Save(EDITED));
+        editor.send(EditorEvent::Save(PLACED));
         editor.wait_until(|log| log.replies == [Reply::SaveFailed]);
         assert_eq!(editor.0.lock().unwrap().open, 1);
-        editor.send(EditorEvent::Save(EDITED));
+        editor.send(EditorEvent::Save(PLACED));
         editor.wait_until(|log| log.open == 0);
     });
     assert_eq!(
@@ -1178,7 +1197,7 @@ fn an_edit_that_the_backend_forgot_closes() {
         edit_with(&backend, &editor, || {
             backend.wait_for("PUT edit/e1", 1);
             if forgotten_report == 2 {
-                editor.send(EditorEvent::Save(EDITED));
+                editor.send(EditorEvent::Save(PLACED));
             }
             editor.wait_until(|log| log.open == 0);
             backend.settle();
@@ -1197,17 +1216,23 @@ fn an_open_editor_is_tested_live_where_its_box_is() {
         loaded.fetch_add(1, Ordering::SeqCst);
         open_fake_reader()
     };
-    let moved = Region { x: 0.25, ..EDITED };
+    let moved = Areas {
+        lap_counter: Some(Region {
+            x: 0.25,
+            ..LAP_REGION
+        }),
+        ..PLACED
+    };
     run_editing_worker(ONE_CHECK, &backend, &screen, open_reader, &editor, || {
         backend.wait_for("PUT edit/e1", 1);
-        editor.send(EditorEvent::Moved(EDITED));
+        editor.send(EditorEvent::Moved(PLACED));
         editor.wait_until(|log| log.replies.len() >= 3);
         editor.send(EditorEvent::Moved(moved));
         editor.wait_until(|_| screen.0.lock().unwrap().shots.last() == Some(&(Game::Forza, moved)));
         screen.0.lock().unwrap().is_missing = true;
         editor.wait_until(|log| log.replies.last() == Some(&Reply::TestFailed));
         screen.0.lock().unwrap().is_missing = false;
-        editor.wait_until(|log| matches!(log.replies.last(), Some(Reply::TestRows(_))));
+        editor.wait_until(|log| matches!(log.replies.last(), Some(Reply::TestRead { .. })));
         // The config is asked for again and again meanwhile, and must not drop the reader.
         backend.settle();
         assert_eq!(loaded.load(Ordering::SeqCst), 1);
@@ -1220,7 +1245,7 @@ fn an_open_editor_is_tested_live_where_its_box_is() {
 
         *current.lock().unwrap() = config(false, edit("e2"));
         backend.wait_for("PUT edit/e2", 1);
-        editor.send(EditorEvent::Moved(EDITED));
+        editor.send(EditorEvent::Moved(PLACED));
         editor.wait_until(|_| screen.0.lock().unwrap().shots.len() > shots);
         assert_eq!(
             loaded.load(Ordering::SeqCst),
@@ -1229,10 +1254,11 @@ fn an_open_editor_is_tested_live_where_its_box_is() {
         );
     });
     let log = editor.0.lock().unwrap();
-    let Reply::TestRows(rows) = &log.replies[0] else {
+    let Reply::TestRead { rows, lap_count } = &log.replies[0] else {
         panic!("{:?}", log.replies)
     };
     assert_eq!(rows[0].name.as_ref().unwrap().text, "Test Driver");
+    assert_eq!(lap_count.as_ref().unwrap().text, "4/13");
     assert!(backend.bodies("POST reads").is_empty());
 }
 
@@ -1245,11 +1271,14 @@ fn live_reading_goes_on_with_the_saved_region_while_editing() {
         let before = backend.bodies("POST reads").len();
         backend.wait_for("POST reads", before + 3);
     });
-    let saved = Region {
-        x: 0.0,
-        y: 0.5,
-        width: 0.25,
-        height: 0.25,
+    let saved = Areas {
+        board: Region {
+            x: 0.0,
+            y: 0.5,
+            width: 0.25,
+            height: 0.25,
+        },
+        lap_counter: Some(LAP_REGION),
     };
     assert!(screen
         .0

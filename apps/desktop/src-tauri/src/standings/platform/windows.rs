@@ -4,7 +4,7 @@ mod capture;
 mod window;
 
 use super::{Failure, Platform, Screen, Shot};
-use crate::standings::layout::{Game, Region};
+use crate::standings::layout::{Areas, Game};
 
 /// Called on the thread that reads the board, which must never slow the game down.
 pub fn start() -> Option<impl Platform> {
@@ -15,9 +15,9 @@ pub fn start() -> Option<impl Platform> {
 struct Windows;
 
 impl Screen for Windows {
-    fn shot(&mut self, game: Game, region: Region) -> Result<Shot, Failure> {
+    fn shot(&mut self, game: Game, areas: Areas) -> Result<Shot, Failure> {
         let window = capture::find_window(game).ok_or(Failure::WindowNotFound)?;
-        Ok(capture::capture(window, game, region)?)
+        Ok(capture::capture(window, game, areas)?)
     }
 }
 

@@ -54,7 +54,7 @@ fn assert_inside(board: &PixelRect, limits: &BoxLimits) {
 #[test]
 fn the_box_opens_at_the_default_place() {
     for game in GAMES {
-        let limits = BoxLimits::new(game, FULL_HD);
+        let limits = BoxLimits::board(game, FULL_HD);
         let region = limits.to_region(&limits.default_box());
         let layout = game.layout();
         assert_close(region.x, layout.region.x / layout.window.width);
@@ -78,14 +78,14 @@ fn the_box_keeps_the_shape_of_the_board_in_every_window() {
         },
     ];
     for game in GAMES {
-        let limits = BoxLimits::new(game, FULL_HD);
+        let limits = BoxLimits::board(game, FULL_HD);
         let region = limits.to_region(&limits.default_box());
         for window in sizes {
-            let other = BoxLimits::new(game, window);
+            let other = BoxLimits::board(game, window);
             assert_inside(&other.default_box(), &other);
             assert_inside(&other.fitted(&region), &other);
         }
-        let tiny = BoxLimits::new(
+        let tiny = BoxLimits::board(
             game,
             Size {
                 width: 90.0,
@@ -99,7 +99,7 @@ fn the_box_keeps_the_shape_of_the_board_in_every_window() {
 #[test]
 fn a_moved_box_stops_at_every_edge() {
     for game in GAMES {
-        let limits = BoxLimits::new(game, FULL_HD);
+        let limits = BoxLimits::board(game, FULL_HD);
         let start = limits.default_box();
         for distance in [-9999.0, 9999.0] {
             let moved = limits.moved(&start, distance, distance);
@@ -114,7 +114,7 @@ fn a_moved_box_stops_at_every_edge() {
 #[test]
 fn a_dragged_corner_leaves_the_opposite_corner_in_place() {
     for game in GAMES {
-        let limits = BoxLimits::new(game, FULL_HD);
+        let limits = BoxLimits::board(game, FULL_HD);
         let start = limits.resized(
             &PixelRect {
                 x: 700.0,
@@ -157,7 +157,7 @@ fn a_dragged_corner_leaves_the_opposite_corner_in_place() {
 #[test]
 fn a_new_width_stays_readable_and_inside_the_window() {
     for game in GAMES {
-        let limits = BoxLimits::new(game, FULL_HD);
+        let limits = BoxLimits::board(game, FULL_HD);
         let corner = limits.moved(&limits.default_box(), 9999.0, 9999.0);
         let wider = limits.resized(&corner, corner.width + 50.0);
         assert_close(wider.width, corner.width + 50.0);
@@ -176,7 +176,7 @@ fn a_new_width_stays_readable_and_inside_the_window() {
 
 #[test]
 fn a_saved_region_opens_where_it_was_saved() {
-    let limits = BoxLimits::new(Game::AcEvo, ULTRAWIDE);
+    let limits = BoxLimits::board(Game::AcEvo, ULTRAWIDE);
     let board = limits.moved(&limits.default_box(), 812.0, -340.0);
     assert_same_box(&limits.fitted(&limits.to_region(&board)), &board);
 }
@@ -238,7 +238,7 @@ fn shown_texts(editor: &mut Editor) -> Vec<String> {
 }
 
 fn board(editor: &Editor, window: Size) -> PixelRect {
-    let region = editor.region();
+    let region = editor.areas().board;
     PixelRect {
         x: region.x * window.width,
         y: region.y * window.height,
@@ -330,7 +330,7 @@ fn keys_move_resize_save_and_cancel() {
         None
     );
     assert_eq!(editor.input(key(Key::Escape)), Some(EditorEvent::Cancelled));
-    let region = editor.region();
+    let region = editor.areas();
     assert_eq!(
         editor.input(key(Key::Enter)),
         Some(EditorEvent::Save(region))
@@ -340,10 +340,11 @@ fn keys_move_resize_save_and_cancel() {
 #[test]
 fn tab_reaches_every_button_in_both_directions() {
     let mut editor = arranged(None, FULL_HD);
-    let region = editor.region();
+    let region = editor.areas();
     assert_eq!(editor.input(key(Key::Space)), None);
-    editor.input(key(Key::Tab));
-    editor.input(key(Key::Tab));
+    for _ in 0..3 {
+        editor.input(key(Key::Tab));
+    }
     assert_eq!(editor.input(key(Key::Enter)), Some(EditorEvent::Cancelled));
     editor.input(key(Key::Tab));
     editor.input(key(Key::Tab));
@@ -366,8 +367,8 @@ fn buttons_work_on_release_and_only_once_while_pending() {
     assert_eq!(editor.input(Input::Release(Point { x: 0, y: 0 })), None);
 
     assert_eq!(click(&mut editor, Button::Reset), None);
-    let reset = editor.region();
-    assert_eq!(reset, arranged(None, FULL_HD).region());
+    let reset = editor.areas();
+    assert_eq!(reset, arranged(None, FULL_HD).areas());
     assert_eq!(
         click(&mut editor, Button::Save),
         Some(EditorEvent::Save(reset))
@@ -402,17 +403,28 @@ fn row(position: &str, name: &str) -> Row {
     }
 }
 
+fn read(rows: Vec<Row>) -> Reply {
+    Reply::TestRead {
+        rows,
+        lap_count: None,
+    }
+}
+
 #[test]
 fn live_results_replace_each_other_without_moving_the_buttons() {
     let mut editor = arranged(None, FULL_HD);
     assert!(shown_texts(&mut editor).contains(&"Reading".into()));
     let save = editor.view().button(Button::Save);
-    let rows = vec![row("7", "Alex Example"), row("", ""), row("8", "Sam Sample")];
+    let rows = vec![
+        row("7", "Alex Example"),
+        row("", ""),
+        row("8", "Sam Sample"),
+    ];
     for (reply, shown) in [
-        (Reply::TestRows(rows), "Alex Example"),
-        (Reply::TestRows(vec![row("", "")]), "Nothing read"),
+        (read(rows), "Alex Example"),
+        (read(vec![row("", "")]), "Nothing read"),
         (Reply::TestFailed, "Could not read"),
-        (Reply::TestRows(vec![row("7", "Alex Example")]), "Alex Example"),
+        (read(vec![row("7", "Alex Example")]), "Alex Example"),
     ] {
         editor.reply(reply);
         let texts = shown_texts(&mut editor);
@@ -426,12 +438,12 @@ fn live_results_replace_each_other_without_moving_the_buttons() {
 fn the_box_keeps_its_fractions_when_the_game_window_changes() {
     let mut editor = arranged(None, FULL_HD);
     editor.input(key(Key::Down));
-    let region = editor.region();
+    let region = editor.areas().board;
     editor.set_window(Size {
         width: 1280.0,
         height: 720.0,
     });
-    let smaller = editor.region();
+    let smaller = editor.areas().board;
     assert_close(smaller.x, region.x);
     assert_close(smaller.y, region.y);
     assert_close(smaller.width, region.width);
@@ -440,10 +452,70 @@ fn the_box_keeps_its_fractions_when_the_game_window_changes() {
         height: 1280.0,
     });
     editor.set_window(FULL_HD);
-    let restored = editor.region();
+    let restored = editor.areas().board;
     assert_close(restored.x, region.x);
     assert_close(restored.y, region.y);
     assert_close(restored.width, region.width);
+}
+
+#[test]
+fn the_lap_counter_has_its_own_box_with_its_reading_beside_it() {
+    let mut editor = arranged(None, FULL_HD);
+    let start = editor.areas();
+    let shown = editor.view().lap_counter().unwrap();
+    let middle = center(&shown);
+    assert_eq!(editor.cursor(middle), Cursor::Move);
+    editor.input(Input::Press(middle));
+    editor.input(Input::Move(Point {
+        x: middle.x - 300,
+        y: middle.y + 400,
+    }));
+    editor.input(Input::Release(middle));
+    editor.input(key(Key::Right));
+    let moved = editor.areas();
+    assert_eq!(moved.board, start.board);
+    let (from, to) = (start.lap_counter.unwrap(), moved.lap_counter.unwrap());
+    assert_close((to.x - from.x) * FULL_HD.width, -299.0);
+    assert_close((to.y - from.y) * FULL_HD.height, 400.0);
+
+    editor.reply(Reply::TestRead {
+        rows: Vec::new(),
+        lap_count: Some(OcrText {
+            text: "4/13".into(),
+            confidence: 1.0,
+        }),
+    });
+    assert!(shown_texts(&mut editor).contains(&"4/13".into()));
+    let view = editor.view();
+    let (tag, lap_counter) = (view.lap_tag.unwrap(), view.lap_counter().unwrap());
+    assert!(tag.bottom() <= lap_counter.y || tag.y >= lap_counter.bottom());
+    assert!(is_inside(&tag, &view.window) && is_inside(&lap_counter, &view.window));
+
+    click(&mut editor, Button::Reset);
+    assert_eq!(editor.areas(), start);
+}
+
+#[test]
+fn tab_reaches_both_boxes_and_a_saved_lap_counter_opens_where_it_was() {
+    let mut editor = arranged(None, FULL_HD);
+    let start = editor.areas();
+    editor.input(key(Key::Tab));
+    editor.input(key(Key::Down));
+    let moved = editor.areas();
+    assert_eq!(moved.board, start.board);
+    assert_ne!(moved.lap_counter, start.lap_counter);
+
+    let saved = EditRequest {
+        lap_region: moved.lap_counter,
+        ..request(None)
+    };
+    let opened = Editor::new(saved, FULL_HD).areas().lap_counter.unwrap();
+    assert_close(opened.y, moved.lap_counter.unwrap().y);
+
+    let mut ac_evo = edit("e2");
+    ac_evo["gameId"] = json!("ac-evo");
+    let editor = Editor::new(serde_json::from_value(ac_evo).unwrap(), FULL_HD);
+    assert_eq!(editor.areas().lap_counter, None);
 }
 
 fn is_inside(inner: &Rect, outer: &Rect) -> bool {
@@ -611,7 +683,7 @@ fn open_editor() -> OpenEditor {
         input,
         log,
     };
-    let opened_at = arranged(None, FULL_HD).region();
+    let opened_at = arranged(None, FULL_HD).areas();
     assert_eq!(editor.next(), EditorEvent::Moved(opened_at));
     editor
 }
@@ -648,7 +720,7 @@ fn the_window_reads_the_pointer_from_the_top_left_of_the_game() {
         .input
         .send(Event::Input(Input::Release(on_screen)))
         .unwrap();
-    assert_eq!(editor.next(), EditorEvent::Save(expected.region()));
+    assert_eq!(editor.next(), EditorEvent::Save(expected.areas()));
     let view = expected.view().window;
     let first = editor.log.lock().unwrap().presented[0];
     assert_eq!(
@@ -667,9 +739,9 @@ fn the_window_says_where_its_box_is_only_when_it_moves() {
     expected.input(key(Key::Down));
     editor.input.send(Event::Tick).unwrap();
     editor.input.send(Event::Input(key(Key::Down))).unwrap();
-    assert_eq!(editor.next(), EditorEvent::Moved(expected.region()));
+    assert_eq!(editor.next(), EditorEvent::Moved(expected.areas()));
     editor.input.send(Event::Input(key(Key::Enter))).unwrap();
-    assert_eq!(editor.next(), EditorEvent::Save(expected.region()));
+    assert_eq!(editor.next(), EditorEvent::Save(expected.areas()));
 }
 
 #[test]

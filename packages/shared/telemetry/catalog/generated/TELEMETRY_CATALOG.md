@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8`
-- Content SHA-256: `ea60c850e77d20f2bd8e5a11f321c02027ff7ca00f6a2a0a50b23fca83bd4aa1`
+- Content SHA-256: `321613c857b8d6f4a4087dfd56e2c82383909614a73d851c4379997a1ab2ac63`
 
 ## Coverage
 
@@ -788,6 +788,7 @@
 | `timing.player-car-tow-time` | Player Car Tow Time | number | time | s | scalar |  |  |  |
 | `timing.predicted-lap-time` | Predicted lap time | number | time | s | scalar |  |  |  |
 | `timing.replay-session-time` | Replay Session Time | number | time | s | scalar |  |  |  |
+| `timing.screen-practice-time-left-s` | Screen Practice Time Left S | number | time | s | scalar |  |  |  |
 | `timing.sector.best-times` | Best sector times | number | time | s | variable:0-* | source-order |  |  |
 | `timing.sector.competitor-best.s1` | Competitor best S1 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.sector.competitor-best.s2` | Competitor best S2 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |

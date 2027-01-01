@@ -1,10 +1,10 @@
-//! The board editor: its state, what input does to it, and how it looks. Positions are pixels from
+//! The editor for the boxes over the game: its state, what input does to it, and how it looks. Positions are pixels from
 //! the top left of the game's client area.
 
 use super::board_box::{BoxLimits, Corner};
 use super::canvas::{Canvas, Color, Point, Rect};
 use super::client::{EditRequest, Labels};
-use super::layout::{Game, PixelRect, Region, Size};
+use super::layout::{Areas, Game, PixelRect, Region, Size};
 use super::platform::{Cursor, Input, Key, KeyPress, TextFlow};
 use super::read::Row;
 use super::recognize::OcrText;
@@ -34,16 +34,19 @@ const PANEL_WIDTH: f64 = 340.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EditorEvent {
-    /// The box has a new place. The first one says where it opened.
-    Moved(Region),
-    Save(Region),
+    /// A box has a new place. The first one says where they opened.
+    Moved(Areas),
+    Save(Areas),
     /// The driver cancelled, or the game window went away.
     Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reply {
-    TestRows(Vec<Row>),
+    TestRead {
+        rows: Vec<Row>,
+        lap_count: Option<OcrText>,
+    },
     TestFailed,
     SaveFailed,
     Saved,
@@ -70,8 +73,8 @@ impl Button {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    Box,
-    Corner(Corner),
+    Box(usize),
+    Corner(usize, Corner),
     Button(Button),
 }
 
@@ -86,7 +89,10 @@ type RowText = [String; 5];
 
 enum TestResult {
     None,
-    Rows(Vec<RowText>),
+    Read {
+        rows: Vec<RowText>,
+        lap_count: Option<String>,
+    },
     Failed,
 }
 
@@ -104,18 +110,33 @@ struct ButtonView {
     has_focus: bool,
 }
 
-/// Where everything is. The panel is above the box, so it also gets the pointer first.
+struct BoxView {
+    area: Rect,
+    has_focus: bool,
+    cells: Vec<Rect>,
+    /// Larger than what is drawn.
+    corners: [(Corner, Rect); 4],
+}
+
+impl BoxView {
+    /// With the corners, which stick out.
+    fn surrounded(&self) -> Rect {
+        self.corners
+            .iter()
+            .fold(self.area, |all, (_, corner)| all.union(corner))
+    }
+}
+
+/// Where everything is. The panel is above the boxes, so it also gets the pointer first.
 #[derive(Default)]
 pub struct View {
     /// The smallest rectangle that holds everything.
     pub window: Rect,
     pub panel: Rect,
     pub texts: Vec<Text>,
-    board: Rect,
-    board_has_focus: bool,
-    cells: Vec<Rect>,
-    /// Larger than what is drawn.
-    corners: Vec<(Corner, Rect)>,
+    /// Beside the lap counter's box, with what was read in it.
+    pub lap_tag: Option<Rect>,
+    boxes: Vec<BoxView>,
     buttons: Vec<ButtonView>,
     scale: f64,
 }
@@ -138,15 +159,45 @@ fn whole_pixels(rect: &PixelRect) -> Rect {
     }
 }
 
+struct EditBox {
+    limits: BoxLimits,
+    place: PixelRect,
+    /// The driver's last choice. Fitting it to another window never changes it.
+    chosen: Region,
+}
+
+impl EditBox {
+    fn new(limits: BoxLimits, saved: Option<Region>) -> Self {
+        let place = saved.map_or_else(|| limits.default_box(), |region| limits.fitted(&region));
+        Self {
+            limits,
+            place,
+            chosen: saved.unwrap_or_else(|| limits.to_region(&place)),
+        }
+    }
+
+    fn region(&self) -> Region {
+        self.limits.to_region(&self.place)
+    }
+}
+
+fn limits(game: Game, window: Size) -> impl Iterator<Item = BoxLimits> {
+    std::iter::once(BoxLimits::board(game, window)).chain(BoxLimits::lap_counter(game, window))
+}
+
+const BOARD: usize = 0;
+const LAP_COUNTER: usize = 1;
+
 pub struct Editor {
     game: Game,
     labels: Labels,
-    limits: BoxLimits,
-    board: PixelRect,
-    /// The driver's last choice. Fitting it to another window never changes it.
-    chosen: Region,
+    window: Size,
+    /// The board, and the lap counter when the game shows one.
+    boxes: Vec<EditBox>,
+    /// The box that the keys move.
+    active: usize,
     grab: Option<Grab>,
-    /// `None` when the box has the keyboard focus.
+    /// `None` when the active box has the keyboard focus.
     focused: Option<Button>,
     /// Of the newest live test, which can be one test behind a moving box.
     test: TestResult,
@@ -157,16 +208,16 @@ pub struct Editor {
 
 impl Editor {
     pub fn new(request: EditRequest, window: Size) -> Self {
-        let limits = BoxLimits::new(request.game_id, window);
-        let board = request
-            .region
-            .map_or_else(|| limits.default_box(), |region| limits.fitted(&region));
+        let saved = [request.region, request.lap_region];
         Self {
             game: request.game_id,
             labels: request.labels,
-            limits,
-            board,
-            chosen: request.region.unwrap_or_else(|| limits.to_region(&board)),
+            window,
+            boxes: limits(request.game_id, window)
+                .zip(saved)
+                .map(|(limits, saved)| EditBox::new(limits, saved))
+                .collect(),
+            active: BOARD,
             grab: None,
             focused: None,
             test: TestResult::None,
@@ -180,30 +231,37 @@ impl Editor {
         &self.view
     }
 
-    pub fn region(&self) -> Region {
-        self.limits.to_region(&self.board)
+    pub fn areas(&self) -> Areas {
+        Areas {
+            board: self.boxes[BOARD].region(),
+            lap_counter: self.boxes.get(LAP_COUNTER).map(EditBox::region),
+        }
     }
 
     pub fn is_dragging(&self) -> bool {
         self.grab.is_some()
     }
 
-    /// The game window has another size. The box keeps its place and size in proportion.
+    /// The game window has another size. The boxes keep their place and size in proportion.
     pub fn set_window(&mut self, window: Size) {
-        if window == self.limits.window {
+        if window == self.window {
             return;
         }
-        self.limits = BoxLimits::new(self.game, window);
-        self.board = self.limits.fitted(&self.chosen);
+        self.window = window;
+        for (edited, limits) in self.boxes.iter_mut().zip(limits(self.game, window)) {
+            edited.limits = limits;
+            edited.place = limits.fitted(&edited.chosen);
+        }
         self.grab = None;
     }
 
-    fn place(&mut self, board: PixelRect) {
-        if board == self.board {
+    fn place(&mut self, index: usize, place: PixelRect) {
+        let edited = &mut self.boxes[index];
+        if place == edited.place {
             return;
         }
-        self.board = board;
-        self.chosen = self.region();
+        edited.place = place;
+        edited.chosen = edited.region();
         self.has_save_error = false;
     }
 
@@ -216,10 +274,17 @@ impl Editor {
                 .find(|view| view.area.contains(point))
                 .map(|view| Target::Button(view.button));
         }
-        let corner = view.corners.iter().find(|(_, area)| area.contains(point));
-        corner
-            .map(|&(corner, _)| Target::Corner(corner))
-            .or_else(|| view.board.contains(point).then_some(Target::Box))
+        // The small box stays within reach when it is over the board.
+        view.boxes
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, view)| {
+                let corner = view.corners.iter().find(|(_, area)| area.contains(point));
+                corner
+                    .map(|&(corner, _)| Target::Corner(index, corner))
+                    .or_else(|| view.area.contains(point).then_some(Target::Box(index)))
+            })
     }
 
     pub fn cursor(&self, point: Point) -> Cursor {
@@ -230,14 +295,14 @@ impl Editor {
             .or_else(|| self.target(point))
         {
             None => Cursor::Arrow,
-            Some(Target::Box) => Cursor::Move,
+            Some(Target::Box(_)) => Cursor::Move,
             Some(Target::Button(_)) => Cursor::Hand,
-            Some(Target::Corner(Corner::TopLeft | Corner::BottomRight)) => Cursor::ResizeDown,
-            Some(Target::Corner(_)) => Cursor::ResizeUp,
+            Some(Target::Corner(_, Corner::TopLeft | Corner::BottomRight)) => Cursor::ResizeDown,
+            Some(Target::Corner(..)) => Cursor::ResizeUp,
         }
     }
 
-    /// While the backend stores the region, nothing may change it.
+    /// While the backend stores the regions, nothing may change it.
     pub fn input(&mut self, input: Input) -> Option<EditorEvent> {
         if self.is_saving {
             return None;
@@ -245,10 +310,14 @@ impl Editor {
         match input {
             Input::Press(from) => {
                 self.focused = None;
-                self.grab = self.target(from).map(|target| Grab {
+                let target = self.target(from);
+                if let Some(Target::Box(index) | Target::Corner(index, _)) = target {
+                    self.active = index;
+                }
+                self.grab = target.map(|target| Grab {
                     target,
                     from,
-                    start: self.board,
+                    start: self.boxes[self.active].place,
                 });
                 None
             }
@@ -264,7 +333,7 @@ impl Editor {
             },
             Input::PointerLost => {
                 if let Some(grab) = self.grab.take() {
-                    self.place(grab.start);
+                    self.place(self.active, grab.start);
                 }
                 None
             }
@@ -283,12 +352,13 @@ impl Editor {
             return;
         };
         let (dx, dy) = (f64::from(point.x - from.x), f64::from(point.y - from.y));
-        let board = match *target {
-            Target::Box => self.limits.moved(start, dx, dy),
-            Target::Corner(corner) => self.limits.corner_dragged(start, corner, dx, dy),
+        let limits = &self.boxes[self.active].limits;
+        let place = match *target {
+            Target::Box(_) => limits.moved(start, dx, dy),
+            Target::Corner(_, corner) => limits.corner_dragged(start, corner, dx, dy),
             Target::Button(_) => return,
         };
-        self.place(board);
+        self.place(self.active, place);
     }
 
     fn key(
@@ -320,48 +390,56 @@ impl Editor {
         };
         let step = if is_repeat { HELD_KEY_STEP } else { 1.0 };
         let (dx, dy) = (dx * step, dy * step);
-        self.place(if shift {
-            self.limits
-                .resized(&self.board, self.board.width + dx + dy * self.limits.aspect)
+        let EditBox { limits, place, .. } = &self.boxes[self.active];
+        let place = if shift {
+            limits.resized(place, place.width + dx + dy * limits.aspect)
         } else {
-            self.limits.moved(&self.board, dx, dy)
-        });
+            limits.moved(place, dx, dy)
+        };
+        self.place(self.active, place);
         None
     }
 
+    /// Tab goes through the boxes and then the buttons.
     fn move_focus(&mut self, backwards: bool) {
-        let stops = [
-            None,
-            Some(Button::Reset),
-            Some(Button::Cancel),
-            Some(Button::Save),
-        ];
-        let current = stops
-            .iter()
-            .position(|&stop| stop == self.focused)
-            .unwrap_or(0);
-        let step = if backwards { stops.len() - 1 } else { 1 };
-        self.focused = stops[(current + step) % stops.len()];
+        let boxes = self.boxes.len();
+        let current = self.focused.map_or(self.active, |focused| {
+            let button = Button::ALL.iter().position(|&button| button == focused);
+            boxes + button.unwrap_or(0)
+        });
+        let stops = boxes + Button::ALL.len();
+        let next = (current + if backwards { stops - 1 } else { 1 }) % stops;
+        self.focused = next.checked_sub(boxes).map(|button| Button::ALL[button]);
+        if self.focused.is_none() {
+            self.active = next;
+        }
     }
 
     fn press(&mut self, button: Button) -> Option<EditorEvent> {
         match button {
             Button::Reset => {
-                self.place(self.limits.default_box());
+                for index in 0..self.boxes.len() {
+                    self.place(index, self.boxes[index].limits.default_box());
+                }
                 None
             }
             Button::Cancel => Some(EditorEvent::Cancelled),
             Button::Save => {
                 self.is_saving = true;
                 self.has_save_error = false;
-                Some(EditorEvent::Save(self.region()))
+                Some(EditorEvent::Save(self.areas()))
             }
         }
     }
 
     pub fn reply(&mut self, reply: Reply) {
         match reply {
-            Reply::TestRows(rows) => self.test = TestResult::Rows(row_texts(rows)),
+            Reply::TestRead { rows, lap_count } => {
+                self.test = TestResult::Read {
+                    rows: row_texts(rows),
+                    lap_count: lap_count.map(|count| count.text),
+                }
+            }
             Reply::TestFailed => self.test = TestResult::Failed,
             Reply::SaveFailed => {
                 self.is_saving = false;
@@ -372,18 +450,56 @@ impl Editor {
     }
 
     pub fn arrange(&mut self, scale: f64, measure: Measure) {
-        let board = whole_pixels(&self.board);
+        let boxes: Vec<_> = (0..self.boxes.len())
+            .map(|index| self.box_view(index, scale))
+            .collect();
+        let mut window = boxes[BOARD].surrounded();
+        let mut panel = self.build_panel(scale, measure);
+        let place = self.panel_place(&window, &panel.area, scaled(GAP, scale));
+        panel
+            .texts
+            .iter_mut()
+            .for_each(|text| text.area = text.area.moved(place.x, place.y));
+        panel
+            .buttons
+            .iter_mut()
+            .for_each(|button| button.area = button.area.moved(place.x, place.y));
+        let area = panel.area.moved(place.x, place.y);
+        window = window.union(&area);
+
+        let mut lap_tag = None;
+        if let Some(lap_counter) = boxes.get(LAP_COUNTER) {
+            let surrounded = lap_counter.surrounded();
+            let tag = self.lap_tag(&surrounded, scale, measure);
+            window = window.union(&surrounded).union(&tag.area);
+            lap_tag = Some(tag.area);
+            panel.texts.push(tag);
+        }
+        self.view = View {
+            window,
+            panel: area,
+            texts: panel.texts,
+            lap_tag,
+            boxes,
+            buttons: panel.buttons,
+            scale,
+        };
+    }
+
+    fn box_view(&self, index: usize, scale: f64) -> BoxView {
+        let place = &self.boxes[index].place;
+        let area = whole_pixels(place);
         let reach = scaled(HANDLE_REACH, scale);
         let corners = Corner::ALL.map(|corner| {
             let x = if corner.is_right() {
-                board.right()
+                area.right()
             } else {
-                board.x
+                area.x
             };
             let y = if corner.is_bottom() {
-                board.bottom()
+                area.bottom()
             } else {
-                board.y
+                area.y
             };
             (
                 corner,
@@ -395,54 +511,52 @@ impl Editor {
                 },
             )
         });
-        let surrounded = corners
-            .iter()
-            .fold(board, |all, (_, corner)| all.union(corner));
-
-        let mut panel = self.build_panel(scale, measure);
-        let place = self.panel_place(&surrounded, &panel.area, scaled(GAP, scale));
-        panel
-            .texts
-            .iter_mut()
-            .for_each(|text| text.area = text.area.moved(place.x, place.y));
-        panel
-            .buttons
-            .iter_mut()
-            .for_each(|button| button.area = button.area.moved(place.x, place.y));
-        let area = panel.area.moved(place.x, place.y);
-
-        let region = &self.game.layout().region;
+        let layout = self.game.layout();
         let zoom = (
-            self.board.width / region.width,
-            self.board.height / region.height,
+            place.width / layout.region.width,
+            place.height / layout.region.height,
         );
-        let cells = self.game.layout().cells().map(|cell| {
+        let cells = layout.cells().filter(|_| index == BOARD).map(|cell| {
             whole_pixels(&PixelRect {
-                x: self.board.x + cell.x * zoom.0,
-                y: self.board.y + cell.y * zoom.1,
+                x: place.x + cell.x * zoom.0,
+                y: place.y + cell.y * zoom.1,
                 width: cell.width * zoom.0,
                 height: cell.height * zoom.1,
             })
         });
-        self.view = View {
-            window: surrounded.union(&area),
-            panel: area,
-            texts: panel.texts,
-            board,
-            board_has_focus: self.focused.is_none(),
+        BoxView {
+            area,
+            has_focus: self.focused.is_none() && self.active == index,
             cells: cells.collect(),
-            corners: corners.into(),
-            buttons: panel.buttons,
-            scale,
+            corners,
+        }
+    }
+
+    /// Wide enough for every reading, so that it does not change size with each test.
+    fn lap_tag(&self, lap_counter: &Rect, scale: f64, measure: Measure) -> Text {
+        let (width, height) = measure("00:00:00 00", None);
+        let tag = Rect {
+            x: 0,
+            y: 0,
+            width: width + 2 * scaled(GAP, scale),
+            height: height + scaled(GAP, scale),
         };
+        let place = self.panel_place(lap_counter, &tag, scaled(GAP, scale));
+        let count = match &self.test {
+            TestResult::Read { lap_count, .. } => lap_count.clone(),
+            _ => None,
+        };
+        Text {
+            color: if count.is_some() { TEXT } else { MUTED },
+            text: count.unwrap_or_else(|| "–".to_owned()),
+            area: tag.moved(place.x, place.y),
+            flow: TextFlow::Centered,
+        }
     }
 
     /// Above the box, else below it, and always inside the game.
     fn panel_place(&self, board: &Rect, panel: &Rect, gap: i32) -> Point {
-        let (width, height) = (
-            self.limits.window.width as i32,
-            self.limits.window.height as i32,
-        );
+        let (width, height) = (self.window.width as i32, self.window.height as i32);
         let (above, below) = (board.y - gap - panel.height, board.bottom() + gap);
         let y =
             if above >= 0 || (below + panel.height > height && board.y > height - board.bottom()) {
@@ -469,11 +583,11 @@ impl Editor {
             )
         });
         let table = match &self.test {
-            TestResult::Rows(rows) => Some(Table::new(rows, px(12.0), measure)),
+            TestResult::Read { rows, .. } => Some(Table::new(rows, px(12.0), measure)),
             _ => None,
         };
         let all_buttons = buttons.iter().map(|(_, width, _)| width + gap).sum::<i32>() - gap;
-        let widest = (self.limits.window.width as i32 - 2 * padding).max(1);
+        let widest = (self.window.width as i32 - 2 * padding).max(1);
         let width = px(PANEL_WIDTH)
             .max(all_buttons)
             .max(table.as_ref().map_or(0, Table::width))
@@ -655,16 +769,14 @@ impl Panel {
     }
 }
 
-impl View {
-    /// Draws everything except the texts.
-    pub fn paint(&self, canvas: &mut Canvas) {
-        let px = |length: f64| scaled(length, self.scale);
+impl BoxView {
+    fn paint(&self, canvas: &mut Canvas, scale: f64) {
+        let px = |length: f64| scaled(length, scale);
         let (edge, line) = (px(1.0), px(2.0));
-        canvas.fill(&self.window, 0);
         for (_, corner) in &self.corners {
             canvas.fill(corner, CATCHES_POINTER);
         }
-        canvas.fill(&self.board, CATCHES_POINTER);
+        canvas.fill(&self.area, CATCHES_POINTER);
         for cell in &self.cells {
             canvas.frame(&cell.inflated(edge), 3 * edge, DARK_EDGE);
         }
@@ -672,7 +784,7 @@ impl View {
             canvas.frame(cell, edge, ACCENT);
         }
 
-        let mut outline = self.board.inflated(edge);
+        let mut outline = self.area.inflated(edge);
         canvas.frame(&outline, edge, DARK_EDGE);
         let mut surround = |thickness: i32, color: Color| {
             outline = outline.inflated(thickness);
@@ -680,7 +792,7 @@ impl View {
         };
         surround(line, ACCENT);
         surround(edge, DARK_EDGE);
-        if self.board_has_focus {
+        if self.has_focus {
             surround(line, FOCUS);
             surround(edge, DARK_EDGE);
         }
@@ -688,6 +800,22 @@ impl View {
             let shown = corner.inflated((px(HANDLE) - corner.width) / 2);
             canvas.fill(&shown, ON_ACCENT);
             canvas.fill(&shown.inflated(-line), ACCENT);
+        }
+    }
+}
+
+impl View {
+    /// Draws everything except the texts.
+    pub fn paint(&self, canvas: &mut Canvas) {
+        let px = |length: f64| scaled(length, self.scale);
+        let (edge, line) = (px(1.0), px(2.0));
+        canvas.fill(&self.window, 0);
+        for view in &self.boxes {
+            view.paint(canvas, self.scale);
+        }
+        if let Some(tag) = &self.lap_tag {
+            canvas.fill(tag, PANEL);
+            canvas.frame(tag, edge, PANEL_EDGE);
         }
 
         canvas.fill(&self.panel, PANEL);
@@ -716,6 +844,11 @@ impl View {
 
     #[cfg(test)]
     pub fn board(&self) -> Rect {
-        self.board
+        self.boxes[BOARD].area
+    }
+
+    #[cfg(test)]
+    pub fn lap_counter(&self) -> Option<Rect> {
+        self.boxes.get(LAP_COUNTER).map(|view| view.area)
     }
 }

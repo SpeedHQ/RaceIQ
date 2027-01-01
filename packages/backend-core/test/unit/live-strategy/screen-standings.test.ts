@@ -122,6 +122,25 @@ describe("Forza board", () => {
     expect([length("4/18"), length("4/18")]).toEqual([18, 18]);
   });
 
+  test("practice gives the time left once two reads end at the same moment, and it runs on between checks", () => {
+    const { live, read, wait } = board("fm-2023", 9);
+    const practice = (laps: string) => {
+      wait(1_000);
+      read([], { laps });
+      return [live.state.isPractice, live.practiceTimeLeftS];
+    };
+    expect([practice("12:20 7"), practice("12:20 4"), practice("12:19 4")]).toEqual([[false, null], [true, null], [true, 739]]);
+    wait(5_000);
+    expect(live.practiceTimeLeftS).toBe(734);
+    expect([practice("2:13 4"), practice("4")]).toEqual([[true, 733], [true, 732]]);
+    expect([practice("1:02:20 4"), practice("1:02:19 4")]).toEqual([[true, 731], [true, 3_739]]);
+    expect(practice("4/13")).toEqual([false, null]);
+    practice("10:00 4");
+    practice("9:59 4");
+    wait(12_000);
+    expect([live.state.isPractice, live.practiceTimeLeftS]).toEqual([false, null]);
+  });
+
   test("a race that starts over does not keep the old length, and a new position does", () => {
     const { live, read, wait, drive } = board("fm-2023", 9);
     for (let count = 0; count < 2; count++) {

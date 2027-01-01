@@ -58,9 +58,24 @@ pub trait Reader {
     fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String>;
 }
 
+/// Practice shows the time left and then the lap. The model sees no space between them, but seconds
+/// always have two digits: `12:201` is `12:20 1`.
+fn lap_after_time(mut text: String) -> String {
+    if let Some(lap) = text.rfind(':').map(|colon| colon + 3) {
+        if lap < text.len() {
+            text.insert(lap, ' ');
+        }
+    }
+    text
+}
+
 impl Reader for Recognizer {
     fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String> {
-        self.read(image, CellText::LapCounter)
+        let count = self.read(image, CellText::LapCounter)?;
+        Ok(count.map(|count| OcrText {
+            text: lap_after_time(count.text),
+            ..count
+        }))
     }
 
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String> {

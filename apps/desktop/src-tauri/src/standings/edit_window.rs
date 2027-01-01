@@ -136,7 +136,7 @@ impl<W: NativeWindow> Session<W> {
 
     fn run(mut self, replies: &Receiver<Reply>, events: &Events) {
         let mut is_outdated = false;
-        let mut tested = self.editor.region();
+        let mut tested = self.editor.areas();
         events.send(EditorEvent::Moved(tested));
         loop {
             let event = self.window.next_event();
@@ -176,10 +176,10 @@ impl<W: NativeWindow> Session<W> {
                     }
                 }
             }
-            let region = self.editor.region();
-            if region != tested {
-                tested = region;
-                events.send(EditorEvent::Moved(region));
+            let areas = self.editor.areas();
+            if areas != tested {
+                tested = areas;
+                events.send(EditorEvent::Moved(areas));
             }
             // A failed picture is tried again with the next event.
             is_outdated = is_outdated && self.draw().is_err();
@@ -210,7 +210,11 @@ impl<W: NativeWindow> Session<W> {
                 text.flow,
             );
         }
-        Canvas::new(window.pixels(area.width, area.height)?, area).make_opaque(&view.panel);
+        let mut canvas = Canvas::new(window.pixels(area.width, area.height)?, area);
+        canvas.make_opaque(&view.panel);
+        if let Some(tag) = &view.lap_tag {
+            canvas.make_opaque(tag);
+        }
         window.present(Point {
             x: game.x + area.x,
             y: game.y + area.y,
