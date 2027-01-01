@@ -142,7 +142,7 @@ function acEvoCar(car: AcEvoCatalogueCar): LogbookCar {
   };
 }
 
-function classCar(car: IRacingCatalogueCar): LogbookCar {
+function classCar(car: IRacingCatalogueCar, studioImage: boolean): LogbookCar {
   const category = categoryLabel(car.category);
   const weightLb = known(car.weightLb);
   return {
@@ -153,6 +153,7 @@ function classCar(car: IRacingCatalogueCar): LogbookCar {
     group: category || m.common_unknown(),
     division: category || undefined,
     imageUrl: car.imageUrl || undefined,
+    studioImage,
     powerHp: known(car.hp),
     weightKg: weightLb && weightLb / LB_PER_KG,
     weightLb,
@@ -194,7 +195,7 @@ export async function loadLogbookCars(gameId: GameId): Promise<LogbookCar[]> {
       return (await loadAcEvoCars()).map(acEvoCar).sort(byName);
     case "iracing":
     case "ams2":
-      return sortIRacingCars((await loadIRacingCars(gameId)).map(classCar));
+      return sortIRacingCars((await loadIRacingCars(gameId)).map((car) => classCar(car, gameId === "iracing")));
     case "lmu":
       return (await loadLMUCars()).map(lmuCar).sort(byName);
     case "f1-2025":

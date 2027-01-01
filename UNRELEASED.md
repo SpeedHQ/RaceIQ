@@ -40,6 +40,7 @@
 - Storage: in Le Mans Ultimate, RaceIQ can remove other cars' data from old recordings and keep your own laps. Turn it on in **Settings → Storage**; it skips favorites.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are available, car classes show their in-game names, and the Cars page shows a picture of each car.
 - The user documentation now has a macOS installation guide.
+- iRacing and Le Mans Ultimate car pictures are sharper, and iRacing cars stand on the same dark backdrop as Assetto Corsa EVO cars.
 
 ### Fixes
 
