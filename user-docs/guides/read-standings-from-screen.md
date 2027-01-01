@@ -27,6 +27,8 @@ The same setting is in **Settings** → **Games**, under your game. On the **Liv
 
 You can also use the keyboard: the arrow keys move the box, Shift with the arrow keys resizes it, Enter saves and Esc cancels. **Reset** returns the box to the usual place for your game.
 
+If you open the box from RaceIQ in a browser, Windows may leave the game behind the browser. Switch to the game, then select the box once before you use the keyboard.
+
 During a race, the setting shows the cars RaceIQ reads. It reads only while you drive in a race, not in menus, pauses or replays.
 
 ## Troubleshooting

@@ -26,8 +26,8 @@ use windows::Win32::UI::HiDpi::{
     GetDpiForWindow, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SendInput, SetCapture, SetFocus, INPUT, INPUT_MOUSE, VIRTUAL_KEY,
-    VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LEFT,
+    VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, LoadCursorW,
@@ -223,16 +223,9 @@ impl LayeredWindow {
     }
 
     fn bring_to_front(hwnd: HWND) {
-        let no_movement = INPUT {
-            r#type: INPUT_MOUSE,
-            ..Default::default()
-        };
-        // SAFETY: a stale handle only makes the call fail. Windows lets the process with the last
-        // input choose the foreground window, and a mouse event that does nothing counts as input.
-        unsafe {
-            SendInput(&[no_movement], size_of::<INPUT>() as i32);
-            let _ = SetForegroundWindow(hwnd);
-        }
+        // SAFETY: a stale handle only makes the call fail. Windows may refuse while another app has
+        // the focus; the driver's own click then gives it.
+        let _ = unsafe { SetForegroundWindow(hwnd) };
     }
 
     fn key_press(message: &MSG) -> Option<KeyPress> {
