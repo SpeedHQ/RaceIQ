@@ -108,7 +108,7 @@ function SessionLapsPanel({ latest, state }: { latest: LatestActivity | null; st
         const values = { lap: lap.lapNumber, time: lap.lapTimeSec > 0 ? formatLapTime(lap.lapTimeSec) : NO_VALUE };
         const label = lap.isValid ? m.home_dash_lap_label(values) : m.home_dash_lap_label_invalid(values);
         return <div key={lap.lapId} role="img" aria-label={label} title={label} data-highlight={lap.lapId === recap?.bestLapId || undefined} data-invalid={!lap.isValid || undefined}>
-          <i style={{ "--lap-height": heights[index] } as CSSProperties} />
+          <i style={{ "--dash-lap-height": heights[index] } as CSSProperties} />
           <span>{index % numberEvery === 0 ? lap.lapNumber : "\u00a0"}</span>
         </div>;
       })}

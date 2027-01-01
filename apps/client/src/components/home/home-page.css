@@ -14,7 +14,7 @@
 .dash-laps { display: flex; align-items: stretch; flex: 1 0 84px; margin-top: 12px; container-type: size; }
 .dash-laps > div { flex: 1 1 0; display: flex; flex-direction: column; justify-content: end; font-size: var(--text-app-label); color: var(--dash-muted); }
 .dash-laps[data-dense] > div { min-width: 0; }
-.dash-laps i { flex: none; height: calc((100cqh - 1.45em - 5px) * var(--lap-height)); margin-bottom: 5px; border-radius: 2px 2px 0 0; background: var(--dash-column); }
+.dash-laps i { flex: none; height: calc((100cqh - 1.45em - 5px) * var(--dash-lap-height)); margin-bottom: 5px; border-radius: 2px 2px 0 0; background: var(--dash-column); }
 .dash-laps span { display: flex; justify-content: center; white-space: nowrap; }
 .dash-laps [data-invalid] i { background: repeating-linear-gradient(135deg, var(--dash-column-invalid) 0 3px, transparent 3px 6px); }
 .dash-laps [data-highlight] { color: var(--app-text); }
