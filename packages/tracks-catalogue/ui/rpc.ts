@@ -4,6 +4,8 @@ import type { LocaleCode } from "@raceiq/shared/platform/i18n/locales";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import type { TrackBoundaries, TrackSegment } from "@raceiq/shared/racing/tracks/track-info";
 import type { Hono } from "hono";
+import type { LeaderboardLap, LeaderboardTrack } from "@raceiq/online/contracts/leaderboard";
+import type { LeaderboardRoutes } from "@raceiq/online/server/leaderboards";
 import type { BlankEnv } from "hono/types";
 import type { TrackLap } from "../contracts/laps";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "../contracts/time-attack";
@@ -18,6 +20,7 @@ type SceneRoutes = Hono<BlankEnv, {
 
 const client = createRpcClient<TracksCatalogueRoutes>();
 const sceneClient = createRpcClient<SceneRoutes>();
+const leaderboardClient = createRpcClient<LeaderboardRoutes>();
 
 const trackRequest = (id: string, gameId?: GameId) => ({ param: { trackId: encodeURIComponent(id) }, query: { gameId } });
 
@@ -84,4 +87,16 @@ export async function fetchRoadChartIndex(map: string): Promise<RoadChartIndex> 
 export async function fetchEvoSceneAvailable(): Promise<boolean> {
   const response = await sceneClient.api.replay["game-installs"][":game"].$get({ param: { game: "ac-evo" } });
   return response.ok && (await response.json()).detected;
+}
+
+export async function fetchLeaderboardTracks(gameId: GameId): Promise<LeaderboardTrack[]> {
+  const response = await leaderboardClient.api.online.leaderboard.tracks.$get({ query: { gameId } });
+  if (!response.ok) throw new Error(`Leaderboard tracks failed: ${response.status}`);
+  return (await response.json()).tracks;
+}
+
+export async function fetchLeaderboardLaps(gameId: GameId, trackId: string): Promise<LeaderboardLap[]> {
+  const response = await leaderboardClient.api.online.leaderboard.laps.$get({ query: { gameId, trackId } });
+  if (!response.ok) throw new Error(`Leaderboard laps failed: ${response.status}`);
+  return (await response.json()).laps;
 }

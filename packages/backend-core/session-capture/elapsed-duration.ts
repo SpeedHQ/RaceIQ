@@ -170,7 +170,9 @@ class CaptureTimeReader {
 
   private addPacketTime(packet: TelemetryPacket): boolean {
     // LMU source frames embed acquisition UTC, unlike the recorder prefix.
-    const hasAcquisitionTime = this.gameId === "lmu" && Number.isFinite(packet.TimestampMS) && packet.TimestampMS >= 0;
-    return hasAcquisitionTime ? this.elapsed.add(packet.TimestampMS, "utc") : this.elapsed.addRaceTime(packet.CurrentRaceTime);
+    const hasAcquisitionTime = this.gameId === "lmu" && Number.isFinite(packet.TimestampMS) && packet.TimestampMS > 0;
+    if (hasAcquisitionTime) return this.elapsed.add(packet.TimestampMS, "utc");
+    const seconds = this.gameId === "lmu" ? packet.lmu?.elapsedTime : packet.CurrentRaceTime;
+    return typeof seconds === "number" && this.elapsed.addRaceTime(seconds);
   }
 }

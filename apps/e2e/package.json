@@ -26,6 +26,7 @@
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",

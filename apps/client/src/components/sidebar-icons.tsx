@@ -76,6 +76,13 @@ export const ChatsIcon = icon(
   </>,
 );
 
+export const LeaderboardIcon = icon(
+  <>
+    <path className={FILL} d="M9 20V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V20z" />
+    <path className={FILL} d="M9 11H5.5A1.5 1.5 0 0 0 4 12.5V20h5zM15 14h3.5a1.5 1.5 0 0 1 1.5 1.5V20h-5z" />
+  </>,
+);
+
 export const TracksIcon = icon(
   <>
     <path className={FILL} d="M7 19.5a3.6 3.6 0 0 1-3.1-5.4l4-7A4.6 4.6 0 0 1 12 4.7h4.8a3.1 3.1 0 0 1 1.6 5.7L16 11.9a2 2 0 0 0 0 3.5l1.7 1a1.7 1.7 0 0 1-.9 3.1z" />

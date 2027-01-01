@@ -88,7 +88,7 @@ function preflightResponse(request: Request, origin: string): Response {
 // public overlay reads, application data, Studio and telemetry stay
 // behind the session gate.
 function isSessionBootstrapOrShell(request: Request, pathname: string): boolean {
-  if (["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(pathname)) return true;
+  if (["/api/auth/status", "/api/auth/setup", "/api/auth/login", "/api/auth/discord/start", "/api/auth/discord/finish", "/api/auth/discord/cancel"].includes(pathname)) return true;
   return !API_PATH.test(pathname) && ["GET", "HEAD"].includes(request.method);
 }
 
@@ -221,8 +221,12 @@ function forwardedOriginOf(request: Request, target: URL): string | null {
   return new URL(`${forwardedProtocol}://${forwardedHost}`).origin;
 }
 
-export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth) {
+export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth): Promise<HttpAccess> {
   const network = auth ? await auth.getNetwork() : undefined;
+  return createHttpAccessPolicy(env, auth, network);
+}
+
+function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, network?: DashboardNetwork): HttpAccess {
   const hosts = resolveListenHosts(env, network);
   const hostname = hosts[0];
   const password = auth ? "" : env.SERVER_PASSWORD || "";
@@ -268,6 +272,15 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     }
   }
 
+  function isSignInCallback(request: Request, url: URL, host: string | null): boolean {
+    if (request.method !== "GET") return false;
+    if (url.pathname === "/api/auth/discord/callback") return true;
+    return url.protocol === "http:"
+      && url.hostname === "127.0.0.1" && url.port === String(port)
+      && host === `127.0.0.1:${port}` && !url.username && !url.password
+      && url.pathname === "/api/online/auth/callback";
+  }
+
   async function authorizeUncached(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
     const host = request.headers.get("host");
@@ -277,10 +290,12 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     if (host && host.toLowerCase() !== url.host.toLowerCase()) {
       return new Response("Forbidden", { status: 403 });
     }
-    if (auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
+    const signInCallback = isSignInCallback(request, url, host);
+    if (!signInCallback && auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });
-    if (!origin && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
+    if (!origin && !signInCallback && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
+    if (signInCallback) return;
     // Browser preflight carries no credentials. Only trusted origins get past
     // the checks above; the subsequent actual request still needs authentication.
     // End preflight here: never forward an unauthenticated OPTIONS request
@@ -333,7 +348,10 @@ export interface HttpAccess {
   allowsOrigin(origin: string, request: Request): boolean;
   usesSessions: boolean;
 }
-export let httpAccess: HttpAccess = await createHttpAccess();
+let httpAccess: HttpAccess | undefined;
+export function getHttpAccess(): HttpAccess {
+  return httpAccess ??= createHttpAccessPolicy(process.env);
+}
 export async function configureHttpAccess(auth: DashboardAuth, port = Number(process.env.SERVER_PORT) || 3117) {
   httpAccess = await createHttpAccess({ ...process.env, SERVER_PORT: String(port) }, auth);
 }

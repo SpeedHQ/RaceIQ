@@ -42,7 +42,9 @@ async function continueTo(page: Page, heading?: string) {
   const target = page.getByRole("heading", { level: 1, name: heading, exact: true });
   for (let step = 0; step < 14; step++) {
     if (heading && await target.isVisible()) return;
-    const button = page.getByRole("button", { name: /^(Get Started|Next|Skip for now|Finish)$/ });
+    const stayOffline = page.getByRole("button", { name: /^Stay offline/ });
+    if (await stayOffline.isVisible()) await stayOffline.click();
+    const button = page.getByRole("button", { name: /^(Get Started|Continue offline|Next|Skip for now|Finish)$/ });
     const isLast = await button.textContent() === "Finish";
     const before = await title.getAttribute("aria-label") ?? await title.innerText();
     await button.click();
@@ -154,6 +156,7 @@ test("a game unticked during its download stops, and downloads when it is shown 
     expect(release.requests).toHaveLength(1);
 
     await page.goto(`${server.baseURL}/settings/games`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "LMU" }).click();
     await page.getByRole("switch", { name: "Le Mans Ultimate", exact: true }).click();
     await expect.poll(async () => (await page.request.get(`${server.apiURL}${LMU_MAP_PATH}`)).ok(), { timeout: 30_000 }).toBe(true);
     expect(release.requests).toHaveLength(2);

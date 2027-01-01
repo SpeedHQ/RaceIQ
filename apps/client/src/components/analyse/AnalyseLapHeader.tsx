@@ -6,6 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { DockAction } from "@raceiq/lap-replay/ui";
 import { useMotecTargets, type MotecTargetInfo } from "@raceiq/client-platform/hooks/catalog-queries";
 import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
@@ -193,6 +194,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           {selectedLap && <FavoriteToggleButton target="lap" id={selectedLap.id} isFavorite={Boolean(selectedLap.isFavorite)} />}
           {selectedLapId != null && selectedLap?.source === "motec" && <MotecBadge />}
         </div>
+        {selectedLap?.sourceAuthorDisplayName && <p className="px-1 text-app-detail text-app-text-muted">{m.online_lap_by_author({ author: selectedLap.sourceAuthorDisplayName })} · {selectedLap.recordedAt ? new Date(selectedLap.recordedAt).toLocaleString(getLocale()) : m.online_lap_recording_time_unavailable()}</p>}
         {selectedLap && <CompareLapPicker key={selectedLap.id} gameId={gameId} lap={selectedLap} className={`${PICKER_CLASS} w-48`} />}
 
         {/* Tune / setup controls.

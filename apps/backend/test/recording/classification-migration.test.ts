@@ -50,7 +50,8 @@ test("historical MoTeC imports remain unchanged and outside classification inven
     const after = database.prepare("SELECT * FROM laps WHERE id=?").all(lapId)[0] as Record<string, unknown>;
     const { classification, capture_chunk_id: _chunk, source_frame_start: _start, source_frame_count: _count,
       tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, experiment_run_id: experimentRunId, experiment_outing: _experimentOuting,
-      timing_source: timingSource, ...preserved } = after;
+      timing_source: timingSource, ...rest } = after;
+    const preserved = Object.fromEntries(Object.entries(rest).filter(([column]) => column in before));
     expect(experimentRunId).toBeNull();
     expect(timingSource).toBeNull();
     expect(classification).toBeNull();

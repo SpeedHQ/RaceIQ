@@ -1,5 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { F1CarSetup, F1CarTelemetry2Data, F1ExtendedData, F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { NativeDriverActor } from "@raceiq/shared/driver-attribution";
 import { F1_HEADER_SIZE, F1_PACKET_IDS, F1_SESSION_TYPES, type F1Header, type F1PacketFormat, isF1PacketFormat, F1_2026_PACKET_SIZES } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { decode2026CarStatus, decode2026CarTelemetry, decode2026CarTelemetry2, decode2026Motion, decode2026Participants, decode2026Session } from "./f1-2026-decoders";
 import {
@@ -29,6 +30,7 @@ import {
   type F1SessionHistoryData,
   type F1EventData,
 } from "./f1-packet-decoders";
+import { f1ActorFromParticipant } from "@raceiq/game-f1-2025-metadata/driver-attribution";
 const F1_FORMULA_NAMES: Readonly<Record<number, string>> = { 0: "F1", 1: "F2", 2: "F1 classic", 3: "F1 2025" };
 const f1PitState = (status: number): "out" | "pit_lane" | "in_pit" => status === 1 ? "pit_lane" : status === 2 ? "in_pit" : "out";
 const f1FlagStatus = (flag: number): "invalid" | "none" | "green" | "blue" | "yellow" | "red" =>
@@ -69,6 +71,8 @@ interface F1ParserCheckpoint {
   seenStartLightsAt?: number;
   raceStartAt?: number;
   lastHeaderSessionTime?: number;
+  sessionObservedAtSeconds?: number;
+  participantsObservedAtSeconds?: number;
 }
 
 type F1FrameHeader = Pick<F1Header, "overallFrameIdentifier" | "sessionTime">;
@@ -377,7 +381,7 @@ function validDriverHistory(value: unknown): boolean {
   return hasFiniteFields(value, ["bestS1", "bestS2", "bestS3", "lastS1", "lastS2", "lastS3", "bestLapTime"]);
 }
 const INVALID_CHECKPOINT = "Invalid or unsupported F1-2025 parser checkpoint";
-const CHECKPOINT_TIMES = ["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime"];
+const CHECKPOINT_TIMES = ["carStatusUpdatedAt", "sessionUpdatedAt", "seenStartLightsAt", "raceStartAt", "lastHeaderSessionTime", "sessionObservedAtSeconds", "participantsObservedAtSeconds"];
 const CHECKPOINT_STATES = ["motion", "carTelemetry", "lapData", "finalClassification", "carStatus", "carDamage", "carSetup", "motionEx", "session"] as const;
 
 function validCheckpointFrames({ format, version, openFrame, lastFrame, packetFormat, playerCarIndex }: F1ParserCheckpoint): boolean {
@@ -406,7 +410,9 @@ const validLapSectors = (value: unknown) => validNumberedEntries(value, (sector)
 
 function validCheckpointDrivers({ participants, driverHistory, driverLapSectors }: F1ParserCheckpoint): boolean {
   return Array.isArray(participants)
-    && participants.every((participant) => hasFiniteFields(participant, ["driverId", "teamId"]) && typeof participant.name === "string")
+    && participants.every((participant) => hasFiniteFields(participant, ["driverId", "teamId"]) && typeof participant.name === "string"
+      && (participant.aiControlled === undefined || participant.aiControlled === 0 || participant.aiControlled === 1)
+      && (participant.networkId === undefined || (Number.isInteger(participant.networkId) && participant.networkId >= 0 && participant.networkId <= 255)))
     && validNumberedEntries(driverHistory, validDriverHistory)
     && validNumberedEntries(driverLapSectors, validLapSectors);
 }
@@ -449,7 +455,9 @@ export class F1StateAccumulator {
   private carSetup: F1CarSetup | null = null;
   private motionEx: F1MotionExData | null = null;
   private session: F1SessionData | null = null;
+  private sessionObservedAtSeconds: number | null = null;
   private participants: F1ParticipantData[] = [];
+  private participantsObservedAtSeconds: number | null = null;
   private driverHistory = new Map<number, F1DriverHistoryData>();
   private driverLapSectors = new Map<number, Map<number, F1LapSectorData>>();
   private playerCarIndex = 0;
@@ -460,6 +468,11 @@ export class F1StateAccumulator {
   private lastHeaderSessionTime: number | undefined;
   private openFrame: F1OpenFrame | null = null;
   private lastFrame: number | undefined;
+
+  invalidateDriverEvidence(): void {
+    this.participantsObservedAtSeconds = null;
+    this.sessionObservedAtSeconds = null;
+  }
 
   reset(): void {
     this.packetFormat = 2025;
@@ -474,7 +487,9 @@ export class F1StateAccumulator {
     this.carSetup = null;
     this.motionEx = null;
     this.session = null;
+    this.sessionObservedAtSeconds = null;
     this.participants = [];
+    this.participantsObservedAtSeconds = null;
     this.driverHistory = new Map();
     this.driverLapSectors = new Map();
     this.playerCarIndex = 0;
@@ -514,6 +529,8 @@ export class F1StateAccumulator {
       seenStartLightsAt: this.seenStartLightsAt,
       raceStartAt: this.raceStartAt,
       lastHeaderSessionTime: this.lastHeaderSessionTime,
+      sessionObservedAtSeconds: this.sessionObservedAtSeconds ?? undefined,
+      participantsObservedAtSeconds: this.participantsObservedAtSeconds ?? undefined,
     };
     // JSON numbers support -0, but stringify normally discards its sign.
     const json = JSON as typeof JSON & { rawJSON(text: string): unknown };
@@ -523,22 +540,28 @@ export class F1StateAccumulator {
     );
   }
 
+  /** Restored state is no proof of who drives until the game sends its session and participants again. */
   restoreCheckpoint(bytes: Uint8Array): void {
+    this.resumeCheckpoint(bytes);
+    this.invalidateDriverEvidence();
+  }
+
+  /** Continues the recording the checkpoint was taken from, so driver evidence keeps its original times and still expires. */
+  resumeCheckpoint(bytes: Uint8Array): void {
     const checkpoint = parseCheckpoint(bytes);
     const sessionUID = parseCheckpointSessionUID(checkpoint.sessionUID);
     this.sessionUID = sessionUID;
     this.packetFormat = checkpoint.packetFormat ?? 2025;
     this.carTelemetry2 = checkpoint.carTelemetry2 ?? null;
-    this.motion = checkpoint.motion;
-    this.carTelemetry = checkpoint.carTelemetry;
-    this.lapData = checkpoint.lapData;
-    this.finalClassification = checkpoint.finalClassification;
-    this.carStatus = checkpoint.carStatus;
-    this.carDamage = checkpoint.carDamage;
-    this.carSetup = checkpoint.carSetup;
-    this.motionEx = checkpoint.motionEx;
-    this.session = checkpoint.session;
+    this.motion = checkpoint.motion; this.carTelemetry = checkpoint.carTelemetry; this.lapData = checkpoint.lapData;
+    this.finalClassification = checkpoint.finalClassification; this.carStatus = checkpoint.carStatus;
+    this.carDamage = checkpoint.carDamage; this.carSetup = checkpoint.carSetup; this.motionEx = checkpoint.motionEx;
+    // Checkpoints from before driver ownership was recorded hold a boolean here.
+    const isSpectating: unknown = checkpoint.session?.isSpectating;
+    this.session = checkpoint.session && typeof isSpectating === "boolean" ? { ...checkpoint.session, isSpectating: Number(isSpectating) } : checkpoint.session;
     this.participants = checkpoint.participants.slice();
+    this.sessionObservedAtSeconds = checkpoint.sessionObservedAtSeconds ?? null;
+    this.participantsObservedAtSeconds = checkpoint.participantsObservedAtSeconds ?? null;
     this.driverHistory = new Map(checkpoint.driverHistory);
     this.driverLapSectors = new Map(checkpoint.driverLapSectors.map(([driver, sectors]) => [driver, new Map(sectors)]));
     this.playerCarIndex = checkpoint.playerCarIndex;
@@ -657,6 +680,8 @@ export class F1StateAccumulator {
         break;
       case F1_PACKET_IDS.SESSION: {
         const session = format === 2026 ? decode2026Session(data) : decodeF1Session(data);
+        this.sessionObservedAtSeconds = session && header.packetVersion === 1 && header.gameYear === 25 &&
+          Number.isFinite(header.sessionTime) ? header.sessionTime : null;
         if (session) {
           this.session = session;
           this.sessionUpdatedAt = header.sessionTime;
@@ -668,6 +693,8 @@ export class F1StateAccumulator {
         break;
       case F1_PACKET_IDS.PARTICIPANTS:
         this.participants = format === 2026 ? decode2026Participants(data) : decodeF1Participants(data);
+        this.participantsObservedAtSeconds = header.packetVersion === 1 && header.gameYear === 25 &&
+          Number.isFinite(header.sessionTime) ? header.sessionTime : null;
         break;
       case F1_PACKET_IDS.CAR_SETUP:
         this.carSetup = decodeF1CarSetup(data, this.playerCarIndex) ?? this.carSetup;
@@ -826,7 +853,7 @@ export class F1StateAccumulator {
           }
         : {}),
       ...(cs?.ersHarvestLimitPerLap === undefined ? {} : { ersHarvestLimitPerLap: cs.ersHarvestLimitPerLap }),
-      isSpectating: sess?.isSpectating ?? false,
+      isSpectating: (sess?.isSpectating ?? 0) !== 0,
       playerCarIndex: this.playerCarIndex,
       playerFormulaClassId,
       playerCurrentLapValid,
@@ -974,13 +1001,48 @@ export class F1StateAccumulator {
         : undefined,
     };
 
+    const actorSessionId = this.sessionUID.toString();
+    // SESSION is native 2 Hz. A restored cache is display state, not fresh control evidence.
+    const activeControl = this.session?.gamePaused === 0 && this.session.isSpectating === 0 &&
+      this.sessionObservedAtSeconds !== null && this.sessionObservedAtSeconds <= header.sessionTime &&
+      header.sessionTime - this.sessionObservedAtSeconds <= 1;
+    const humanPlayer = activeControl && player?.aiControlled === 0 && Number.isInteger(player.networkId) ? player : null;
+    let matchingHumanNetworkIds = 0;
+    if (humanPlayer) {
+      for (const participant of this.participants) {
+        if (participant.aiControlled === 0 && participant.networkId === humanPlayer.networkId) {
+          matchingHumanNetworkIds++;
+          if (matchingHumanNetworkIds > 1) break;
+        }
+      }
+    }
+    const participantObservedAtSeconds = this.participantsObservedAtSeconds;
+    const freshParticipant = participantObservedAtSeconds !== null && participantObservedAtSeconds <= header.sessionTime;
+    // The UDP header selects the sender's local player; networkId 255 means offline,
+    // not AI. This identifies a session-local control role, never a stable person.
+    const offlineLocalActor: NativeDriverActor | null = humanPlayer?.networkId === 255 && freshParticipant &&
+      this.sessionUID !== 0n && Number.isInteger(this.playerCarIndex) && this.playerCarIndex >= 0 &&
+      this.playerCarIndex < this.participants.length
+      ? { gameId: "f1-2025", source: "f1-2025-udp-local-controller", actorId: `${actorSessionId}:local-player`,
+          bindingScope: "session", sessionId: actorSessionId, clockDomain: `f1-2025-session:${actorSessionId}`,
+          observedAtMs: participantObservedAtSeconds! * 1000 }
+      : null;
+    const driverActor = offlineLocalActor ?? (humanPlayer && matchingHumanNetworkIds === 1 && freshParticipant
+      ? f1ActorFromParticipant(actorSessionId, humanPlayer.aiControlled, humanPlayer.networkId, participantObservedAtSeconds!)
+      : null);
+    // Preserve the native fractional source observation for exact stint boundaries.
+    if (driverActor && participantObservedAtSeconds !== null) {
+      driverActor.observedAtMs = participantObservedAtSeconds * 1000;
+      driverActor.evidenceExpiresAtMs = Math.min(participantObservedAtSeconds * 1000 + 6_000,
+        this.sessionObservedAtSeconds! * 1000 + 1_000);
+    }
     const packet: TelemetryPacket = {
       gameId: "f1-2025",
       sessionUID: this.sessionUID === 0n ? undefined : this.sessionUID.toString(),
+      driverActor,
       f1,
       IsRaceOn: 1,
       TimestampMS: Math.round(header.sessionTime * 1000),
-
       EngineMaxRpm: cs?.maxRPM ?? 15000,
       EngineIdleRpm: cs?.idleRPM ?? 4000,
       CurrentEngineRpm: ct.rpm,

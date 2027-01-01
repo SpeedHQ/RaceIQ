@@ -5,6 +5,7 @@ import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { fileIdentity } from "../session-capture/gzip-swap";
 import type { LapSliceIndex } from "../session-capture/lap-slice-index";
+import { resumeParserCheckpoint } from "../session-capture/parser-bootstrap";
 import { appendDelayedFinishPacket, LapFrameDecoder } from "./telemetry-replay-storage";
 
 /** Everything needed to decode slices of a lap. Plain data, so it can be sent to another thread. */
@@ -52,14 +53,13 @@ export function decodeLapSliceBytes(index: LapSliceIndex, slice: number, stored:
   const bytes = decodeStoredPiece(stored, decodedLength);
   const game = getServerGame(index.gameId);
   const fresh: unknown = game.createParserState?.() ?? null;
-  if (parserState && !game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${index.gameId}`);
   const decoder = new LapFrameDecoder({
     game,
     rawFile: "<lap slice>",
     fileSize: bytes.length,
     rawByteOffset: slice === 0 ? index.frameByteOffset : 0,
     rawFrameCount: frameCount,
-    parserState: parserState ? game.restoreParserCheckpoint!(fresh, parserState) : fresh,
+    parserState: parserState ? resumeParserCheckpoint(game, fresh, parserState) : fresh,
   });
   for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
     decoder.accept(record);

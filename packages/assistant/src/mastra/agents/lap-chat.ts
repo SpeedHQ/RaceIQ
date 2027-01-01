@@ -135,6 +135,6 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, extraTo
     ...DEEPSEEK_AGENT_DEFAULTS,
   }),
   tools,
-  memory: getChatMemory(),
+  memory: () => getChatMemory(),
   });
 }

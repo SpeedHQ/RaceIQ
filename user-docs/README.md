@@ -24,6 +24,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
 - [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
+- [Online leaderboard](guides/online-leaderboard.md) — share your best AC EVO laps and see where you rank.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
 - [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.
 - [OpenAI-compatible AI setup](guides/openai-compatible-ai.md) — run AI locally with LM Studio or Ollama, or use OpenRouter.

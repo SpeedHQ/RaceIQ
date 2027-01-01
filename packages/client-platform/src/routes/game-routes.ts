@@ -57,12 +57,13 @@ type TuneReviewSearch = {
   versionId?: number;
 };
 
-export type GameRouteFeature = "driver" | "experiments" | "raw" | "setups" | "strategy";
+export type GameRouteFeature = "driver" | "experiments" | "leaderboard" | "raw" | "setups" | "strategy";
 
 type LiveDashboard = "forza" | "f1" | "acc" | "iracing" | "lmu";
 const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   driver: ["fm23", "f125", "acc", "ac-evo", "iracing", "ams2"],
   experiments: ["f125", "acc", "ac-evo", "lmu"],
+  leaderboard: ["ac-evo"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   setups: ["fm23", "f125", "acc", "ac-evo", "lmu"],
   strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],
@@ -154,6 +155,7 @@ export function validateTuneReviewSearch(search: Record<string, unknown>): TuneR
 
 export function supportsGameFeature(prefix: string, feature: GameRouteFeature): boolean {
   if (prefix === "f125" && feature === "experiments" && !featureFlags().f1Experiments) return false;
+  if (feature === "leaderboard" && !featureFlags().leaderboard) return false;
   if (feature === "strategy" && !featureFlags().racePlanner) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }

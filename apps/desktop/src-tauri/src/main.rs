@@ -11,6 +11,7 @@ mod shutdown;
 mod standings;
 #[cfg(any(target_os = "macos", windows, test))]
 #[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(debug_assertions, allow(dead_code))]
 mod startup;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod talk_key;
@@ -25,13 +26,70 @@ use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_window_state::StateFlags;
 
-#[cfg(target_os = "macos")]
-fn set_login_startup(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    let path = app
-        .path()
+/// A development build must not replace the installed app's startup entry, so it only remembers the choice.
+#[cfg(debug_assertions)]
+static DEV_LOGIN_STARTUP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(debug_assertions)]
+pub(crate) fn set_login_startup(_app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    DEV_LOGIN_STARTUP.store(enabled, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Whether RaceIQ starts at login; `None` where the app cannot manage that.
+#[cfg(debug_assertions)]
+pub(crate) fn login_startup(_app: &tauri::AppHandle) -> Option<bool> {
+    cfg!(any(target_os = "macos", windows)).then(|| DEV_LOGIN_STARTUP.load(Ordering::SeqCst))
+}
+
+#[cfg(all(not(debug_assertions), target_os = "macos"))]
+fn launch_agent(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
         .home_dir()
-        .map_err(|error| error.to_string())?
-        .join("Library/LaunchAgents/com.speedhq.raceiq.plist");
+        .map(|home| home.join("Library/LaunchAgents/com.speedhq.raceiq.plist"))
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(all(not(debug_assertions), target_os = "macos"))]
+pub(crate) fn login_startup(app: &tauri::AppHandle) -> Option<bool> {
+    launch_agent(app).ok().map(|path| path.exists())
+}
+
+#[cfg(all(not(debug_assertions), windows))]
+pub(crate) fn login_startup(_app: &tauri::AppHandle) -> Option<bool> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    let user = winreg::RegKey::predef(HKEY_CURRENT_USER);
+    let is_registered = user
+        .open_subkey(RUN_KEY)
+        .and_then(|key| key.get_raw_value(startup::RUN_VALUE_NAME))
+        .is_ok();
+    // Task Manager keeps the entry and marks it here; an odd first byte means switched off.
+    let is_blocked = user
+        .open_subkey(APPROVED_KEY)
+        .and_then(|key| key.get_raw_value(startup::RUN_VALUE_NAME))
+        .is_ok_and(|value| value.bytes.first().is_some_and(|byte| byte % 2 == 1));
+    Some(is_registered && !is_blocked)
+}
+
+#[cfg(all(not(debug_assertions), not(any(target_os = "macos", windows))))]
+pub(crate) fn login_startup(_app: &tauri::AppHandle) -> Option<bool> {
+    None
+}
+
+#[cfg(all(not(debug_assertions), not(any(target_os = "macos", windows))))]
+pub(crate) fn set_login_startup(_app: &tauri::AppHandle, _enabled: bool) -> Result<(), String> {
+    Err("Start at login is not available on this system".into())
+}
+
+#[cfg(all(not(debug_assertions), windows))]
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(all(not(debug_assertions), windows))]
+const APPROVED_KEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+#[cfg(all(not(debug_assertions), target_os = "macos"))]
+pub(crate) fn set_login_startup(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let path = launch_agent(app)?;
     if enabled {
         let executable = std::env::current_exe().map_err(|error| error.to_string())?;
         let escape = |value: &str| {
@@ -65,17 +123,18 @@ fn set_login_startup(app: &tauri::AppHandle, enabled: bool) -> Result<(), String
     Ok(())
 }
 
-#[cfg(windows)]
-fn set_login_startup(_app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+#[cfg(all(not(debug_assertions), windows))]
+pub(crate) fn set_login_startup(_app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
     use winreg::RegKey;
-    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-        .create_subkey_with_flags(
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            KEY_SET_VALUE,
-        )
+    let user = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = user
+        .create_subkey_with_flags(RUN_KEY, KEY_SET_VALUE)
         .map_err(|error| error.to_string())?;
     if enabled {
+        if let Ok(approved) = user.open_subkey_with_flags(APPROVED_KEY, KEY_SET_VALUE) {
+            let _ = approved.delete_value(startup::RUN_VALUE_NAME);
+        }
         let executable = std::env::current_exe().map_err(|error| error.to_string())?;
         key.set_value(startup::RUN_VALUE_NAME, &startup::run_command(&executable))
             .map_err(|error| error.to_string())
@@ -149,20 +208,8 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "show" => show_main_window(app),
             "keep-open" => backend::set_keep_running(app, true),
             "close-app" => backend::set_keep_running(app, false),
-            "startup" =>
-            {
-                #[cfg(any(target_os = "macos", windows))]
-                if let Err(error) = set_login_startup(app, true) {
-                    eprintln!("Unable to enable app startup: {error}");
-                }
-            }
-            "no-startup" =>
-            {
-                #[cfg(any(target_os = "macos", windows))]
-                if let Err(error) = set_login_startup(app, false) {
-                    eprintln!("Unable to disable app startup: {error}");
-                }
-            }
+            "startup" => backend::set_start_at_login(app, true),
+            "no-startup" => backend::set_start_at_login(app, false),
             "quit" => app.exit(0),
             "check-updates" => updater::check_from_tray(app),
             _ => {}
@@ -179,7 +226,7 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// `bun run dev:tauri` asks for a graceful exit before rebuilding: a killed host leaves its
+/// `bun run dev` asks for a graceful exit before rebuilding: a killed host leaves its
 /// Windows tray icon behind and orphans the backend.
 #[cfg(debug_assertions)]
 fn exit_on_dev_restart_request(app: &tauri::AppHandle) {
@@ -227,6 +274,14 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     #[cfg(windows)]
     let builder = builder.additional_browser_args(overlay::WEBVIEW2_BROWSER_ARGS);
     let window = builder
+        .on_new_window(|url, _| {
+            if matches!(url.scheme(), "http" | "https") {
+                if let Err(error) = open::that_detached(url.as_str()) {
+                    eprintln!("RaceIQ could not open the browser: {error}");
+                }
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
         .on_document_title_changed(|window, title| {
             let title = title.trim();
             let title = if title.is_empty() { "RaceIQ" } else { title };

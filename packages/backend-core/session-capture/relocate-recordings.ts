@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, parse, relative, resolve, sep } from "no
 import { eq, inArray, sql } from "drizzle-orm";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { clearSessionCaptureCache } from "./source-loader";
-import { getSessionCaptureSourceRevision, recordedLapWindows } from "../db/session-queries";
+import { getSessionCaptureSourceRevision, recordedLapSelection, recordedLapWindows } from "../db/session-queries";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -19,6 +19,7 @@ import { reserveRecordingStorageOperation } from "./storage-activity";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { enqueueLmuOpponentIndex, invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { canonicalFilesystemPath, hasPendingLayoutMigration, inside as isContained } from "./layout-migration-journal";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 
 export type RecordingDirectoryMoveStatus = { operationId: string | null; state: "idle" | "moving" | "complete" | "error"; phase: "copying" | "committing" | "removing-sources" | null; completedFiles: number; totalFiles: number; directory: string; code: string | null; error: string | null };
 type Entry = { source: string; destination: string; size: number; sha256: string; published: boolean; publication?: { dev: string; ino: string } };
@@ -301,12 +302,11 @@ async function updateReferences(references: Journal["references"], pathKey: "old
               .where(eq(sessionCaptureSplitJobs.sessionId, reference.sessionId)).run();
           } else {
             const [session, lapRows] = await Promise.all([
-              tx.select({ gameId: sessions.gameId }).from(sessions).where(eq(sessions.id, reference.sessionId)).get(),
-              tx.select({ id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount })
-                .from(laps).where(eq(laps.sessionId, reference.sessionId)).all(),
+              tx.select({ gameId: sessions.gameId, originalActivityId: sessions.originalActivityId, originalSourceRevision: sessions.originalSourceRevision }).from(sessions).where(eq(sessions.id, reference.sessionId)).get(),
+              tx.select(recordedLapSelection).from(laps).where(eq(laps.sessionId, reference.sessionId)).all(),
             ]);
             if (!session) throw new Error(`Split job session ${reference.sessionId} disappeared during recording relocation`);
-            const windows = recordedLapWindows(lapRows);
+            const windows = recordedLapWindows(lapRows, session);
             const pendingSourceRevision = getSessionCaptureSourceRevision(source, windows, session.gameId);
             await tx.update(sessionCaptureSplitJobs).set({ sourcePath, pendingSourceRevision })
               .where(eq(sessionCaptureSplitJobs.sessionId, reference.sessionId)).run();
@@ -516,11 +516,14 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     entries.push({ source, destination: resolve(newDirectory, relative(oldDirectory, source)), ...digest, published: false });
   }
   const journal: Journal = { version: 1, operationId, oldDirectory, newDirectory, oldSetting: setting, entries, references };
-  await persistJournal(journal);
-  status = { ...status, phase: "copying", totalFiles: entries.length, completedFiles: 0 };
+  const sessionIds = [...new Set(references.map((reference) => reference.sessionId))].sort((a, b) => a - b);
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
+  try {
   const temporaryFiles: string[] = [];
   let referencesTouched = false;
   try {
+    await persistJournal(journal);
+    status = { ...status, phase: "copying", totalFiles: entries.length, completedFiles: 0 };
     await publishEntries(journal, temporaryFiles, hooks.copyFile);
     status = { ...status, phase: "committing" };
     // Set before the update: it can fail after the database already accepted the new paths.
@@ -539,6 +542,9 @@ async function executeMove(directory: string, operationId: string, hooks: Requir
     await removeEmptyDestinationDirs(journal);
     await rm(journalPath, { force: true });
     throw error;
+  }
+  } finally {
+    releaseSources();
   }
 }
 

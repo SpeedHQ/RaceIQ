@@ -76,6 +76,15 @@ export async function invalidateClassificationMigrationSource(sourcePath: string
   });
 }
 
+/** Keeps a completed recording classified after its file was stored in another encoding. `before` describes the old file. */
+export async function keepClassificationSource(sourcePath: string, before: Stats): Promise<void> {
+  const signature = classificationSourceSignature(await statFile(sourcePath));
+  await withDatabaseTransaction(client, (tx) => tx.execute({
+    sql: "UPDATE classification_migration_recordings SET source_signature=? WHERE source_key=? AND state='completed' AND source_signature=?",
+    args: [signature, `file:${sourcePath}`, classificationSourceSignature(before)],
+  }));
+}
+
 interface ClassificationSource {
   state: string;
   reason: string | null;

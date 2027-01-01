@@ -11,6 +11,7 @@ const JOURNEYS: Record<string, string> = {
   "packages/cars-catalogue/test/e2e/cars.spec.ts": "Browse cars",
   "packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts": "Compare with a Le Mans Ultimate opponent",
   "packages/lap-replay/test/e2e/compare/spectate.spec.ts": "Watch two laps in 3D",
+  "packages/online/test/e2e/online.spec.ts": "Connect RaceIQ Online and choose what to share",
   "packages/overlays/test/e2e/overlay-layout.spec.ts": "Arrange an overlay",
   "packages/overlays/test/e2e/overlay-widgets.spec.ts": "Drive with an overlay open",
   "packages/race-strategy/test/e2e/live-quick-plan.spec.ts": "Make a quick plan during a race",

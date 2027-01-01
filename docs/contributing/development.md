@@ -3,6 +3,7 @@
 ## Requirements
 
 - [Bun](https://bun.sh)
+- [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the desktop app; `bun run dev:web` does not need them
 - Windows for native ACC, AC Evo, and iRacing telemetry capture
 
 ## Install and run
@@ -15,9 +16,11 @@ cd client && bun install && cd ..
 bun run dev
 ```
 
-`bun run dev` shares one Portless proxy at `http://raceiq.localhost:1355` (main checkout). Linked Git worktrees get URLs of form `http://<branch>.raceiq-<worktree-id>.localhost:1355` (Portless prints exact URL); stable path-derived ID keeps even detached worktrees or branches with same short name distinct. Run `bun run dev` in each worktree concurrently. Backend HTTP ports are allocated per invocation; all dev servers listen for UDP telemetry on `5301` by default, matching Forza's default Data Out port. Vite also uses a Portless-assigned port. Each worktree stores development data in its own `./data` directory.
+`bun run dev` opens the desktop app with the dashboard served by Vite. Client edits reload the page, and it runs beside the installed app and other worktrees. See the [desktop README](../../apps/desktop/README.md) for details. Use `bun run dev:web` to work in a browser with Fast Refresh, React warnings and devtools.
 
-Standalone `bun run dev:server` defaults to HTTP/WebSocket port `3117`, Vite alone defaults to `5173`, and UDP telemetry defaults to persisted settings (`5301` initially). `bun run dev` overrides persisted UDP settings with port `5301`; set `RACEIQ_DEV_UDP_PORT` to override it. Multiple concurrent dev servers cannot all bind the same UDP port.
+`bun run dev:web` shares one Portless proxy at `http://raceiq.localhost:1355` (main checkout). Linked Git worktrees get URLs of form `http://<branch>.raceiq-<worktree-id>.localhost:1355` (Portless prints exact URL); stable path-derived ID keeps even detached worktrees or branches with same short name distinct. Run `bun run dev:web` in each worktree concurrently. Backend HTTP ports are allocated per invocation; all dev servers listen for UDP telemetry on `5301` by default, matching Forza's default Data Out port. Vite also uses a Portless-assigned port. Each worktree stores development data in its own `./data` directory.
+
+Standalone `bun run dev:server` defaults to HTTP/WebSocket port `3117`, Vite alone defaults to `5173`, and UDP telemetry defaults to persisted settings (`5301` initially). `bun run dev:web` overrides persisted UDP settings with port `5301`; set `RACEIQ_DEV_UDP_PORT` to override it. `bun run dev` uses the persisted UDP settings. Multiple concurrent dev servers cannot all bind the same UDP port.
 
 Set `SERVER_PORT` to override automatic backend port selection or `DATA_DIR` to override development data location. Use `bun run dev --onboarding false` to bypass onboarding without changing persisted settings.
 
@@ -64,6 +67,18 @@ bun run db:seed --no-cache
 Seed is idempotent. Seeded sessions retain live `source` metadata (`NULL`); seed ownership is tracked in notes for `--reset`. Stop the server before running `--clean`: it deletes the database, SQLite sidecars, and dashboard access marker, then recreates the schema and reseeds. This resets dashboard passwords, network settings, and login sessions; configure dashboard access again on startup. Other files in `DATA_DIR` remain intact. Use a disposable `DATA_DIR` because this is destructive. `--reset` replaces seeded rows only. Without `--force`, seed refuses to mix demo data into a database containing captured user data.
 
 A default seed (every game, no fixture overrides) into a `DATA_DIR` without a database is cached under `node_modules/.cache/raceiq-db-seed/`, keyed by the seed's code and fixtures. Later seeds with unchanged inputs restore that snapshot, including after `--clean`, and only rebuild the LMU opponent index. A snapshot holds no chat memory: a restore keeps the `chat-memory.db` already in `DATA_DIR` and adds the demo chats to it, as an import does. Capture files are hardlinked where the volume allows. Pass `--no-cache` to import the fixtures instead; CI never uses the cache.
+
+## Local Online services
+
+Source development uses the development leaderboard server set in `.env.development`. It never uses the production server or production credentials from the OS keystore.
+
+To run against a local server, start `apps/leaderboard` from the `online` repository and set its address:
+
+```dotenv
+RACEIQ_DEV_ONLINE_ORIGIN=http://127.0.0.1:8787
+```
+
+Remove the variable to turn RaceIQ Online off. Offline telemetry, recordings and the local dashboard work without it. Development sign-ins are kept in memory only.
 
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken

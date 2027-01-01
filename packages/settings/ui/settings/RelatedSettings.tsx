@@ -18,6 +18,7 @@ const NEARBY: Record<SectionId, readonly SectionId[]> = {
   games: ["connection", "live-engineer"],
   connection: ["games", "access"],
   storage: ["games", "diagnostics"],
+  online: ["access", "storage"],
   "live-engineer": ["sound", "ai"],
   ai: ["live-engineer"],
   access: ["connection"],

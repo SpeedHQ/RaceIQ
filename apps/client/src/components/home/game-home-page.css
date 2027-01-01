@@ -17,7 +17,7 @@
 .game-cars p { margin-top: 2px; color: var(--dash-muted); font-size: var(--text-app-detail); }
 .game-car-frame { display: grid; place-items: center; width: var(--frame-width); height: var(--frame-height); }
 .game-car-thumb { width: 100%; border-radius: 4px; }
-.game-car-thumb:is([data-art="photo"], [data-art="render"]) { height: var(--frame-height); object-fit: cover; }
+.game-car-thumb[data-art="photo"] { height: var(--frame-height); object-fit: cover; }
 .game-car-frame > .game-car-thumb[data-art="studio"] { height: var(--frame-height); object-position: 50% 52.05%; }
 .game-car-thumb.car-cutout { position: relative; width: min(100%, var(--frame-height) * var(--car-ratio, 2.5)); mix-blend-mode: lighten; }
 .game-car-share { height: 6px; margin-top: 9px; border-radius: 2px; background: var(--dash-share-track); }

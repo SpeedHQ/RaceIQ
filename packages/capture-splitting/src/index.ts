@@ -10,7 +10,7 @@ import {
   PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { detectStoredEncoding, readStoredFile, storedFileHasDecodedLength, type StoredEncoding } from "@raceiq/capture-formats/session/stored-file";
-import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
+import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, LapProvenanceFields, TRAILING_CONTEXT_GAME_IDS, ManifestSchema, PublishedManifestSchema, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
 import { CaptureMemberWriter, isContextMarker, isHeldBack, isSourceNote } from "./capture-member-writer";
 import { isNextLapWindow } from "./prepare";
@@ -36,7 +36,7 @@ const parseError = (e: unknown) => {
   );
 };
 const source = async function* (path: string, encoding: StoredEncoding, signal: AbortSignal, consumed?: { bytes: number }): AsyncGenerator<Uint8Array> {
-  const input = encoding === "zstd" ? Readable.from(readStoredFile(path)) : createReadStream(path);
+  const input = encoding === "zstd" || encoding === "compact" ? Readable.from(readStoredFile(path)) : createReadStream(path);
   const stream = encoding === "gzip" ? input.pipe(createGunzip()) : input;
   const abort = () => stream.destroy(signal.reason instanceof Error ? signal.reason : new Error("Split interrupted"));
   signal.addEventListener("abort", abort, { once: true });
@@ -227,7 +227,7 @@ export const splitCapture = (options: SplitOptions): Effect.Effect<PublishedMani
     const encoding = await readSourceEncoding(options.sourcePath, "FORMAT", "capture is too short");
     await mkdir(options.outputDirectory, { recursive: true });
     validateLapWindows(options.gameId, options.lapWindows);
-    const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, signal);
+    const writer = new CaptureMemberWriter(options.outputDirectory, options.gameId, options.sourceRevision, signal);
     try {
       await splitRecords(options, encoding, writer, signal);
       return await publishManifest(options, fileInfo.size, writer, signal);
@@ -324,14 +324,27 @@ const hasValidAuxiliaryContext = (manifest: PublishedManifest, chunk: PublishedC
     (chunk.trailingContextFrameCount ?? 0) <= maxTrailingFrames;
 };
 
+const isLapGuid = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+const hasProvenance = (chunk: PublishedChunk): boolean =>
+  (Object.keys(LapProvenanceFields) as (keyof typeof LapProvenanceFields)[]).some((field) => chunk[field] !== undefined);
+
+const hasValidProvenance = (chunk: PublishedChunk): boolean =>
+  !hasProvenance(chunk) || (
+    (chunk.lapGuid === undefined || isLapGuid(chunk.lapGuid)) &&
+    chunk.originalActivityId?.trim() !== "" && chunk.originalSourceRevision?.trim() !== "" &&
+    chunk.sourceCoverageStart !== undefined && chunk.sourceCoverageEnd !== undefined &&
+    chunk.sourceCoverageEnd > chunk.sourceCoverageStart && chunk.sourceCoverageComplete !== undefined && !!chunk.sourceRevision
+  );
+
 const verifyMemberOwner = ({ manifest, seenLapIds }: Verification, chunk: PublishedChunk, path: string, nativePrefixOffset: number | undefined): void => {
   const maxTrailingFrames = nativePrefixOffset === undefined ? 1 : MAX_CANDIDATE_SUFFIX_FRAMES;
   if (chunk.kind === "lap") {
-    if (!hasNewLapIdentity(chunk, seenLapIds) || !hasValidLapContext(chunk, manifest.gameId, maxTrailingFrames)) {
+    if (!hasNewLapIdentity(chunk, seenLapIds) || !hasValidLapContext(chunk, manifest.gameId, maxTrailingFrames) || !hasValidProvenance(chunk)) {
       throw new SplitFailure("VERIFY", `invalid or duplicate lap chunk: ${path}`);
     }
     seenLapIds.add(chunk.lapId!);
-  } else if (hasLapFields(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
+  } else if (hasLapFields(chunk) || hasProvenance(chunk) || !hasValidAuxiliaryContext(manifest, chunk, nativePrefixOffset, maxTrailingFrames)) {
     throw new SplitFailure("VERIFY", `auxiliary chunk has lap metadata: ${path}`);
   }
 };
@@ -502,7 +515,8 @@ const verifySource = async (
   sourcePath: string, outputDirectory: string, manifest: PublishedManifest, onProgress: VerifyProgress | undefined, signal: AbortSignal,
 ): Promise<void> => {
   const sourceInfo = await stat(sourcePath);
-  if (sourceInfo.size !== manifest.sourceByteLength) throw new SplitFailure("VERIFY", "source byte length mismatch");
+  // The split records the stored size, and the source may be compressed after that.
+  if (sourceInfo.size !== manifest.sourceByteLength && !await storedFileHasDecodedLength(sourcePath, manifest.sourceByteLength)) throw new SplitFailure("VERIFY", "source byte length mismatch");
   const encoding = await readSourceEncoding(sourcePath, "VERIFY", "source is too short");
   const consumed = { bytes: 0 };
   const iterator = iterateSessionCaptureRecordsAsync(source(sourcePath, encoding, signal, consumed), { strict: true })[Symbol.asyncIterator]();

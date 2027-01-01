@@ -35,10 +35,9 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
     id: `game-${game}`, section: "games", label: () => tryGetGame(game)?.displayName ?? game, help: m.games_desc, available: game === "gt7" ? "gt7" : game === "raceroom" ? "raceRoom" : undefined,
   })),
   ...SCREEN_STANDINGS_GAMES.map((game): SettingIndexEntry => ({
-    id: `screen-standings-${game}`, section: "games", label: inGroup(() => tryGetGame(game)?.displayName ?? game, m.settings_standings_label), help: m.settings_standings_desc,
+    id: `screen-standings-${game}`, section: "games", label: inGroup(() => tryGetGame(game)?.displayName ?? game, m.settings_standings_label), help: m.settings_standings_desc, within: `game-${game}`,
   })),
-  { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description },
-  { id: "tire-game", section: "games", label: inGroup(m.threshold_games_title, m.threshold_game_label) },
+  { id: "iracing-capture", section: "games", label: m.settings_iracing_title, help: m.settings_iracing_description, within: "game-iracing" },
   { id: "tire-compound", section: "games", label: m.threshold_compound_label },
   { id: "tire-custom-compound", section: "games", label: m.threshold_custom_compound_label },
   { id: "tire-cliff", section: "games", label: m.threshold_cliff_label },
@@ -50,6 +49,12 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "pitTyreChangeSeconds", section: "games", label: m.pit_fallback_tyre_change, help: m.pit_fallback_desc },
   { id: "pitEnergySecondsPerFraction", section: "games", label: m.pit_fallback_energy_fraction, help: m.pit_fallback_desc },
   { id: "pitRepairSeconds", section: "games", label: m.pit_fallback_repair_seconds, help: m.pit_fallback_desc },
+
+  { id: "online-account", section: "online", label: m.online_account_title, help: m.online_signed_out_help },
+  { id: "online-sharing", section: "online", label: m.online_share_title, help: m.online_share_help, within: "online-account" },
+  { id: "online-setup-sharing", section: "online", label: m.online_setup_share_title, help: m.online_setup_share_help, within: "online-account" },
+  { id: "online-name", section: "online", label: m.online_name_title, help: m.online_name_help, within: "online-account" },
+  { id: "online-identity", section: "online", label: m.online_identity_title, help: m.online_identity_description },
 
   { id: "udp-port", section: "connection", label: m.label_udp_port, help: m.settings_connection_desc },
   { id: "ws-refresh-rate", section: "connection", label: m.settings_live_refresh_rate, help: m.settings_live_refresh_rate_desc },

@@ -1,5 +1,5 @@
 // Canonicalise a track name so RaceIQ's short names (e.g. "Monza",
-// "Nurburgring") match the community leaderboard's formal names (e.g.
+// "Nurburgring") match the formal names in tune catalogs (e.g.
 // "Autodromo Nazionale di Monza", "Nürburgring"). Strips diacritics,
 // punctuation, 4-digit year/variant suffixes and filler words ("circuit",
 // "of", "de"…), then folds a handful of distinct aliases (Imola↔Enzo e Dino
@@ -62,12 +62,11 @@ const LAYOUT_TOKENS: [RegExp, string][] = [
   [/\bfull\b/, "full"],
 ];
 
-// The primary/most-common layouts. Community leaderboard rows are usually bare
+// The primary/most-common layouts. Tune track names are usually bare
 // (no layout token) and, by convention, refer to the primary circuit — so a
-// bare row is only compatible with a primary RaceIQ variant. Any labelled
+// bare name is only compatible with a primary RaceIQ variant. Any labelled
 // secondary variant (Indy, Short, Club, North, Reverse, …) must instead find a
-// community row that explicitly names its layout, else it shows nothing rather
-// than soaking up the primary's times.
+// tune that explicitly names its layout.
 const PRIMARY_LAYOUTS = new Set(["gp", "full"]);
 
 function trackLayout(raw: string): string {
@@ -90,17 +89,17 @@ function layoutsCompatible(a: string, b: string): boolean {
   return !isSecondary(a) && !isSecondary(b);
 }
 
-// Match a community leaderboard track string against a RaceIQ track name +
+// Match a tune's track name against a RaceIQ track name +
 // optional variant. Base names match on equality or substring containment;
 // layouts (GP/Indy/Short/…) must be compatible so e.g. the 3.70 km Brands
-// Hatch GP references don't leak onto the 1.93 km Indy layout page.
-export function tracksMatch(community: string, name: string, variant = ""): boolean {
-  const cBase = normalizeTrack(community);
+// Hatch GP tunes don't leak onto the 1.93 km Indy layout page.
+function tracksMatch(candidate: string, name: string, variant: string): boolean {
+  const cBase = normalizeTrack(candidate);
   const nBase = normalizeTrack(name);
   if (!cBase || !nBase) return false;
   const baseMatch = cBase === nBase || cBase.includes(nBase) || nBase.includes(cBase);
   if (!baseMatch) return false;
-  return layoutsCompatible(trackLayout(community), trackLayout(`${name} ${variant}`));
+  return layoutsCompatible(trackLayout(candidate), trackLayout(`${name} ${variant}`));
 }
 
 export function tuneMatchesTrack(tune: { trackId?: string | null; bestTracks?: string[] }, track: { id: string; name: string; variant: string }): boolean {

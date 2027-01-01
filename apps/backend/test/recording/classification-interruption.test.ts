@@ -119,11 +119,16 @@ for (const barrier of ["beforeTransaction", "insideTransaction", "afterCommitBef
       expect(recovered.aggregatesPending).toBe(false);
       expect(preservedLaps(database)).toEqual(original);
       expect(database.prepare("SELECT session_id FROM dashboard_summary_state WHERE metadata_dirty<>0 OR source_revision<>published_revision").all()).toEqual([]);
-      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,e.best FROM dashboard_session_summaries s
-        JOIN (SELECT session_id,MIN(lap_time) AS best FROM laps WHERE is_valid=1 AND lap_time>0
-          AND (classification IS NULL OR classification='pace') GROUP BY session_id) e ON e.session_id=s.session_id`).all() as Array<{ session_id: number; best_lap_seconds: number; best: number }>;
+      // Laps saved before driver attribution existed count as the driver's own because nothing shows someone else drove.
+      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,e.best,e.attributed_laps FROM dashboard_session_summaries s
+        JOIN (SELECT session_id,MIN(CASE WHEN is_valid=1 AND lap_time>0 AND (classification IS NULL OR classification='pace') THEN lap_time END) AS best,
+          SUM(driver_attribution IS NOT NULL AND driver_attribution<>'Unknown') AS attributed_laps
+          FROM laps GROUP BY session_id) e ON e.session_id=s.session_id`).all() as Array<{ session_id: number; best_lap_seconds: number; best: number; attributed_laps: number }>;
       expect(summaries.length).toBeGreaterThan(0);
-      for (const summary of summaries) expect(summary.best_lap_seconds).toBeCloseTo(summary.best, 6);
+      for (const summary of summaries) {
+        expect(summary.attributed_laps).toBe(0);
+        expect(summary.best_lap_seconds).toBeCloseTo(summary.best, 6);
+      }
       if (barrier === "afterCommitBeforeAggregates") {
         expect(database.prepare("SELECT attempt,state FROM classification_migration_recordings ORDER BY recording_id").all()).toEqual(committed);
       }

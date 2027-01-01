@@ -1,5 +1,6 @@
 export { SessionsPage } from "./SessionsPage";
 export { SessionList } from "./SessionList";
+export { SessionTrackOutline } from "./SessionTrackOutline";
 export { SessionToolbar } from "./SessionToolbar";
 export { SessionLapTable } from "./SessionLapTable";
 export { MotecBadge } from "./MotecBadge";

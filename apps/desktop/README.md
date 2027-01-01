@@ -60,16 +60,16 @@ an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
 installs this release's signed archive through `POST /api/update/apply`, then
 waits for the relaunched app to report the new version.
 
-`bun run dev:tauri [--onboarding <value>] [--dump <game-id>]` (or
-`bun run dev:tauri:dump` for an LMU dump) runs the native
+`bun run dev [--onboarding <value>] [--dump <game-id>]` runs the native
 debug host against the development servers: Vite serves the dashboard and
 overlays, and the host supervises `bun --watch` on the backend
 sources. Vite serves production React without devtools so overlays stay smooth
-beside a game; client edits reload the whole page. Use `bun run dev` for Fast
+beside a game; client edits reload the whole page. Use `bun run dev:web` for Fast
 Refresh, React warnings, and devtools.
 Native source changes make the script ask the host to quit gracefully,
 then rerun `tauri dev --no-watch`, so restarts leave no stale tray icon or
-backend. It stores data in the worktree's `data/` directory, like `bun run dev`
+backend. Each checkout uses its own app identifier, so it runs beside the
+installed app and other worktrees. It stores data in the worktree's `data/` directory, like `bun run dev:web`
 and `bun run db:seed`, unless `RACEIQ_DESKTOP_DATA_DIR` or `DATA_DIR` is set.
 With `--dump <game-id>`, the host launches the unwatched backend with
 `--record=<game-id> --dump-only`; raw capture is written to that game's dump

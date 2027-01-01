@@ -1,0 +1,59 @@
+{
+  "name": "@raceiq/online",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ui": "./ui/index.ts",
+    "./server": "./server/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./contracts/leaderboard": "./contracts/leaderboard.ts",
+    "./server/dashboard-signin": "./server/dashboard-signin.ts",
+    "./server/service": "./server/service.ts",
+    "./server/adapter-error": "./server/adapter-error.ts",
+    "./server/worker-api": "./server/worker-api.ts",
+    "./server/send-lap": "./server/send-lap.ts",
+    "./server/coordinator": "./server/coordinator.ts",
+    "./server/sync-events": "./server/sync-events.ts",
+    "./server/payload": "./server/payload.ts",
+    "./server/upload-dispatch": "./server/upload-dispatch.ts",
+    "./server/state-storage": "./server/state-storage.ts",
+    "./server/runtime": "./server/runtime.ts",
+    "./server/worker-protocol": "./server/worker-protocol.ts",
+    "./server/routes": "./server/routes.ts",
+    "./server/data-routes": "./server/data-routes.ts",
+    "./server/leaderboards": "./server/leaderboards.ts",
+    "./server/errors": "./server/errors.ts",
+    "./server/auth-page": "./server/auth-page.ts",
+    "./server/local": "./server/local.ts",
+    "./tailwind.css": "./tailwind.css",
+    "./contracts/ui-host": "./contracts/ui-host.ts",
+    "./test-support/online-e2e-platform": "./test/support/online-e2e-platform.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json && bun check --project tsconfig.json",
+    "lint": "oxlint .",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts online",
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=online",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/online",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/online",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/online"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@hono/zod-validator": "0.9.3",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@tanstack/react-query": "^5.109.0",
+    "compare-versions": "6.1.1",
+    "effect": "4.2.2",
+    "hono": "5.0.6",
+    "libsql": "^0.5.29",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@playwright/test": "1.66.1"
+  }
+}

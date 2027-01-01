@@ -26,11 +26,12 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await page.goto(server.baseURL, { waitUntil: "domcontentloaded" });
 
     await page.getByRole("button", { name: "Get Started" }).click({ timeout: 30_000 });
+    await page.getByRole("button", { name: /^Stay offline/ }).click();
     await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Driver name").fill("Smoke Driver");
     let gamesChosen = false;
-    for (const heading of ["What's your name?", "Which games do you play?", "Choose your steering wheel", "Which units do you use?", "Play a sound at each sector?", "Race Engineer", "Start RaceIQ with Windows?", "Automatic recording", "How should laps be saved?", "You're all set!"]) {
+    for (const heading of ["What's your name?", "Which games do you play?", "Choose your steering wheel", "Which units do you use?", "Play a sound at each sector?", "Race Engineer", "Start RaceIQ when you log in?", "Automatic recording", "How should laps be saved?", "You're all set!"]) {
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
       if (heading === "Which games do you play?") {
         await expect(page.getByRole("switch", { name: "Le Mans Ultimate" })).toBeChecked();

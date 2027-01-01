@@ -1,25 +1,23 @@
 /**
  * Background session compressor.
  *
- * Runs every 5 minutes. While no session is actively recording, compresses
- * captures older than 30 minutes. A single-file .bin becomes .bin.gz with its DB
- * path updated. Files of a capture-manifest.json bundle become zstd under the
- * same .bin names, also those that older versions stored as gzip, and their lap
- * files are written in slices that can be read on their own.
+ * Runs every 5 minutes. While no session is actively recording, stores captures
+ * older than 30 minutes as zstd under the same name, also those that older
+ * versions stored as gzip: single files, and the lap files of a published
+ * manifest. Lap files are written in slices that can be read on their own.
  * Skips if a session is active to avoid competing with live writes.
  */
-import { unlinkSync, existsSync } from "node:fs";
-import { lstat, readdir, realpath, rename, rm, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { lstat, readdir, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { Cause, Effect, Fiber, Schedule } from "effect";
 import { readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import type { Manifest } from "@raceiq/capture-splitting";
-import { getStandaloneCaptureBundles, getUncompressedSessions } from "../db/session-queries";
-import { db, flushDatabaseToDisk, readDb } from "@raceiq/db";
-import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { getSingleFileCaptures, getStandaloneCaptureBundles } from "../db/session-queries";
+import { readDb } from "@raceiq/db";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { and, eq, inArray, or, gt } from "drizzle-orm";
-import { dashboardSummaryState, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
+import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { recoverPendingOpponentRemovalCleanup, removeAgedOpponents } from "./opponent-removal";
 import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
@@ -27,7 +25,7 @@ import { repairDirectCaptureManifests } from "./direct-capture-repair";
 import { cleanupExpiredStagedMotec } from "../motec/import-staging";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { executeSessionCleanup, SessionCleanupBusyError } from "./session-cleanup";
-import { releaseDashboardCaptureCheckpoint, republishPersistedDashboardCaptureFacts } from "./dashboard-processor";
+import { keepClassificationSource } from "./classification-migration";
 import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import {
   getRecordingMaintenanceController,
@@ -42,10 +40,11 @@ import {
 import { cleanupInterruptedSessionDownsampleFiles, runScheduledSessionDownsampleEffect } from "./session-downsample";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { RecordingStorageBusyError, reserveRecordingStorageOperation } from "./storage-activity";
-import { fileIdentity, withVerifiedGzip } from "./gzip-swap";
+import { fileIdentity } from "./gzip-swap";
 import { loadCaptureManifest } from "./source-loader";
 import { findLapsToSlice, sliceLapFile, type LapSlicingOutcome, type LapToSlice } from "./lap-slicer";
-import { BUNDLE_TEMP_NAME, isKeptAsIs, UnreadableCaptureError, zstdCaptureFileInPlace } from "./zstd-swap";
+import { CAPTURE_TEMP_NAME, isKeptAsIs, UnreadableCaptureError, zstdCaptureFileInPlace } from "./zstd-swap";
+import { acquireSessionSourceMutations } from "./source-mutation-activity";
 import { preserveLmuOpponentIndex, startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const COMPRESSION_DELAY_MS = 30 * 60 * 1000;
@@ -55,6 +54,10 @@ const settledBundles = new Map<string, string>();
 const compressedBundles = new Map<string, string>();
 /** Time one pass may spend on files that are already compressed, because it holds the maintenance lock. */
 const RESLICE_BUDGET_MS = 60_000;
+const SESSION_ACTIVE = "A session is active. Recordings are compressed after it ends.";
+const INDEX_BUILDING = "Opponent laps of a recording are still being prepared. Compress it after that.";
+const WORK_PENDING = "Some recordings are still being prepared. Compress them after that.";
+const MIGRATION_PENDING = "Recordings are still being organized. Compress them after that.";
 type MaintenanceError = RecordingMaintenanceBusyError | RecordingMaintenanceIOError | RecordingMaintenanceValidationError;
 
 function maintenanceIOError(operation: string, cause: unknown): RecordingMaintenanceIOError {
@@ -65,55 +68,13 @@ function maintenanceIOError(operation: string, cause: unknown): RecordingMainten
   });
 }
 
-interface CompressedFile {
-  gzPath: string;
-  sizeSummary: string;
-}
-
-async function writeCompressedFile(binPath: string): Promise<CompressedFile> {
-  const gzPath = `${binPath}.gz`;
-  if (existsSync(gzPath)) {
-    throw new Error(`Compressed target already exists: ${gzPath}`);
-  }
-  const tempPath = `${gzPath}.${crypto.randomUUID()}.tmp`;
-  return withVerifiedGzip(binPath, tempPath, async ({ sourceBytes, compressedBytes }) => {
-    await rename(tempPath, gzPath);
-    return { gzPath, sizeSummary: `${(sourceBytes / 1024).toFixed(0)}KB → ${(compressedBytes / 1024).toFixed(0)}KB` };
-  });
-}
-
-async function compressSessionGroup(ids: number[], binPath: string): Promise<void> {
-  const compressedFile = await writeCompressedFile(binPath);
+async function withSourceMutation<T>(sessionIds: readonly number[], operation: () => Promise<T>): Promise<T> {
+  const releaseSources = await acquireSessionSourceMutations(sessionIds);
   try {
-    await withDatabaseWrite(() => db.transaction(async (tx) => {
-      await tx.update(sessions).set({ rawFile: compressedFile.gzPath }).where(eq(sessions.rawFile, binPath)).run();
-      await tx.update(dashboardSummaryState).set({ captureReady: 0 }).where(inArray(dashboardSummaryState.sessionId, ids)).run();
-    }));
-  } catch (error) {
-    await rm(compressedFile.gzPath, { force: true }).catch((cleanupError) => {
-      console.error(`[Compressor] Failed to remove uncommitted target ${compressedFile.gzPath}:`, cleanupError);
-    });
-    throw error;
+    return await operation();
+  } finally {
+    releaseSources();
   }
-  const preserved = await republishPersistedDashboardCaptureFacts(ids);
-  if (!preserved) {
-    for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
-  }
-
-  // After a power cut the database could otherwise point to the .bin again.
-  if (await flushDatabaseToDisk()) unlinkSync(binPath);
-  else console.warn(`[Compressor] ${binPath} stays until the next cleanup, because the database is in use`);
-  console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
-}
-
-/**
- * Compress a .bin file on disk that has no matching DB session row (orphan).
- * Writes .bin.gz, removes .bin. No DB update since there's nothing to point.
- */
-async function compressOrphanFile(binPath: string): Promise<void> {
-  const compressedFile = await writeCompressedFile(binPath);
-  unlinkSync(binPath);
-  console.log(`[Compressor] (orphan) ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
 }
 
 interface BundleFile {
@@ -122,9 +83,25 @@ interface BundleFile {
   encoding: "identity" | "gzip";
 }
 
-async function removeLeftoverBundleTemps(directory: string): Promise<void> {
-  for (const name of await readdir(directory)) {
-    if (BUNDLE_TEMP_NAME.test(name)) await rm(join(directory, name), { force: true });
+/** Why the current pass left files uncompressed. The maintenance lock runs one pass at a time. */
+let skipReason: string | null = null;
+
+function stopsForSession(): boolean {
+  if (!isSessionActive()) return false;
+  skipReason = SESSION_ACTIVE;
+  return true;
+}
+
+async function removeLeftoverTemps(directory: string): Promise<void> {
+  const names = await readdir(directory).catch((err) => {
+    console.error(`[Compressor] Failed to list ${directory}:`, err);
+    return [];
+  });
+  for (const name of names) {
+    if (!CAPTURE_TEMP_NAME.test(name)) continue;
+    await rm(join(directory, name), { force: true }).catch((err) => {
+      console.error(`[Compressor] Failed to remove temporary file ${join(directory, name)}:`, err);
+    });
   }
 }
 
@@ -166,8 +143,10 @@ interface BundleProgress {
   sliced: boolean;
 }
 
-function sliceBundleLap(lap: LapToSlice, progress: BundleProgress): Promise<LapSlicingOutcome> {
-  return sliceLapFile(lap, () => progress.replaced.push(lap.path));
+async function sliceBundleLap(lap: LapToSlice, progress: BundleProgress): Promise<LapSlicingOutcome> {
+  const outcome = await sliceLapFile(lap, () => progress.replaced.push(lap.path));
+  if (outcome === "recording") skipReason = SESSION_ACTIVE;
+  return outcome;
 }
 
 /**
@@ -178,7 +157,7 @@ async function compressBundleFile(file: BundleFile, lap: LapToSlice | undefined,
   try {
     const outcome = lap ? await sliceBundleLap(lap, progress) : "failed";
     if (outcome !== "failed") return outcome;
-    const result = await zstdCaptureFileInPlace(file.path, file.byteLength, isSessionActive);
+    const result = await zstdCaptureFileInPlace(file.path, file.byteLength, stopsForSession);
     if (result === "cancelled") return "recording";
     if (result === "replaced") progress.replaced.push(file.path);
   } catch (err) {
@@ -190,7 +169,7 @@ async function compressBundleFile(file: BundleFile, lap: LapToSlice | undefined,
 
 async function convertGzippedFiles(files: readonly BundleFile[], laps: ReadonlyMap<string, LapToSlice>, deadline: number, progress: BundleProgress): Promise<void> {
   for (const file of files) {
-    const waits = isSessionActive() || Date.now() >= deadline;
+    const waits = stopsForSession() || Date.now() >= deadline;
     const outcome = waits ? "recording" : await compressBundleFile(file, laps.get(file.path), progress);
     if (outcome !== "done") {
       progress.sliced = false;
@@ -201,7 +180,7 @@ async function convertGzippedFiles(files: readonly BundleFile[], laps: ReadonlyM
 
 async function sliceCompressedLaps(laps: Iterable<LapToSlice>, deadline: number, progress: BundleProgress): Promise<void> {
   for (const lap of laps) {
-    if (isSessionActive() || Date.now() >= deadline) {
+    if (stopsForSession() || Date.now() >= deadline) {
       progress.sliced = false;
       return;
     }
@@ -222,10 +201,13 @@ async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly La
   const progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
   const laps = new Map(lapsToSlice.map((lap) => [lap.path, lap]));
   for (const file of files.filter(({ encoding }) => encoding === "identity")) {
-    if (isSessionActive()) return { ...progress, compressed: false };
+    if (stopsForSession()) return { ...progress, compressed: false };
     const outcome = await compressBundleFile(file, laps.get(file.path), progress);
     if (outcome === "recording") return { ...progress, compressed: false };
-    if (outcome === "unavailable") progress.compressed = false;
+    if (outcome === "unavailable") {
+      skipReason ??= WORK_PENDING;
+      progress.compressed = false;
+    }
   }
   await convertGzippedFiles(files.filter(({ encoding }) => encoding === "gzip"), laps, resliceDeadline, progress);
   for (const { path } of files) laps.delete(path);
@@ -236,32 +218,17 @@ async function compressBundleFiles(files: BundleFile[], lapsToSlice: readonly La
 async function isBundleIdle(manifestPath: string, sessionIds: number[], ageMs: number): Promise<boolean> {
   // Sessions record their start time; the manifest is last written when the recording is sealed.
   if (ageMs > 0 && Date.now() - (await stat(manifestPath)).mtimeMs < ageMs) return false;
-  return !await hasActiveCaptureWork(manifestPath, sessionIds);
+  return !await waitsForCaptureWork(manifestPath, sessionIds);
 }
 
-async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
-  if (!existsSync(manifestPath)) return;
-  const identity = await fileIdentity(manifestPath);
-  if (settledBundles.get(manifestPath) === identity) return;
-  if (compressedBundles.get(manifestPath) === identity && Date.now() >= resliceDeadline) return;
-  if (!await isBundleIdle(manifestPath, sessionIds, ageMs)) return;
-  const manifest = await loadCaptureManifest(manifestPath);
-  if (manifest.version !== 3) return;
-  const directory = await realpath(dirname(manifestPath));
-  await removeLeftoverBundleTemps(directory);
-  const files = await findBundleFilesToConvert(directory, manifest);
-  const lapsToSlice = await findLapsToSlice(directory, manifest);
-  let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
-  const compressFiles = async (): Promise<string[]> => {
-    progress = await compressBundleFiles(files, lapsToSlice, resliceDeadline);
-    return progress.replaced;
-  };
-  if (files.length > 0 || lapsToSlice.length > 0) {
-    if (gameId !== "lmu") await compressFiles();
-    else if (!await preserveLmuOpponentIndex(manifestPath, compressFiles)) return;
-  }
-  if (!progress.compressed) return;
-  if (progress.sliced) {
+function hasNoWorkLeft(manifestPath: string, identity: string, resliceDeadline: number): boolean {
+  if (settledBundles.get(manifestPath) === identity) return true;
+  return compressedBundles.get(manifestPath) === identity && Date.now() >= resliceDeadline;
+}
+
+function rememberBundle(manifestPath: string, identity: string, { compressed, sliced }: BundleProgress): void {
+  if (!compressed) return;
+  if (sliced) {
     settledBundles.set(manifestPath, identity);
     compressedBundles.delete(manifestPath);
   } else {
@@ -269,7 +236,40 @@ async function compressBundle(manifestPath: string, gameId: string, sessionIds: 
   }
 }
 
-async function compressBundles(ageMs: number): Promise<void> {
+/** Null when the opponent index of the recording is still being prepared. */
+async function convertBundle(manifestPath: string, manifest: Manifest, gameId: string, sessionIds: number[], resliceDeadline: number): Promise<BundleProgress | null> {
+  const directory = await realpath(dirname(manifestPath));
+  await removeLeftoverTemps(directory);
+  const files = await findBundleFilesToConvert(directory, manifest);
+  const lapsToSlice = await findLapsToSlice(directory, manifest);
+  let progress: BundleProgress = { replaced: [], compressed: true, sliced: true };
+  if (files.length === 0 && lapsToSlice.length === 0) return progress;
+  const compressFiles = async (): Promise<string[]> => {
+    progress = await compressBundleFiles(files, lapsToSlice, resliceDeadline);
+    return progress.replaced;
+  };
+  const finished = await withSourceMutation(sessionIds, async () => {
+    if (gameId === "lmu") return preserveLmuOpponentIndex(manifestPath, compressFiles);
+    await compressFiles();
+    return true;
+  });
+  if (finished) return progress;
+  if (files.length > 0) skipReason ??= INDEX_BUILDING;
+  return null;
+}
+
+async function compressBundle(manifestPath: string, gameId: string, sessionIds: number[], ageMs: number, resliceDeadline: number): Promise<void> {
+  if (!existsSync(manifestPath)) return;
+  const identity = await fileIdentity(manifestPath);
+  if (hasNoWorkLeft(manifestPath, identity, resliceDeadline)) return;
+  if (!await isBundleIdle(manifestPath, sessionIds, ageMs)) return;
+  const manifest = await loadCaptureManifest(manifestPath);
+  if (manifest.version !== 3) return;
+  const progress = await convertBundle(manifestPath, manifest, gameId, sessionIds, resliceDeadline);
+  if (progress) rememberBundle(manifestPath, identity, progress);
+}
+
+async function compressBundles(ageMs: number, resliceDeadline: number): Promise<void> {
   const bundles = new Map<string, { gameId: string; sessionIds: number[] }>();
   for (const { id, gameId, manifestPath } of await getStandaloneCaptureBundles()) {
     const bundle = bundles.get(manifestPath);
@@ -281,15 +281,20 @@ async function compressBundles(ageMs: number): Promise<void> {
       if (!bundles.has(manifestPath)) known.delete(manifestPath);
     }
   }
-  const resliceDeadline = Date.now() + RESLICE_BUDGET_MS;
   for (const [manifestPath, { gameId, sessionIds }] of bundles) {
-    if (isSessionActive()) return;
+    if (stopsForSession()) return;
     try {
       await compressBundle(manifestPath, gameId, sessionIds, ageMs, resliceDeadline);
     } catch (err) {
       console.error(`[Compressor] Failed to compress capture bundle ${manifestPath}:`, err);
     }
   }
+}
+
+async function waitsForCaptureWork(rawFile: string, sessionIds: number[]): Promise<boolean> {
+  if (!await hasActiveCaptureWork(rawFile, sessionIds)) return false;
+  skipReason ??= WORK_PENDING;
+  return true;
 }
 
 /** Whether a live recording or a split job still owns the capture. */
@@ -321,7 +326,7 @@ async function hasActiveCaptureWork(rawFile: string, sessionIds: number[]): Prom
   return activeJob !== undefined;
 }
 
-async function runManualCompression(userTriggered: boolean): Promise<void> {
+async function runManualCompression(userTriggered: boolean): Promise<string | null> {
   const runtime = getRecordingMaintenanceController();
   if (!await runtime.managed.runPromise(admitMaintenance(runtime, "maintenance"))) {
     throw new RecordingMaintenanceBusyError({ code: "MOVE_ACTIVE", message: "Recording storage operation is active" });
@@ -345,7 +350,7 @@ async function runManualCompression(userTriggered: boolean): Promise<void> {
     Effect.ensuring(releaseMaintenance(runtime)),
   );
   const fiber = trackMaintenanceFiber(runtime, runtime.managed.runFork(operation));
-  await runtime.managed.runPromise(Fiber.join(fiber));
+  return runtime.managed.runPromise(Fiber.join(fiber));
 }
 
 /** Background-style compression: respects the 30-minute age filter. */
@@ -353,97 +358,117 @@ export async function runCompressionNow(): Promise<void> {
   await runManualCompression(false);
 }
 
-/** User-triggered compression: ignores the age filter, compresses all uncompressed sessions. */
-export async function runUserCompressionNow(): Promise<void> {
-  await runManualCompression(true);
+/**
+ * User-triggered compression: ignores the age filter, compresses all uncompressed sessions. Returns why recordings may
+ * still be uncompressed, or null when the pass got to all of them.
+ */
+export async function runUserCompressionNow(): Promise<string | null> {
+  return runManualCompression(true);
 }
 
-async function runCompression(userTriggered = false): Promise<void> {
-  await withSessionCaptureMaintenanceLock(async () => {
+async function runCompression(userTriggered = false): Promise<string | null> {
+  return withSessionCaptureMaintenanceLock(async () => {
+    skipReason = null;
     // Recording may have started while this pass waited for maintenance.
-    if (isSessionActive()) return;
-    if (await hasPendingLayoutMigration()) return;
+    if (isSessionActive()) return SESSION_ACTIVE;
+    if (await hasPendingLayoutMigration()) return MIGRATION_PENDING;
 
     const ageMs = userTriggered ? 0 : COMPRESSION_DELAY_MS;
-    await compressSingleFileCaptures(userTriggered, ageMs);
-    await compressBundles(ageMs);
+    const captures = await findSingleFileCaptures(ageMs);
+    if (userTriggered) captures.push(...await findOrphanCaptures());
+    for (const directory of new Set(captures.map(({ path }) => dirname(path)))) await removeLeftoverTemps(directory);
+
+    await compressSingleFileCaptures(captures.filter(({ encoding }) => encoding === "identity"), Infinity);
+    const resliceDeadline = Date.now() + RESLICE_BUDGET_MS;
+    await compressBundles(ageMs, resliceDeadline);
+    await compressSingleFileCaptures(captures.filter(({ encoding }) => encoding === "gzip"), resliceDeadline);
+    return skipReason;
   });
 }
 
-async function groupCompressibleSessions(
-  candidates: Awaited<ReturnType<typeof getUncompressedSessions>>,
-): Promise<Map<string, number[]>> {
-  const groupedCandidates = new Map<string, number[]>();
-  for (const { id, rawFile } of candidates) {
-    // A session's ordinary raw-file reference is expected; only protect
-    // paths owned by live epochs or pending split work. The shared path set
-    // also includes every sessions.raw_file, so consulting it here would
-    // make every DB-backed capture ineligible for compression.
-    const rows = await readDb.select({ id: sessions.id, captureLayoutVersion: sessions.captureLayoutVersion, captureArchiveFile: sessions.captureArchiveFile })
-      .from(sessions).where(eq(sessions.rawFile, rawFile)).all();
-    if (rows.some((row) => row.captureLayoutVersion != null || row.captureArchiveFile != null)) continue;
-    if (await hasActiveCaptureWork(rawFile, rows.map((row) => row.id))) continue;
-    const ids = groupedCandidates.get(rawFile) ?? [];
-    if (!ids.includes(id)) ids.push(id);
-    groupedCandidates.set(rawFile, ids);
-  }
-  return groupedCandidates;
+interface SingleFileCapture {
+  path: string;
+  /** Empty for a file that no session uses. */
+  sessionIds: number[];
+  gameId: string | null;
+  encoding: "identity" | "gzip";
 }
 
-async function findOrphanCaptures(
-  userTriggered: boolean,
-  dbPaths: ReadonlySet<string>,
-  protectedPaths: Awaited<ReturnType<typeof loadReferencedCapturePaths>>,
-): Promise<string[]> {
-  // User-triggered: also sweep .bin files that live on disk without a DB row.
-  // Background (age-gated) runs stay DB-driven so we don't compress brand-new
-  // files still being written by a just-finished session.
-  if (!userTriggered) return [];
-  return (await listSessionCaptureFiles()).filter((path) =>
-    path.endsWith(".bin") && !dbPaths.has(path) && !protectedPaths.has(resolve(path)));
+async function convertibleEncoding(path: string): Promise<SingleFileCapture["encoding"] | null> {
+  const info = await lstat(path).catch(() => null);
+  if (!info?.isFile()) return null;
+  const encoding = await readStoredEncoding(path);
+  if (encoding !== "identity" && encoding !== "gzip") return null;
+  return await isKeptAsIs(path) ? null : encoding;
 }
 
-async function compressSessionGroups(groupedCandidates: ReadonlyMap<string, number[]>): Promise<void> {
-  for (const [rawFile, ids] of groupedCandidates) {
-    if (isSessionActive()) break;
+async function describeSingleFileCapture(path: string): Promise<SingleFileCapture | null> {
+  const encoding = await convertibleEncoding(path);
+  if (!encoding) return null;
+  const rows = await readDb.select({
+    id: sessions.id, gameId: sessions.gameId, captureLayoutVersion: sessions.captureLayoutVersion, captureArchiveFile: sessions.captureArchiveFile,
+  }).from(sessions).where(eq(sessions.rawFile, path)).all();
+  // Layout 1 keeps the original of a published split. Other layouts read their files by stored position.
+  if (rows.some((row) => (row.captureLayoutVersion ?? 1) !== 1 || row.captureArchiveFile != null)) return null;
+  const sessionIds = rows.map(({ id }) => id);
+  if (sessionIds.length === 0 || await waitsForCaptureWork(path, sessionIds)) return null;
+  return { path, sessionIds, gameId: rows[0]!.gameId, encoding };
+}
+
+async function findSingleFileCaptures(ageMs: number): Promise<SingleFileCapture[]> {
+  const captures: SingleFileCapture[] = [];
+  for (const path of await getSingleFileCaptures(ageMs)) {
     try {
-      if (!existsSync(rawFile) || await readStoredEncoding(rawFile) !== "identity") continue;
-      await compressSessionGroup(ids, rawFile);
+      const capture = await describeSingleFileCapture(path);
+      if (capture) captures.push(capture);
     } catch (err) {
-      console.error(`[Compressor] Failed to compress capture ${rawFile}:`, err);
+      console.error(`[Compressor] Failed to read capture ${path}:`, err);
     }
   }
+  return captures;
 }
 
-async function compressOrphanFiles(orphanPaths: readonly string[]): Promise<void> {
-  for (const path of orphanPaths) {
-    if (isSessionActive()) break;
+/**
+ * Captures on disk without a session row. Only a user-triggered pass looks for them, so that background passes do not
+ * compress files that a session which just ended is still writing.
+ */
+async function findOrphanCaptures(): Promise<SingleFileCapture[]> {
+  const referenced = await loadReferencedCapturePaths();
+  const captures: SingleFileCapture[] = [];
+  for (const path of await listSessionCaptureFiles()) {
+    if (!/\.bin(?:\.gz)?$/.test(path) || referenced.has(resolve(path))) continue;
     try {
-      if (!existsSync(path) || await readStoredEncoding(path) !== "identity") continue;
-      await compressOrphanFile(path);
+      const encoding = await convertibleEncoding(path);
+      if (encoding) captures.push({ path, sessionIds: [], gameId: null, encoding });
     } catch (err) {
-      console.error(`[Compressor] Failed to compress orphan ${path}:`, err);
+      console.error(`[Compressor] Failed to read orphan ${path}:`, err);
     }
   }
+  return captures;
 }
 
-async function compressSingleFileCaptures(userTriggered: boolean, ageMs: number): Promise<void> {
-  const protectedPaths = await loadReferencedCapturePaths();
-  const candidates = await getUncompressedSessions(ageMs);
-  const groupedCandidates = await groupCompressibleSessions(candidates);
-  const dbPaths = new Set(groupedCandidates.keys());
+/** Returns the real paths of the files it replaced. */
+async function convertSingleFileCapture(path: string): Promise<string[]> {
+  const before = await stat(path);
+  if (await zstdCaptureFileInPlace(path, null, stopsForSession) !== "replaced") return [];
+  await keepClassificationSource(path, before);
+  console.log(`[Compressor] ${path}: ${(before.size / 1024).toFixed(0)}KB → ${((await stat(path)).size / 1024).toFixed(0)}KB`);
+  return [await realpath(path)];
+}
 
-  const orphanPaths = await findOrphanCaptures(userTriggered, dbPaths, protectedPaths);
-
-  const total = groupedCandidates.size + orphanPaths.length;
-  if (total === 0) {
-    console.debug("[Compressor] No sessions to compress");
-    return;
+async function compressSingleFileCaptures(captures: readonly SingleFileCapture[], deadline: number): Promise<void> {
+  for (const { path, sessionIds, gameId } of captures) {
+    if (stopsForSession() || Date.now() >= deadline) return;
+    try {
+      const convert = () => convertSingleFileCapture(path);
+      await withSourceMutation(sessionIds, async () => {
+        if (gameId !== "lmu") await convert();
+        else if (!await preserveLmuOpponentIndex(path, convert)) skipReason ??= INDEX_BUILDING;
+      });
+    } catch (err) {
+      console.error(`[Compressor] Failed to compress capture ${path}:`, err);
+    }
   }
-
-  console.log(`[Compressor] Compressing ${candidates.length} session(s) across ${groupedCandidates.size} capture(s), ${orphanPaths.length} orphan file(s)…`);
-  await compressSessionGroups(groupedCandidates);
-  await compressOrphanFiles(orphanPaths);
 }
 
 let maintenanceFiber: Fiber.Fiber<unknown, unknown> | null = null;

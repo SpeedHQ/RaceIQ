@@ -1,5 +1,6 @@
 import { logger } from "../runtime/logger";
 import { PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { CapturedLap, CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
@@ -29,7 +30,7 @@ interface CaptureLapDetectionOptions {
   /** Called after every `batchSize` frames; returning false stops detection before the lap flush. */
   onFrameBatch?: () => Promise<boolean>;
   batchSize?: number;
-  /** Every frame record, with its byte offset and source ordinal. */
+  /** Every frame record, by its byte offset and any metadata-prefix offset, with its source ordinal. */
   onFrame?: (offset: number, ordinal: number) => void;
   /** Every parsed packet the owned window feeds to the detector; completion context is excluded. */
   onOwnedPacket?: (packet: TelemetryPacket) => void;
@@ -83,6 +84,7 @@ class CaptureLapReplay {
   private readonly options: CaptureLapDetectionOptions;
   private parserState: unknown;
   private segmentHasFrames = false;
+  private expectsSessionContext = false;
   private startingSession = false;
   // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
   private readonly ownedOrdinals = new Map<number, number>();
@@ -108,7 +110,7 @@ class CaptureLapReplay {
     await this.detector.flushIncompleteLap?.();
     this.options.observer?.breakSegment();
     this.detector = this.createDetector();
-    this.detector.expectCompleteLapStart?.();
+    this.expectLapStart();
     this.parserState = this.game.createParserState?.() ?? null;
     this.segmentHasFrames = false;
     this.inContext = false;
@@ -117,9 +119,14 @@ class CaptureLapReplay {
     this.ownedOrdinals.clear();
   }
 
+  private expectLapStart(): void {
+    this.detector.expectCompleteLapStart?.();
+    this.expectsSessionContext = true;
+  }
+
   acceptMarker(record: SessionCaptureRecord): void {
     if (record.kind === "segment-context") {
-      if (!this.segmentHasFrames) this.detector.expectCompleteLapStart?.();
+      if (!this.segmentHasFrames) this.expectLapStart();
       this.inContext = true;
     } else if (record.kind === "segment-context-end") {
       this.inContext = false;
@@ -144,11 +151,16 @@ class CaptureLapReplay {
 
   readFrame(record: CaptureFrameRecord, ordinal: number): TelemetryPacket | null {
     this.options.onFrame?.(record.offset, ordinal);
-    return this.parse(record);
+    if (record.prefixOffset !== undefined) this.options.onFrame?.(record.prefixOffset, ordinal);
+    const contextOnly = this.expectsSessionContext && this.game.id === "iracing" && isIRacingSessionFrame(record.frame);
+    const parsed = this.parse(record);
+    const packet = contextOnly ? null : parsed;
+    if (contextOnly || packet) this.expectsSessionContext = false;
+    return packet;
   }
 
   parse({ frame, frameTimeMs }: CaptureFrameRecord): TelemetryPacket | null {
-    const packet = this.game.tryParse(frame, this.parserState);
+    const packet = this.game.tryParse(frame, this.parserState, frameTimeMs);
     if (packet) applyFrameTime(packet, frameTimeMs);
     return packet;
   }

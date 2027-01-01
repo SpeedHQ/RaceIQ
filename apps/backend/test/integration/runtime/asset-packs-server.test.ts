@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeF
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { attributeSessionToSelf } from "@raceiq/backend-core/test-support/self-attribution";
 import { and, asc, eq, gt, max } from "drizzle-orm";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
@@ -296,7 +297,7 @@ test("a pack that cannot be written shows its error while other games install", 
 }, 120_000);
 
 /** Copies a session that this test recorded into the server's own database and folder. */
-async function copySession(server: IsolatedServer, { sessionId, rawFile }: { sessionId: number; rawFile: string }): Promise<void> {
+async function copySession(server: IsolatedServer, { sessionId, rawFile }: { sessionId: number; rawFile: string }, sessionOverrides: Record<string, number | null> = {}): Promise<void> {
   const recordedDir = resolveDataDir();
   // A bundled recording keeps its frames in files beside the manifest that the session points to.
   const source = basename(rawFile) === "capture-manifest.json" ? dirname(rawFile) : rawFile;
@@ -305,7 +306,7 @@ async function copySession(server: IsolatedServer, { sessionId, rawFile }: { ses
     const { columns, rows } = await client.execute({ sql: `SELECT * FROM ${table} WHERE ${key} = ?`, args: [sessionId] });
     for (const row of rows) {
       const values = columns.map((column) => {
-        const value = row[column] as string | number | null;
+        const value = table === "sessions" && column in sessionOverrides ? sessionOverrides[column] ?? null : row[column] as string | number | null;
         return typeof value === "string" && value.startsWith(recordedDir) ? join(server.dataDir, relative(recordedDir, value)) : value;
       });
       await server.databaseStatement(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`, values, true);
@@ -337,6 +338,7 @@ test("a lap driven before its pack arrives keeps no incomplete analysis and is a
   expect(path).toHaveLength(60);
   const session = await recordFmSession([{ frames: 60, coastFrames: 60, path }, { frames: 60, coastFrames: 60, path }], "840");
   cleanups.push(() => deleteSession(session.sessionId));
+  await attributeSessionToSelf(session.sessionId);
   await copySession(server, session);
   const lapId = session.lapIds[0]!;
   const insights = async () => {
@@ -391,7 +393,8 @@ test("a free-roam run is matched to its route while the game's pack is missing",
   });
   await recordEifelVisit();
   const [session] = await recordedSessions();
-  await copySession(server, { sessionId: session!.id, rawFile: session!.rawFile! });
+  // Without a native origin the deleted lap is not a protected original, so the replay may re-create it.
+  await copySession(server, { sessionId: session!.id, rawFile: session!.rawFile! }, { native_capture_origin: 0, original_activity_id: null, original_source_revision: null });
 
   // Without the finished lap and its detector version the server has to detect the lap and its run itself.
   const recordedLaps = await db.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, session!.id)).orderBy(asc(laps.lapNumber)).all();

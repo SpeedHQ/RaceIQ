@@ -24,6 +24,17 @@ export interface DashboardMetricTotals {
   /** Track and car combinations whose best valid lap in the interval beats every earlier one. */
   newPersonalBests: number;
 }
+interface DashboardLapMetricFlags {
+  positive: boolean;
+  favouriteEligible: boolean;
+  valid: boolean;
+}
+
+/** Shared lap-time eligibility used by dashboard materialization and personal projections. */
+export function dashboardLapMetricFlags(lapTime: number, isValid: boolean, invalidReason: string | null): DashboardLapMetricFlags {
+  const positive = Number.isFinite(lapTime) && lapTime > 0;
+  return { positive, favouriteEligible: positive && invalidReason !== "incomplete", valid: positive && isValid };
+}
 interface DashboardCoverage {
   status: "complete" | "pending" | "unavailable";
   /** False only when exact metadata aggregates could not be computed. */
@@ -155,6 +166,7 @@ export interface DashboardResponse {
     unknownShare: number;
     sessionsWithDuration: number;
     sessionsWithoutDuration: number;
+    durationCoverage: "complete" | "partial" | "unavailable";
   };
   podiums: { total: number; first: number; second: number; third: number; available: boolean };
   recentSessions: DashboardRecentSession[];
@@ -392,7 +404,7 @@ function confirmedFinishingPosition(session: SessionMeta): number | null {
     && session.sessionType?.trim().toLowerCase().startsWith("race")
     && typeof position === "number" && Number.isInteger(position) && position > 0 ? position : null;
 }
-function classifySessionType(value: string | null | undefined): DashboardSessionType {
+export function classifySessionType(value: string | null | undefined): DashboardSessionType {
   const kind = value?.trim().toLowerCase();
   if (isPracticeSession(kind)) return "practice";
   if (kind?.startsWith("qualifying") || kind?.startsWith("qualify") || kind?.includes("sprint-shootout")) return "qualifying";
@@ -716,6 +728,7 @@ function summariseSessionTypes(sessions: Iterable<SessionMeta>): DashboardRespon
     shares: (Object.entries(typeSeconds) as Array<[DashboardSessionType, number]>).map(([kind, seconds]) => ({ kind, seconds, share: share(seconds) })),
     totalSeconds, unknownSeconds: typeSeconds.unknown, unknownShare: share(typeSeconds.unknown),
     sessionsWithDuration, sessionsWithoutDuration,
+    durationCoverage: sessionsWithDuration === 0 ? "unavailable" : sessionsWithoutDuration > 0 ? "partial" : "complete",
   };
 }
 

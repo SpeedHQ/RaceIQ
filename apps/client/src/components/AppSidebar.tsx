@@ -10,9 +10,9 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
-import { GAME_MARKS } from "./game-marks";
+import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import {
-  CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
+  CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LeaderboardIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";
 import type { UpdateView } from "@raceiq/client-platform/stores/update";
 import { toggleUpdateCard, UpdateTile } from "./UpdateTile";
@@ -68,6 +68,7 @@ const DRIVING_LINKS: readonly FeatureLink[] = [
   { segment: "sessions", label: m.label_sessions, icon: SessionsIcon },
   { segment: "compare", label: m.label_compare, icon: CompareIcon },
   { segment: "driver", label: m.label_driver, icon: DriverIcon, feature: "driver" },
+  { segment: "leaderboard", label: m.leaderboard_title, icon: LeaderboardIcon, feature: "leaderboard" },
 ];
 const GARAGE_LINKS: readonly FeatureLink[] = [
   { segment: "strategy", label: m.race_plan_strategies, icon: RacePlansIcon, feature: "strategy" },

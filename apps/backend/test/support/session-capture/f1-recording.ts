@@ -138,7 +138,8 @@ export async function readableContent(sessionId: number) {
   for (const { id, rawByteOffset } of session.laps) {
     cacheDelete(id);
     const lap = await getLapById(id);
-    laps.push({ id, firstPacket: offsets.get(rawByteOffset!), parseError: lap?.parseError, telemetry: lap?.telemetry });
+    laps.push({ id, firstPacket: offsets.get(rawByteOffset!), parseError: lap?.parseError, // A restored checkpoint is no proof of who drives, so a compacted lap starts without `driverActor`.
+      telemetry: lap?.telemetry?.map(({ driverActor: _driverActor, ...packet }) => packet) });
   }
   return { packets, sha256: hash.digest("hex"), laps };
 }

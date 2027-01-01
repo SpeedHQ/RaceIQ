@@ -51,13 +51,12 @@ function loadSetupsByTrack(trackSlug: string): any[] {
   return all;
 }
 
-/** Load _meta.json + leaderboard.json for a track from all sources and merge */
+/** Load _meta.json for a track from all sources and merge */
 function loadTrackMeta(trackSlug: string): Record<string, any> {
   const merged: Record<string, any> = {};
   for (const { dir: sourceDir } of getSourceDirs()) {
     const trackDir = resolve(sourceDir, trackSlug);
 
-    // Merge _meta.json
     const metaPath = resolve(trackDir, "_meta.json");
     if (existsSync(metaPath)) {
       const meta = JSON.parse(readFileSync(metaPath, "utf-8"));
@@ -71,12 +70,6 @@ function loadTrackMeta(trackSlug: string): Record<string, any> {
           merged[k] = v;
         }
       }
-    }
-
-    // Merge _leaderboard.json
-    const lbPath = resolve(trackDir, "_leaderboard.json");
-    if (existsSync(lbPath) && !merged.leaderboard?.length) {
-      merged.leaderboard = JSON.parse(readFileSync(lbPath, "utf-8"));
     }
   }
   return merged;

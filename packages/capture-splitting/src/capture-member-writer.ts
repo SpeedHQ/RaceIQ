@@ -4,8 +4,7 @@ import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
-  encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame,
-  encodeSegmentContextFrame, encodeSparseCaptureFormatFrame, type SessionCaptureRecord,
+  encodeMetaFrame, encodeParserBootstrapFrame, encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { ChunkSchema, type Chunk, type GameId, type LapWindow } from "./contract";
@@ -29,26 +28,32 @@ export const isSourceNote = (record: SessionCaptureRecord): record is SourceNote
 /** Records that may sit between a lap's last frame and its completion frame. */
 export const isHeldBack = (record: SessionCaptureRecord): record is HeldBackRecord => isContextMarker(record) || isSourceNote(record);
 
-const markerBytes = (record: Exclude<SessionCaptureRecord, FrameRecord>): Buffer => {
-  if (isSourceNote(record)) return record.bytes;
-  switch (record.kind) {
-    case "segment-boundary": return encodeSegmentBoundaryFrame();
-    case "segment-context": return encodeSegmentContextFrame();
-    case "segment-context-end": return encodeSegmentContextEndFrame();
-    case "parser-bootstrap": return encodeParserBootstrapFrame(record.gameId, record.payload);
-  }
-};
-
 const writeFailure = (error: unknown) =>
   new SplitFailure("IO", error instanceof Error ? error.message : String(error), { cause: error });
 
-const emptyChunk = (index: number, lap: LapWindow | null, ordinal: number, offset: number, timestamp: number | undefined): Chunk => {
+const lapProvenance = (lap: LapWindow, ordinal: number, sourceRevision: string): Partial<Chunk> => ({
+  ...(lap.lapGuid === undefined ? {} : { lapGuid: lap.lapGuid }),
+  ...(lap.originalActivityId === undefined ? {} : { originalActivityId: lap.originalActivityId }),
+  ...(lap.originalSourceRevision === undefined ? {} : { originalSourceRevision: lap.originalSourceRevision }),
+  ...(lap.driverAttribution === undefined ? {} : { driverAttribution: lap.driverAttribution }),
+  ...(lap.driverAttributionStints === undefined ? {} : { driverAttributionStints: lap.driverAttributionStints }),
+  ...(lap.sourceClockDomain === undefined ? {} : { sourceClockDomain: lap.sourceClockDomain }),
+  ...(lap.sourceLapStartMs === undefined ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
+  ...(lap.sourceLapEndMs === undefined ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+  sourceCoverageStart: ordinal,
+  sourceCoverageEnd: ordinal + lap.frameCount,
+  sourceCoverageComplete: lap.sourceCoverageComplete ?? true,
+  sourceRevision: lap.sourceRevision ?? sourceRevision,
+});
+
+const emptyChunk = (index: number, lap: LapWindow | null, sourceRevision: string, ordinal: number, offset: number, timestamp: number | undefined): Chunk => {
   const name = `${String(index).padStart(6, "0")}-${lap ? `lap-${lap.lapNumber}` : "aux"}.bin`;
   return {
     id: name,
     kind: lap ? "lap" : "auxiliary",
     ...(lap ? {
       lapId: lap.lapId, lapNumber: lap.lapNumber, ownedFrameCount: lap.frameCount, trailingContextFrameCount: 0,
+      ...lapProvenance(lap, ordinal, sourceRevision),
       ...(lap.parserCheckpoint ? { parserBootstrapHash: createHash("sha256").update(lap.parserCheckpoint).digest("hex") } : {}),
     } : {}),
     path: name, byteLength: 0, firstOrdinal: ordinal, recordCount: 0, sourceStart: ordinal,
@@ -66,6 +71,7 @@ export class CaptureMemberWriter {
   completedLaps = 0;
   private readonly outputDirectory: string;
   private readonly gameId: GameId;
+  private readonly sourceRevision: string;
   private readonly signal: AbortSignal;
   private readonly encoder: SparseCaptureEncoder;
   private readonly lapChunkIndex = new Map<string, number>();
@@ -80,9 +86,10 @@ export class CaptureMemberWriter {
   private activeLastTimestamp: number | undefined = undefined;
   private sourceByteEnd = 0;
 
-  constructor(outputDirectory: string, gameId: GameId, signal: AbortSignal) {
+  constructor(outputDirectory: string, gameId: GameId, sourceRevision: string, signal: AbortSignal) {
     this.outputDirectory = outputDirectory;
     this.gameId = gameId;
+    this.sourceRevision = sourceRevision;
     this.signal = signal;
     this.encoder = new SparseCaptureEncoder(gameId);
   }
@@ -102,7 +109,7 @@ export class CaptureMemberWriter {
       this.frameCount++;
     } else {
       if (record.kind === "segment-boundary" || record.kind === "segment-context-end" || record.kind === "parser-bootstrap") this.encoder.reset();
-      await this.write(markerBytes(record));
+      await this.write(encodeSessionMetadataRecord(record));
     }
     this.countRecord(record.endOffset);
   }
@@ -128,7 +135,7 @@ export class CaptureMemberWriter {
   async writeHeldBackRecords(): Promise<void> {
     for (const record of this.heldBackRecords) {
       await this.openMember(null, record);
-      await this.write(markerBytes(record));
+      await this.write(encodeSessionMetadataRecord(record));
       this.countRecord(record.endOffset);
     }
     this.heldBackRecords.length = 0;
@@ -177,7 +184,7 @@ export class CaptureMemberWriter {
     if (lap && this.lapChunkIndex.has(lap.lapId)) throw new SplitFailure("FORMAT", "A completed lap file cannot be reopened");
     const timestamp = record.kind === "frame" ? record.frameTimeMs : undefined;
     const index = this.chunks.length;
-    const chunk = emptyChunk(index, lap, this.recordCount, record.offset, timestamp);
+    const chunk = emptyChunk(index, lap, this.sourceRevision, this.recordCount, record.offset, timestamp);
     this.chunks.push(chunk);
     if (lap) this.lapChunkIndex.set(lap.lapId, index);
     this.activeChunkIndex = index;

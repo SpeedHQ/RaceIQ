@@ -26,6 +26,9 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
+type LapAttributionRow = Pick<typeof laps.$inferSelect, "sourceClockDomain" | "sourceLapStartMs" | "sourceLapEndMs" | "driverAttribution" | "driverAttributionStints">;
+type OriginalSessionIdentity = Pick<typeof sessions.$inferSelect, "originalActivityId" | "ownerUserId" | "originalSourceRevision" | "nativeCaptureOrigin">;
+
 interface DirectCaptureRecordingOptions {
   writerOptions?: PreopenedFileWriterOptions;
   recordLmuOpponents?: boolean;
@@ -145,6 +148,7 @@ export class DirectCaptureRecording {
   get path(): string { return this.sourcePath; }
   get active(): boolean { return !this.closing && !this.sealed && !this.failure; }
   get sourceOrdinal(): number | undefined { return this.nativeFrameCount ? this.nativeFrameCount - 1 : undefined; }
+  get sourceRevision(): string { return this.manifestRevision; }
   get rotationCount(): number { return this.parts.size - 1; }
   /** Reads state only: no flush, wait or lock. */
   lapSnapshots(): LiveLapSnapshots {
@@ -233,7 +237,7 @@ export class DirectCaptureRecording {
     this.sessionId = sessionId; this.sourceRegistered = sourceRegistered; this.notify = notify;
     openRecordings.set(sessionId, this);
     this.startupTask = this.ready.then(() => sourceRegistered).then(async () => {
-      const snapshot = this.buildManifestSnapshot();
+      const snapshot = await this.buildManifestSnapshot();
       await persistCaptureManifest(this.manifestPath, snapshot);
       this.persistedManifest = snapshot;
       if (!this.preparedLap) {
@@ -604,11 +608,11 @@ export class DirectCaptureRecording {
     }
   }
 
-  stop(): Promise<void> {
+  stop(sourceClosed = false): Promise<void> {
     if (!this.stopTask) {
       this.retiring = true;
       this.partitionCache = undefined;
-      this.stopTask = this.stopImpl().finally(() => {
+      this.stopTask = this.stopImpl(sourceClosed).finally(() => {
         if (this.sessionId !== null) openRecordings.delete(this.sessionId);
         this.markStopped();
         this.releaseActiveOpponentSource?.();
@@ -616,7 +620,7 @@ export class DirectCaptureRecording {
     }
     return this.stopTask;
   }
-  private async stopImpl(): Promise<void> {
+  private async stopImpl(sourceClosed: boolean): Promise<void> {
     this.closing = true;
     try { await this.ready; } catch (error) { this.fail(error); }
     await this.startupTask;
@@ -653,6 +657,14 @@ export class DirectCaptureRecording {
       throw this.failure;
     }
     await waitAtDirectCaptureStopTestBarrier("before-final-seal");
+    const finalSnapshot = await this.buildManifestSnapshot(sourceClosed);
+    if (finalSnapshot.sourceByteLength !== this.sourceBytes || finalSnapshot.sourceRecordCount !== this.sourceRecordCount) {
+      const error = new Error("Closed capture does not cover the complete original source");
+      this.fail(error);
+      throw error;
+    }
+    await persistCaptureManifest(this.manifestPath, finalSnapshot);
+    this.persistedManifest = finalSnapshot;
     this.sealed = true;
     if (this.gameId !== "lmu") {
       await waitAtDirectCaptureStopTestBarrier("index-skipped-non-lmu");
@@ -837,14 +849,47 @@ export class DirectCaptureRecording {
     return part.retainedBoundarySuccessor ? { trailingContextFrameCount: 1 } : {};
   }
 
-  private manifestChunk(part: Part): Chunk {
+  private lapAttributionFields(lap: LapAttributionRow | undefined): Partial<Chunk> {
+    return {
+      ...(lap?.sourceClockDomain == null ? {} : { sourceClockDomain: lap.sourceClockDomain }),
+      ...(lap?.sourceLapStartMs == null ? {} : { sourceLapStartMs: lap.sourceLapStartMs }),
+      ...(lap?.sourceLapEndMs == null ? {} : { sourceLapEndMs: lap.sourceLapEndMs }),
+      ...(lap?.driverAttribution ? { driverAttribution: lap.driverAttribution } : {}),
+      ...(lap?.driverAttributionStints ? { driverAttributionStints: lap.driverAttributionStints } : {}),
+    };
+  }
+
+  private async lapSourceIdentity(part: Part, owner: Owner, lapId: number, session: OriginalSessionIdentity | null | undefined): Promise<Partial<Chunk>> {
+    // Offline preparation has no database; its laps carry no original identity.
+    const lap = this.sessionId === null || this.preparedLap ? undefined : await db.select({
+      lapGuid: laps.lapGuid, driverAttribution: laps.driverAttribution,
+      driverAttributionStints: laps.driverAttributionStints,
+      sourceClockDomain: laps.sourceClockDomain, sourceLapStartMs: laps.sourceLapStartMs,
+      sourceLapEndMs: laps.sourceLapEndMs,
+    }).from(laps).where(and(eq(laps.id, lapId), eq(laps.sessionId, this.sessionId))).get();
+    if (!this.preparedLap && (!lap || (session?.nativeCaptureOrigin && !lap.lapGuid))) throw new Error(`Lap ${lapId} has no persistent original GUID`);
+    // Native closure binds this recorder revision after the final manifest is published.
+    const originalSourceRevision = session?.originalSourceRevision ?? (session?.nativeCaptureOrigin ? this.manifestRevision : null);
+    return {
+      ...(lap?.lapGuid ? { lapGuid: lap.lapGuid } : {}),
+      ...(session?.originalActivityId ? { originalActivityId: session.originalActivityId } : {}),
+      ...(originalSourceRevision == null ? {} : { originalSourceRevision }),
+      ...this.lapAttributionFields(lap),
+      sourceCoverageStart: part.firstOrdinal, sourceCoverageEnd: part.firstOrdinal + owner.count,
+      sourceCoverageComplete: true, sourceRevision: this.manifestRevision,
+    };
+  }
+
+  private async manifestChunk(part: Part, session: OriginalSessionIdentity | null | undefined): Promise<Chunk> {
     const owner = part.owner && !part.owner.abandoned ? part.owner : undefined;
     const binding = owner?.binding;
     const id = part.chunkId ?? randomUUID();
     part.chunkId = id;
+    const identity = binding && owner ? await this.lapSourceIdentity(part, owner, binding.lapId, session) : {};
     return Schema.decodeSync(ChunkSchema)({
       id, kind: binding ? "lap" : "auxiliary",
       ...(binding ? { lapId: String(binding.lapId), lapNumber: binding.lapNumber } : {}),
+      ...identity,
       path: basename(part.info.path), byteLength: part.info.byteLength, firstOrdinal: part.firstOrdinal,
       recordCount: part.records, sourceStart: part.firstOrdinal, sourceEnd: part.firstOrdinal + part.records,
       sourceByteStart: part.sourceStart, sourceByteEnd: part.sourceEnd, sourceRecordByteOffset: part.prefixBytes,
@@ -856,19 +901,31 @@ export class DirectCaptureRecording {
     });
   }
 
-  private buildManifestSnapshot(): Manifest {
+  private async publishableChunks(session: OriginalSessionIdentity | null | undefined): Promise<{ chunks: Chunk[]; sourceEnd: number; recordEnd: number }> {
     const chunks: Chunk[] = [];
     let sourceEnd = META_FRAME_BYTES;
     let recordEnd = 0;
     for (const part of this.parts.values()) {
       if (this.gameId === "raceroom" && part.records === 0) continue;
       if (!isPublishable(part) || (part.retainedBoundarySuccessor && !isPublishable(part.retainedBoundarySuccessor))) break;
-      chunks.push(this.manifestChunk(part));
+      chunks.push(await this.manifestChunk(part, session));
       sourceEnd = part.sourceEnd;
       recordEnd = part.firstOrdinal + part.records;
     }
+    return { chunks, sourceEnd, recordEnd };
+  }
+
+  private async buildManifestSnapshot(sourceClosed = false): Promise<Manifest> {
+    const session = this.sessionId === null || this.preparedLap ? null : await db.select({
+      originalActivityId: sessions.originalActivityId, ownerUserId: sessions.ownerUserId,
+      originalSourceRevision: sessions.originalSourceRevision,
+      nativeCaptureOrigin: sessions.nativeCaptureOrigin,
+    }).from(sessions).where(eq(sessions.id, this.sessionId)).get();
+    const { chunks, sourceEnd, recordEnd } = await this.publishableChunks(session);
     this.manifest = Schema.decodeSync(ManifestSchema)({
       version: 3, gameId: this.gameId, sourceRevision: this.manifestRevision,
+      ...(session?.originalActivityId ? { originalActivityId: session.originalActivityId, ownerUserId: session.ownerUserId } : {}),
+      sourceClosed,
       sourceByteLength: sourceEnd, sourceRecordCount: recordEnd,
       sourceCoordinates: "native-wire-v1",
       ...(this.gameId === "lmu" ? { opponentRetention: this.opponentRetentionOverride ?? (this.recordLmuOpponents ? "retained" : "not-recorded") } : {}),
@@ -886,7 +943,7 @@ export class DirectCaptureRecording {
       await this.startupTask;
       while (this.publicationRequested && !this.failure) {
         this.publicationRequested = false;
-        const snapshot = this.buildManifestSnapshot();
+        const snapshot = await this.buildManifestSnapshot();
         await persistCaptureManifest(this.manifestPath, snapshot);
         this.persistedManifest = snapshot;
         await this.publishReady(snapshot);
@@ -973,5 +1030,5 @@ export class DirectSessionRecorderAdapter extends SparseSessionRecorderAdapter {
   override getCurrentByteOffset(): number { return this.directCapture?.getCurrentByteOffset() ?? 0; }
   async drainWrites(): Promise<void> { await this.directCapture?.drainWrites(); }
   override flush(): void { this.directCapture?.flush(); }
-  override stop(): Promise<void> { const capture = this.directCapture; this.directCapture = null; return capture?.stop() ?? Promise.resolve(); }
+  override stop(sourceClosed = false): Promise<void> { const capture = this.directCapture; this.directCapture = null; return capture?.stop(sourceClosed) ?? Promise.resolve(); }
 }

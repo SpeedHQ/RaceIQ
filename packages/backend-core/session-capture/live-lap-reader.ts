@@ -6,6 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveLapSnapshot } from "../telemetry/pipeline-ports";
 import { parseReplayFrame, trimRunningStartPackets } from "../db/telemetry-replay-storage";
+import { resumeParserCheckpoint } from "./parser-bootstrap";
 
 type LiveLapReadResult =
   | {
@@ -59,10 +60,10 @@ const startSegment = (game: ServerGame): SegmentParser => ({
 });
 
 function restoreCheckpoint(game: ServerGame, gameId: GameId, state: unknown, { gameId: recordedGameId, formatVersion, payload }: BootstrapRecord): SegmentParser {
-  if (recordedGameId !== gameId || formatVersion !== PARSER_BOOTSTRAP_VERSION || !game.restoreParserCheckpoint) {
+  if (recordedGameId !== gameId || formatVersion !== PARSER_BOOTSTRAP_VERSION) {
     throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
   }
-  const restored = game.restoreParserCheckpoint(state, payload);
+  const restored = resumeParserCheckpoint(game, state, payload);
   if (restored === null && !game.parserStateIsFrameLocal) throw new Error(`Invalid parser checkpoint for ${gameId}`);
   return { state: restored, initialized: true, inContext: false };
 }

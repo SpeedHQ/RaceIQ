@@ -8,7 +8,7 @@ test("idle pipeline observers and maintenance do not require application feature
   try {
     const child = Bun.spawn([process.execPath, "-e", `
       import { maintenanceClock } from "./test/support/fast-maintenance-clock";
-      import { isSessionActive, lapDetector, flushSessionRecorder, flushSessionRecorderBuffer, stopMaintenanceTasks } from "./telemetry/live-pipeline";
+      import { isSessionActive, lapDetector, flushSessionRecorder, flushSessionRecorderBuffer, startMaintenanceTasks, stopMaintenanceTasks } from "./telemetry/live-pipeline";
       import { raceStrategyRuntime } from "./telemetry/race-strategy-ports";
       import { closeDb } from "@raceiq/db";
       const snapshot = () => ({ active: isSessionActive(), session: lapDetector.session,
@@ -20,6 +20,7 @@ test("idle pipeline observers and maintenance do not require application feature
       flushSessionRecorderBuffer();
       // Exercise the real maintenance callback in an independent application runtime;
       // the parent test's fake timers cannot advance this process.
+      startMaintenanceTasks();
       const ticksBeforeIdle = maintenanceClock.completedTicks;
       await Bun.sleep(250);
       const ranWhileIdle = maintenanceClock.completedTicks > ticksBeforeIdle;
