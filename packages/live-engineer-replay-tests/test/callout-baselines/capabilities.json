@@ -26,13 +26,15 @@
     },
     "Timings": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "single",
+        "ids": [
+          "race.race-position"
+        ]
       }
     },
     "LapTimes": {
@@ -67,8 +69,11 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
+        "mode": "any",
         "ids": [
+          "motion.position-x",
+          "motion.position-z",
+          "timing.lap-number",
           "race.race-position"
         ]
       }

@@ -25,23 +25,38 @@ function Stat({ label, value, places }: { label: string; value: ReactNode; place
   );
 }
 
+function useLapCount(view: LiveTelemetryView) {
+  const { raceLapsRemaining, raceLapsRemainingSource } = useTelemetryStore((state) => state.pit) ?? {};
+  const lapNumber = view.timing.lapNumber === undefined ? undefined : view.timing.lapNumber + 1 - (getGame(view.simulator).telemetry.lapNumberBase ?? 1);
+  // Forza sends no race length, so it comes from the lap counter on screen through the pit estimate.
+  const screenTotalLaps = view.simulator === "fm-2023" && lapNumber !== undefined && raceLapsRemainingSource === "laps" && raceLapsRemaining ? lapNumber + raceLapsRemaining - 1 : undefined;
+  const totalLaps = view.simulator === "f1-2025" ? view.timing.totalLaps : screenTotalLaps;
+  return { lapNumber, totalLaps };
+}
+
+function LiveStats({ view }: { view: LiveTelemetryView }) {
+  const { racePosition } = view.timing;
+  const practiceTimeLeftS = useTelemetryStore((state) => state.telemetryFrame?.context.practiceTimeLeftS);
+  const tireCompound = useTelemetryStore((state) => state.telemetryFrame?.context.tireCompound);
+  const timeLeftS = view.timing.timeLeftS ?? practiceTimeLeftS;
+  const { lapNumber, totalLaps } = useLapCount(view);
+  return (
+    <dl className="flex max-w-full shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
+      <Stat label={m.label_position()} value={racePosition === undefined || racePosition <= 0 ? "—" : `P${racePosition}`} places={3} />
+      <Stat label={m.race_lap()} value={`${lapNumber ?? "—"}${totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}`} places={totalLaps ? 5 : 2} />
+      {tireCompound && <Stat label={m.label_tires()} value={<TyreCompoundIcon compound={tireCompound} name={COMPOUND_NAMES[tireCompound]()} />} />}
+      {timeLeftS !== undefined && <Stat label={m.overlays_timing_session_time_left()} value={formatClock(timeLeftS)} places={7} />}
+    </dl>
+  );
+}
+
 export function LiveHeading({ view }: { view: LiveTelemetryView }) {
   const sessionTrackId = useTelemetryStore((state) => state.serverStatus?.currentSession?.trackId);
   const runRoute = useTelemetryStore((state) => state.telemetryFrame?.context.runRoute);
   const { data: circuitName } = useTrackName(view.identity.trackId ?? sessionTrackId);
   const { data: carName } = useCarName(view.identity.carId);
   const trackName = runRoute ? `${runRoute.mapName} · ${runRoute.routeName}` : circuitName;
-  const game = getGame(view.simulator);
-  const title = trackName || game.displayName;
-  const { racePosition } = view.timing;
-  const practiceTimeLeftS = useTelemetryStore((state) => state.telemetryFrame?.context.practiceTimeLeftS);
-  const tireCompound = useTelemetryStore((state) => state.telemetryFrame?.context.tireCompound);
-  const timeLeftS = view.timing.timeLeftS ?? practiceTimeLeftS;
-  const lapNumber = view.timing.lapNumber === undefined ? undefined : view.timing.lapNumber + 1 - (game.telemetry.lapNumberBase ?? 1);
-  const { raceLapsRemaining, raceLapsRemainingSource } = useTelemetryStore((state) => state.pit) ?? {};
-  // Forza sends no race length, so it comes from the lap counter on screen through the pit estimate.
-  const screenTotalLaps = view.simulator === "fm-2023" && lapNumber !== undefined && raceLapsRemainingSource === "laps" && raceLapsRemaining ? lapNumber + raceLapsRemaining - 1 : undefined;
-  const totalLaps = view.simulator === "f1-2025" ? view.timing.totalLaps : screenTotalLaps;
+  const title = trackName || getGame(view.simulator).displayName;
   return (
     <>
       {/* One line high: a car name that does not fit wraps out of sight as a whole. */}
@@ -52,12 +67,7 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
         </div>
         {carName && <p title={carName} className="shrink-0 text-app-body leading-[38px] whitespace-nowrap text-app-text-secondary @max-[767px]/workspace:hidden">{carName}</p>}
       </div>
-      <dl className="flex max-w-full shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
-        <Stat label={m.label_position()} value={racePosition === undefined || racePosition <= 0 ? "—" : `P${racePosition}`} places={3} />
-        <Stat label={m.race_lap()} value={`${lapNumber ?? "—"}${totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}`} places={totalLaps ? 5 : 2} />
-        {tireCompound && <Stat label={m.label_tires()} value={<TyreCompoundIcon compound={tireCompound} name={COMPOUND_NAMES[tireCompound]()} />} />}
-        {timeLeftS !== undefined && <Stat label={m.overlays_timing_session_time_left()} value={formatClock(timeLeftS)} places={7} />}
-      </dl>
+      <LiveStats view={view} />
     </>
   );
 }
