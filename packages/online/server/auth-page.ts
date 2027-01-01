@@ -14,7 +14,7 @@ const PAGES = {
   },
 };
 
-export function onlineAuthPage(completed: boolean, nonce: string): string {
+function onlineAuthPage(completed: boolean, nonce: string): string {
   const { tab, title, description, next, guidance } = PAGES[completed ? "done" : "failed"];
   return `<!doctype html>
 <html lang="en">

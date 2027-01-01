@@ -12,6 +12,18 @@ import { PasswordField, accessErrorMessage, accessFailure } from "@raceiq/settin
 /** How often the desktop app asks whether the browser has finished signing in. */
 const BROWSER_POLL_MS = 1000;
 
+async function waitForBrowserSignIn(isShown: () => boolean): Promise<boolean> {
+  for (;;) {
+    const response = await client.api.auth.discord.finish.$post({ json: {} });
+    if (!isShown()) return false;
+    if (!response.ok) throw await accessFailure(response);
+    if ((await response.json()).status !== "pending") return true;
+    if (!isDesktopApp()) throw new Error("request_failed");
+    await new Promise((resolve) => setTimeout(resolve, BROWSER_POLL_MS));
+    if (!isShown()) return false;
+  }
+}
+
 function DiscordNotice({ complete, pending, error }: { complete: boolean; pending: boolean; error: string }) {
   if (!complete) return error ? <p role="alert" className="text-sm text-status-danger">{error}</p> : null;
   if (!pending && !error) return null;
@@ -35,15 +47,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     setDiscordPending(true);
     setDiscordError("");
     try {
-      for (;;) {
-        const response = await client.api.auth.discord.finish.$post({ json: {} });
-        if (!shown.current) return;
-        if (!response.ok) throw await accessFailure(response);
-        if ((await response.json()).status !== "pending") break;
-        if (!isDesktopApp()) throw new Error("request_failed");
-        await new Promise((resolve) => setTimeout(resolve, BROWSER_POLL_MS));
-        if (!shown.current) return;
-      }
+      if (!(await waitForBrowserSignIn(() => shown.current))) return;
       const updated = await loadDashboardAuth();
       if (updated.pending || !updated.onboardingComplete) await router.navigate({ to: "/onboarding", search: { welcome: true, step: "online-permissions", redirect: returnPath } });
       else await router.navigate({ href: returnPath });
