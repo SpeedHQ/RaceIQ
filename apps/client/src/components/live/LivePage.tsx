@@ -11,6 +11,7 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { IRacingLiveWaiting } from "../iracing/IRacingLiveWaiting";
 import { LmuLiveOpponents } from "../lmu/LmuPlayerData";
 import { NoDataView } from "../NoDataView";
+import { LivePracticeReferences } from "../LivePracticeReferences";
 import { DeltaCard } from "./DeltaCard";
 import { DemoToggle } from "./DemoToggle";
 import { InputsCard } from "./InputsCard";
@@ -94,6 +95,7 @@ export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
         </header>
         {view ? <FirstScreen view={view} /> : <Waiting gameId={gameId} />}
       </div>
+      {view && <LivePracticeReferences gameId={view.simulator} />}
       {view && <MoreCards view={view} />}
     </div>
   );

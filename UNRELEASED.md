@@ -8,6 +8,7 @@
 
 ### Features
 
+- Choose live practice lap references across games that report a supported practice or time-trial session, including a faster next-step target, fastest local lap, or pinned recording. Imported laps do not replace your personal best.
 - **Complete new look**: every main page is redesigned, including Home, Live, Sessions, Tracks, Cars, Setups, Compare, Experiments, Chat Sessions and Settings, with a slim icon sidebar and larger, clearer figures.
 - Setup wizard: pick your games, turn on the Race Engineer and Spotter with a voice, and see whether your game is sending data. RaceIQ downloads track maps and car images only for the games you pick, so the installer is smaller; they download again after each app update.
 - **Settings → Games** shows which games RaceIQ detected and lets you change their install folders.

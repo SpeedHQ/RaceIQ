@@ -91,6 +91,24 @@ async function sessionAuthorization(auth: DashboardAuth, request: Request, pathn
   if (status.csrf && !["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.get("x-raceiq-csrf") !== status.csrf) return new Response("Forbidden", { status: 403 });
 }
 
+function validProxyProof(proof: string): boolean {
+  const token = devLocalAiProxyToken;
+  const hexToken = /^[a-f0-9]{64}$/;
+  if (!token || !hexToken.test(token) || !hexToken.test(proof)) return false;
+  return timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(token, "hex"));
+}
+
+function trustedProxyOrigin(request: Request, url: URL, proof: string): string | null {
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || !validProxyProof(proof)) return null;
+  const host = request.headers.get("x-forwarded-host");
+  if (!host || request.headers.get("x-forwarded-proto") !== "http") return null;
+
+  const practicePin = request.method === "POST" && url.pathname === "/api/practice/references/pin";
+  const localPort = (practicePin || LOCAL_SCENE_PATH.test(url.pathname)) && /^127\.0\.0\.1:\d+$/.test(host);
+  if (!localPort && !/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(host)) return null;
+  return URL.parse(`http://${host}`)?.origin ?? null;
+}
+
 function trustedLocalOrigin(request: Request): string | null {
   const listener = requestListeners.get(request);
   if (!listener?.port) return null;
@@ -102,17 +120,7 @@ function trustedLocalOrigin(request: Request): string | null {
   if (url.protocol !== "http:" || authority !== url.host || Number(url.port || 80) !== listener.port) return null;
 
   const proof = request.headers.get("x-raceiq-local-ai-proxy");
-  if (proof !== null) {
-    if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) return null;
-    if (!devLocalAiProxyToken || !/^[a-f0-9]{64}$/.test(devLocalAiProxyToken) || !/^[a-f0-9]{64}$/.test(proof)
-      || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
-    const forwardedHost = request.headers.get("x-forwarded-host");
-    const scene = LOCAL_SCENE_PATH.test(url.pathname);
-    if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
-      || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
-        && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
-    return URL.parse(`http://${forwardedHost}`)?.origin ?? null;
-  }
+  if (proof !== null) return trustedProxyOrigin(request, url, proof);
 
   if (!ipv4Loopback || url.hostname !== "127.0.0.1") return null;
 

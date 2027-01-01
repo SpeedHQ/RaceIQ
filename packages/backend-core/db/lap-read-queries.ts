@@ -1,7 +1,7 @@
 import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact, type SessionCaptureSource } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
-import { eq, desc, and, sql, inArray } from "drizzle-orm";
+import { eq, desc, gt, and, sql, inArray } from "drizzle-orm";
 import { readDb } from "@raceiq/db";
 import { sessions, laps, tunes, localAccountOwner, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
 import { lapMetaSelection, lapVersionSelection } from "@raceiq/db/lap-selections";
@@ -20,6 +20,8 @@ const localOriginalOwner = sql`(${sessions.ownerUserId} IS NULL OR ${sessions.ow
 const ownLap = sql`(${laps.driverAttribution} = 'Self' OR (COALESCE(${laps.driverAttribution}, 'Unknown') = 'Unknown' AND NOT EXISTS (
   SELECT 1 FROM json_each(COALESCE(NULLIF(${laps.driverAttributionStints}, '[]'), ${sessions.driverAttributionStints}, '[]')) AS stint
   WHERE json_extract(stint.value, '$.attribution') = 'Other')))`;
+
+const personalLap = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${ownLap}`;
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
 
@@ -65,7 +67,7 @@ interface LapStats {
 
 
 export async function getLapStats(gameId?: GameId): Promise<LapStats> {
-  const owned = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${ownLap}`;
+  const owned = personalLap;
   const whereClause = gameId ? sql`WHERE sessions.game_id = ${gameId} AND ${owned}` : sql`WHERE ${owned}`;
   const carIdentity = sql`sessions.car_id`;
   const trackIdentity = sql`sessions.track_id`;
@@ -126,10 +128,30 @@ function resolveFreeRoamRun({ runMap, runRouteId, runSplitsMs }: FreeRoamRunRow)
   return { route: found.route, meta };
 }
 
-export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
-  const filters = [sql`1=1`];
+type LapIdentityScope = { trackId: string; carId: string };
+
+function lapIdentityScopeFilters(gameId: GameId, carId?: string, trackId?: string) {
+  return [
+    eq(sessions.gameId, gameId),
+    ...(carId == null ? [] : [eq(sessions.carId, carId)]),
+    ...(trackId == null ? [] : [eq(sessions.trackId, trackId)]),
+  ];
+}
+
+export function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
+  return readLaps(gameId, limit, sessionId);
+}
+
+/** Fetch only scoped valid pace candidates before computing per-recording processing metadata. */
+export function getPracticeReferenceLaps(gameId: GameId, scope: LapIdentityScope): Promise<LapMeta[]> {
+  return readLaps(gameId, undefined, undefined, scope);
+}
+
+async function readLaps(gameId?: GameId, limit?: number, sessionId?: number, practiceScope?: LapIdentityScope): Promise<LapMeta[]> {
   const query = readDb.select({
     ...lapMetaSelection,
+    // Keep borrowed laps as practice targets without counting them as personal bests.
+    ownership: practiceScope ? sql<"mine" | "others">`CASE WHEN ${personalLap} THEN 'mine' ELSE 'others' END` : sessions.ownership,
     ...lapVersionSelection,
     runMap: timeAttackRuns.map,
     runRouteId: timeAttackRuns.routeId,
@@ -141,11 +163,15 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
     .leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
     .leftJoin(timeAttackRuns, eq(timeAttackRuns.lapId, laps.id))
-    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
-    .limit(sessionId != null ? 1_000_000 : limit);
+    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id));
 
-  if (sessionId != null) filters.push(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId));
-  else if (gameId) filters.push(eq(sessions.gameId, gameId));
+  if (!practiceScope) query.limit(sessionId != null ? 1_000_000 : limit ?? 200);
+  const filters = sessionId != null
+    ? [eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId)]
+    : gameId ? lapIdentityScopeFilters(gameId, practiceScope?.carId, practiceScope?.trackId) : [];
+  if (practiceScope) {
+    filters.push(eq(laps.isValid, true), eq(laps.classification, "pace"), gt(laps.lapTime, 0), sql`COALESCE(${laps.experimentExcluded}, 0) = 0`);
+  }
   const rows = await query.where(and(...filters)).all();
 
   return (await withLapProcessingMetadata(rows)).map(({ runMap, runRouteId, runSplitsMs, ...row }) => {
@@ -172,11 +198,7 @@ export async function getSessionLaps(gameId: GameId, sessionId: number): Promise
  * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
  */
 export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string, routeId?: string): Promise<LapMeta[]> {
-  const filters = [
-    eq(sessions.gameId, gameId), eq(sessions.ownership, "mine"), localOriginalOwner, ownLap,
-  ];
-  if (carId != null) filters.push(eq(sessions.carId, carId));
-  if (trackId != null) filters.push(eq(sessions.trackId, trackId));
+  const filters = [...lapIdentityScopeFilters(gameId, carId, trackId), personalLap];
   if (routeId != null) filters.push(sql`EXISTS (SELECT 1 FROM time_attack_runs tar WHERE tar.lap_id = ${laps.id} AND tar.route_id = ${routeId})`);
 
   const rows = await readDb

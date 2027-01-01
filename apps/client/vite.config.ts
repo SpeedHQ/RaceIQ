@@ -35,7 +35,8 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
       && incoming.headers.host === portlessUrl.host;
     const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
     const scene = LOCAL_SCENE_PATH.test(incoming.url ?? "");
-    const trustedRoute = scene ? throughPortless || directVite
+    const practicePin = incoming.method === "POST" && incoming.url === "/api/practice/references/pin";
+    const trustedRoute = scene || practicePin ? throughPortless || directVite
       : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
     if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
       && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {

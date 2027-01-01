@@ -21,6 +21,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Ask the Race Engineer](guides/ask-the-race-engineer.md) — ask about your race while you drive and hear a short answer.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
+- [Practice lap references](guides/practice-lap-references.md) — use recorded laps to compare live braking and throttle markers.
 - [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
 - [Online leaderboard](guides/online-leaderboard.md) — share your best AC EVO laps and see where you rank.

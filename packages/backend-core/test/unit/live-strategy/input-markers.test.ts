@@ -244,4 +244,60 @@ describe("InputMarkerTracker", () => {
     expect(state.references.last).toBeNull();
     expect(state.references["session-best"]).toBeNull();
   });
+
+
+  test("practice loads separate fastest and next-step references; leaving practice clears them", async () => {
+    const marks = extractInputMarkers(referencePackets(), 0, TRACK_M);
+    const lap = (lapTimeS: number) => ({ lapTimeS, brakes: marks.brakes, throttles: marks.throttles });
+    const bests: (number | undefined)[] = [];
+    const tracker = new InputMarkerTracker(
+      async () => lap(90), undefined, null,
+      async (_identity, _length, best) => {
+        bests.push(best);
+        return { "fastest-local": lap(84), "next-step": best === undefined ? lap(89.64) : null };
+      },
+    );
+    tracker.reset(IDENTITY, TRACK_M);
+    const feed = () => tracker.feed(referencePackets()[0]!, 100, TRACK_M)!;
+    expect(feed().references["next-step"]).toBeNull();
+    expect(bests).toEqual([]);
+    tracker.setPractice(true, TRACK_M);
+    await flushLoad();
+    expect(feed().references["all-time-best"]?.lapTimeS).toBe(90);
+    expect(feed().references["next-step"]?.lapTimeS).toBe(89.64);
+    expect(feed().references["fastest-local"]?.lapTimeS).toBe(84);
+    tracker.onLapComplete(lapEvent(referencePackets(), 88), TRACK_M);
+    await flushLoad();
+    expect(bests).toEqual([undefined, 88]);
+    expect(feed().references["all-time-best"]?.lapTimeS).toBe(88);
+    expect(feed().references["next-step"]).toBeNull();
+    expect(feed().references["fastest-local"]?.lapTimeS).toBe(84);
+    tracker.setPractice(false, TRACK_M);
+    expect(feed().practiceReferencesAvailable).toBeUndefined();
+    expect(feed().references["fastest-local"]).toBeNull();
+  });
+
+  test("pinned marker slots stay separate and pending work cannot cross session boundaries", async () => {
+    const marks = extractInputMarkers(referencePackets(), 0, TRACK_M);
+    const deferred = Promise.withResolvers<void>();
+    const tracker = new InputMarkerTracker(null, undefined, null, null, async (_identity, _length, id) => {
+      if (id === 3) await deferred.promise;
+      return { lapTimeS: 80 + id, brakes: marks.brakes, throttles: marks.throttles };
+    });
+    tracker.reset(IDENTITY, TRACK_M);
+    expect(await tracker.requestPinnedReference(IDENTITY, TRACK_M, 1)).toBe(false);
+    tracker.setPractice(true, TRACK_M);
+    expect(await tracker.requestPinnedReference(IDENTITY, TRACK_M, 1)).toBe(true);
+    expect(await tracker.requestPinnedReference(IDENTITY, TRACK_M, 2)).toBe(true);
+    expect(await tracker.requestPinnedReference({ ...IDENTITY, carIdentity: "another-car" }, TRACK_M, 2)).toBe(false);
+    const feed = () => tracker.feed(referencePackets()[0]!, 100, TRACK_M)!;
+    expect(feed().pinnedReferences?.[1]?.lapTimeS).toBe(81);
+    expect(feed().pinnedReferences?.[2]?.lapTimeS).toBe(82);
+    const pending = tracker.requestPinnedReference(IDENTITY, TRACK_M, 3);
+    tracker.reset(IDENTITY, TRACK_M);
+    tracker.setPractice(true, TRACK_M);
+    deferred.resolve();
+    expect(await pending).toBe(false);
+    expect(feed().pinnedReferences).toBeUndefined();
+  });
 });
