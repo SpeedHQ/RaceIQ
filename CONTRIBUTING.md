@@ -17,7 +17,9 @@ bun run db:seed
 bun run dev
 ```
 
-`bun run dev` serves main checkout at `http://raceiq.localhost:1355`; linked worktrees get branch-prefixed Portless URLs. UDP telemetry listens on Forza's default port `5301` (override with `RACEIQ_DEV_UDP_PORT`); multiple concurrent dev servers cannot share that UDP port. Development data stays in each worktree's `./data`.
+`bun run dev` opens the desktop app and needs [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Without them, use `bun run dev:web` and a browser.
+
+`bun run dev:web` serves main checkout at `http://raceiq.localhost:1355`; linked worktrees get branch-prefixed Portless URLs. UDP telemetry listens on Forza's default port `5301` (override with `RACEIQ_DEV_UDP_PORT`); multiple concurrent dev servers cannot share that UDP port. Development data stays in each worktree's `./data`.
 
 Recommended: run `bun run db:seed` before starting development to import committed test recordings and demo records into the local development database. This gives you sessions and laps to explore without capturing or supplying your own recordings. The default development database lives in the worktree's `./data`, separate from your production installation; seeding it does not affect production data. Keep any `DATA_DIR` override pointed at development storage. Seed is idempotent; `--clean` deletes and reseeds only the selected database and its referenced capture files, so it removes any local development recordings there.
 

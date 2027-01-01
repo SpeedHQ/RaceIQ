@@ -24,25 +24,19 @@ function developmentOrigin(value: string): string {
   return url.origin;
 }
 
-function isStorageUpload(url: URL, input: RequestInfo | URL, init?: RequestInit): boolean {
-  const request = input instanceof Request ? input : null;
-  const headers = new Headers(init?.headers ?? request?.headers);
-  return url.protocol === "https:" && (init?.method ?? request?.method) === "PUT" && !headers.has("Authorization");
-}
-
 function createLocalFetch(baseUrl: string, fetcher: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
-  const assertAllowed = (input: RequestInfo | URL, isUpload: (url: URL) => boolean) => {
+  const assertAllowed = (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.username || url.password || (url.origin !== baseUrl && !isUpload(url))) {
+    if (url.username || url.password || url.origin !== baseUrl) {
       throw new OnlinePlatformConfigurationError("Local Online transport rejected an unconfigured origin");
     }
   };
   return Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    assertAllowed(input, (url) => isStorageUpload(url, input, init));
+    assertAllowed(input);
     return fetcher(input, { ...init, redirect: "error" });
   }, {
     preconnect(...args: Parameters<typeof globalThis.fetch.preconnect>) {
-      assertAllowed(args[0], () => false);
+      assertAllowed(args[0]);
       fetcher.preconnect(...args);
     },
   });

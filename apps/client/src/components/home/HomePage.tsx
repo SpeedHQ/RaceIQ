@@ -8,7 +8,7 @@ import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { formatCount, formatDriven, formatLaps, lapsLabel, NO_VALUE } from "./dashboard-format";
-import { GAME_MARKS } from "../game-marks";
+import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import { GAME_BRANDS } from "./game-brands";
 import { ActivityPanel, CleanLapsPanel, ConsistencyPanel, FavouriteCarPanel, FavouriteTrackPanel, Panel, PanelEmpty, PanelTitle, PeriodSwitch, PodiumPanel, SessionTimePanel, TotalsStrip, TrackTimePanel } from "./panels";
 import { isPrepared, LatestActivityPanel } from "./LatestActivityPanel";

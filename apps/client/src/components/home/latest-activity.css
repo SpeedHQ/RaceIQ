@@ -12,7 +12,7 @@
 .latest-card-track text { fill: var(--app-text-secondary); font-size: var(--dashboard-text-34); font-weight: var(--font-weight-semibold); text-anchor: middle; dominant-baseline: central; }
 
 .latest-car { position: relative; width: 100%; max-width: 720px; margin-top: 28px; }
-.latest-car:is([data-art="photo"], [data-art="render"]) { aspect-ratio: 15 / 8; object-fit: cover; }
+.latest-car[data-art="photo"] { aspect-ratio: 15 / 8; object-fit: cover; }
 .latest-car[data-art="photo"] { mask: linear-gradient(90deg, transparent, black 14%, black 86%, transparent), linear-gradient(transparent, black 14%, black 80%, transparent); mask-composite: intersect; }
 
 .latest-card-processing { margin-top: 18px; }

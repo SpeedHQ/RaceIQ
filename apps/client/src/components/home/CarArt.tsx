@@ -1,13 +1,13 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { type CSSProperties, useState } from "react";
 
-type CarArtKind = "studio" | "photo" | "render" | "cutout" | "cutout-low" | "cutout-wide";
+type CarArtKind = "studio" | "photo" | "cutout" | "cutout-low" | "cutout-wide";
 
 function carArtKind(gameId: GameId): CarArtKind {
   switch (gameId) {
-    case "ac-evo": return "studio";
+    case "ac-evo":
+    case "iracing": return "studio";
     case "acc": return "photo";
-    case "iracing": return "render";
     case "f1-2025": return "cutout-wide";
     case "lmu": return "cutout-low";
     default: return "cutout";

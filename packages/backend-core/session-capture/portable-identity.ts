@@ -18,6 +18,7 @@ import { containsSparseCaptureFrames, decompressIfGzipSync, encodeFrameLength, e
   encodeSessionMetadataRecord, encodeSparseCaptureFormatFrame,
   iterateSessionCaptureRecords, MAX_DECOMPRESSED_CAPTURE_BYTES,
   type PortableCaptureIdentity, type PortableLapIdentity, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
+import { decodeStoredBytes } from "@raceiq/capture-formats/session/stored-file";
 import { iterateOriginalCapturePartRecords, loadCaptureManifest, resolveLiveLapCaptureArtifact, type SessionCapturePart, type SessionCaptureSource } from "./source-loader";
 import type { ImportedLap } from "./import-pipeline";
 import { markDashboardCaptureCheckpoint, processDashboardSession } from "./dashboard-processor";
@@ -142,7 +143,7 @@ function trailingContextFrames(row: LapRow, owned?: number, knownTrailing = 0): 
 
 async function loadUnsplitOriginal(rawFile: string | null, rows: readonly LapRow[], retainedHash: unknown): Promise<OriginalCapture | null> {
   if (!rawFile || !/\.bin(?:\.gz)?$/.test(rawFile)) return null;
-  const bytes = decompressIfGzipSync(await readFile(rawFile));
+  const bytes = decodeStoredBytes(await readFile(rawFile));
   if (retainedHash !== nativeSourceSummary(bytes).nativeRecordHash) return null;
   const windows = new Map<number, OriginalCaptureWindow>();
   const sourceWindows = new Map<string, OriginalCaptureWindow>();

@@ -16,7 +16,7 @@ export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
     f1Experiments: !release,
     gameOverlays: !release,
     gt7: false,
-    leaderboard: true,
+    leaderboard: !release,
     liveSpotterEngineer: true,
     racePlanner: !release,
     raceRoom: !release,

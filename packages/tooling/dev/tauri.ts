@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { availableHttpPort } from "./available-port";
+import { dashboardName } from "./dashboard-name";
 import { localOnlineEnvironment } from "./local-online";
 
 function parseDumpGame(args: readonly string[]): string | null {
@@ -86,11 +87,15 @@ watch(join(process.cwd(), "apps", "desktop", "src-tauri"), { recursive: true }, 
   }, 300);
 });
 
+const devConfig = JSON.stringify({
+  // The app allows one instance per identifier, and the installed app or another worktree may be running.
+  identifier: `com.speedhq.${dashboardName()}.dev`,
+  // Dev runs the backend from source, so the compiled backend resource may not exist yet.
+  bundle: { resources: [] },
+});
 while (true) {
   rmSync(quitFile, { force: true });
   restartRequested = false;
-  // Dev runs the backend from source, so the compiled backend resource may not exist yet.
-  const devConfig = JSON.stringify({ bundle: { resources: [] } });
   const exitCode = await spawn(
     ["bun", "run", "--cwd", "apps/desktop", "native:dev", "--no-watch", "--config", devConfig],
     process.cwd(),

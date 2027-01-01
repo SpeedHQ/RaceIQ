@@ -10,7 +10,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { type GameRouteFeature, supportsGameFeature } from "@raceiq/client-platform/routes/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
-import { GAME_MARKS } from "./game-marks";
+import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import {
   CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LeaderboardIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";

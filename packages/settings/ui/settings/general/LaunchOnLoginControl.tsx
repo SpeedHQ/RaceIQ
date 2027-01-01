@@ -2,19 +2,13 @@ import { m } from "@raceiq/client-platform/messages";
 import { Switch } from "@raceiq/client-ui/switch";
 
 interface LaunchOnLoginControlProps {
-  desktopOwned: boolean;
   supported: boolean;
   checked: boolean;
   onChange: (checked: boolean) => void;
   id?: string;
 }
 
-/** The native desktop app owns startup separately from the backend setting. */
-export function LaunchOnLoginControl({ desktopOwned, supported, checked, onChange, id }: LaunchOnLoginControlProps) {
-  if (desktopOwned) {
-    return <p className="text-sm text-app-text-muted">{m.settings_launch_desktop_owned()}</p>;
-  }
-
+export function LaunchOnLoginControl({ supported, checked, onChange, id }: LaunchOnLoginControlProps) {
   return (
     <div className="flex items-center gap-3">
       <Switch
@@ -24,9 +18,7 @@ export function LaunchOnLoginControl({ desktopOwned, supported, checked, onChang
         checked={checked}
         onCheckedChange={(value) => supported && onChange(value)}
       />
-      <span className="text-sm text-app-text-muted">
-        {!supported ? m.settings_launch_installed_only() : checked ? m.common_enabled() : m.common_disabled()}
-      </span>
+      {!supported && <span className="text-sm text-app-text-muted">{m.settings_launch_installed_only()}</span>}
     </div>
   );
 }
