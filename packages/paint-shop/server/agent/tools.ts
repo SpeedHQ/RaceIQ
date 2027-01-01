@@ -35,7 +35,7 @@ type LayerPatch = Extract<PaintChange, { type: "update_layer" }>["patch"];
 /** Local models fill in every field of the patch, whatever the layer's kind. A patch with nothing for this layer stays as it is, so it is refused. */
 function withoutForeignFields(patch: LayerPatch, layer: PaintLayer | undefined): LayerPatch {
   if (!layer) return patch;
-  const own = Object.entries(patch).filter(([field]) => field in layer);
+  const own = Object.entries(patch).filter(([field, value]) => value !== undefined && field in layer);
   return own.length ? Object.fromEntries(own) : patch;
 }
 

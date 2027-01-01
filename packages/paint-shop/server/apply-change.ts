@@ -15,6 +15,9 @@ interface AppliedChange extends PaintHistory {
 
 const refuse = (code: PaintErrorCode, message: string) => Effect.fail(new PaintFailure({ code, message }));
 
+/** A model's blank fields arrive as undefined, which would otherwise erase the layer's own values. */
+const givenFields = <T extends object>(patch: T): T => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as T;
+
 function layerFeedback({ surface, repeatsSheet }: PaintedCar, layer: PaintLayer): Effect.Effect<PaintFeedback, PaintFailure> {
   const coverage = paintCoverage(surface, layer);
   if (!coverage) return refuse("misses_car", "The layer does not touch any paintable bodywork. Move it onto the car.");
@@ -53,12 +56,13 @@ export function applyPaintChange({ document, undo }: PaintHistory, change: Paint
       return withFeedback(layer, [...layers, layer]);
     }
     case "update_layer": {
-      const { layerId, patch } = change;
+      const { layerId } = change;
+      const patch = givenFields(change.patch);
       const current = layers.find(({ id }) => id === layerId);
       if (!current) return unknownLayer();
       const foreign = Object.keys(patch).filter(field => !(field in current));
       if (foreign.length) return refuse("invalid_change", `A ${current.kind} layer has no ${foreign.join(" or ")}.`);
-      const layer = { ...current, ...patch, placement: { ...current.placement, ...patch.placement } } as PaintLayer;
+      const layer = { ...current, ...patch, placement: { ...current.placement, ...givenFields(patch.placement ?? {}) } } as PaintLayer;
       return withFeedback(layer, layers.map(other => other === current ? layer : other));
     }
     case "remove_layer": {

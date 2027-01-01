@@ -81,6 +81,17 @@ test("a model that fills in every field can still move a layer", async () => {
   expect(moved).toEqual({ ...layer!, outline: "#000000", placement: { ...layer!.placement, x: 0.6 } } as typeof moved);
 });
 
+test("fields a model leaves blank keep their value", async () => {
+  const opened = await newDesign(app);
+  const { design, layer } = (await sendChange(app, opened, { type: "add_layer", layer: sponsor() })).body;
+  const { outputs } = await ask(design.id, "Show the sponsor on both sides", [[
+    { name: "update_layer", args: { layerId: layer!.id, patch: { name: null, text: null, color: null, shape: null, placement: { side: null, x: null, width: null, mirror: "readable" } } } },
+  ]]);
+  expect(outputs).toMatchObject([{ ok: true }]);
+  const [mirrored] = (await readDesign(app, design.id)).document.layers;
+  expect(mirrored).toEqual({ ...layer!, placement: { ...layer!.placement, mirror: "readable" } } as typeof mirrored);
+});
+
 test("clearing the chat keeps the design, and deleting the design deletes its chat", async () => {
   const design = await newDesign(app);
   const path = `/api/paint-shop/designs/${design.id}`;
