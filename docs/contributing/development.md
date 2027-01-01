@@ -70,7 +70,7 @@ A default seed (every game, no fixture overrides) into a `DATA_DIR` without a da
 
 ## Local Online services
 
-`bun run dev` and `bun run dev:tauri` start a fake RaceIQ Online server on this computer. Sign-in needs no account, the leaderboard holds one sample lap, and uploads are taken but never checked or ranked. The fake forgets everything when it stops. Development never uses the production server or production credentials from the OS keystore.
+`bun run dev` and `bun run dev:web` start a fake RaceIQ Online server on this computer. Sign-in needs no account, the leaderboard holds one sample lap, and uploads are taken but never checked or ranked. The fake forgets everything when it stops. Development never uses the production server or production credentials from the OS keystore.
 
 To use another server on this computer, set its address in `.env`:
 

@@ -77,12 +77,11 @@ export function createOnlineTestKeystore(path?: string): OnlineKeystore {
   };
 }
 
-/** Requests and speculative preconnects are confined to the explicitly configured origin. */
-export function createOnlineTestFetch(platform: OnlineTestPlatform, fetcher: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
-  const origin = loopbackOrigin(platform.baseUrl);
+/** Requests and speculative preconnects are confined to one origin, and redirects are refused. */
+export function confineFetch(origin: string, refusal: () => Error, fetcher: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
   const assertAllowed = (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.origin !== origin || url.username || url.password) throw new OnlineTestPlatformError("e2e_online_transport_blocked");
+    if (url.origin !== origin || url.username || url.password) throw refusal();
   };
   return Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
     assertAllowed(input);
@@ -93,4 +92,8 @@ export function createOnlineTestFetch(platform: OnlineTestPlatform, fetcher: typ
       fetcher.preconnect(...args);
     },
   });
+}
+
+export function createOnlineTestFetch(platform: OnlineTestPlatform, fetcher?: typeof globalThis.fetch): typeof globalThis.fetch {
+  return confineFetch(loopbackOrigin(platform.baseUrl), () => new OnlineTestPlatformError("e2e_online_transport_blocked"), fetcher);
 }

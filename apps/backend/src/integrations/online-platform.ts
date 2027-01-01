@@ -1,5 +1,5 @@
 import type { OnlineKeystore } from "@raceiq/online/contracts";
-import { createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform, type OnlineTestPlatform } from "./online-test-platform";
+import { confineFetch, createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform, type OnlineTestPlatform } from "./online-test-platform";
 
 const PRODUCTION = { baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" };
 
@@ -24,24 +24,6 @@ function developmentOrigin(value: string): string {
   return url.origin;
 }
 
-function createLocalFetch(baseUrl: string, fetcher: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
-  const assertAllowed = (input: RequestInfo | URL) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.username || url.password || url.origin !== baseUrl) {
-      throw new OnlinePlatformConfigurationError("Local Online transport rejected an unconfigured origin");
-    }
-  };
-  return Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
-    assertAllowed(input);
-    return fetcher(input, { ...init, redirect: "error" });
-  }, {
-    preconnect(...args: Parameters<typeof globalThis.fetch.preconnect>) {
-      assertAllowed(args[0]);
-      fetcher.preconnect(...args);
-    },
-  });
-}
-
 /** Resolves Online transport and credentials without consulting production defaults. */
 export function resolveOnlinePlatform(env: NodeJS.ProcessEnv = process.env): OnlinePlatform {
   if (env.NODE_ENV === "production" && env.RACEIQ_E2E !== "1") return { kind: "production", ...PRODUCTION };
@@ -57,5 +39,5 @@ export function resolveOnlinePlatform(env: NodeJS.ProcessEnv = process.env): Onl
   }
   if (!env.RACEIQ_DEV_ONLINE_ORIGIN) return { kind: "disabled" };
   const baseUrl = developmentOrigin(env.RACEIQ_DEV_ONLINE_ORIGIN);
-  return { kind: "local", baseUrl, fetch: createLocalFetch(baseUrl), keystore: createOnlineTestKeystore() };
+  return { kind: "local", baseUrl, fetch: confineFetch(baseUrl, () => new OnlinePlatformConfigurationError("Local Online transport rejected an unconfigured origin")), keystore: createOnlineTestKeystore() };
 }

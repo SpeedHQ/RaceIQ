@@ -35,6 +35,8 @@ export type FakeOnlineControl = Partial<FakeOnlineSwitches> & {
   sharingOff?: boolean;
 };
 
+type Call = { url: URL; request: IncomingMessage; response: ServerResponse };
+type DriverCall = Call & { token: string; userId: string };
 type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; shareSetups: boolean; chosenName: string | null };
 type Upload = { id: string; userId: string; status: "reserved" | "waiting" | "refused"; sha256: string };
 
@@ -159,63 +161,83 @@ export async function startFakeOnlineServer() {
     json(response, upload.status === "waiting" ? 202 : 200, uploadAnswer(upload));
   };
 
-  const route = async (request: IncomingMessage, response: ServerResponse) => {
-    const url = new URL(request.url ?? "/", origin);
-    const name = `${request.method} ${url.pathname}`;
-    if (name === "POST /__test__/control") {
+  const openRoutes: Record<string, (call: Call) => unknown> = {
+    "POST /__test__/control": async ({ request, response }) => {
       control(await readJson<FakeOnlineControl>(request));
-      return json(response, 200, switches);
-    }
-    if (name === "GET /__test__/stats") return json(response, 200, requests);
-    if (switches.offline) return void request.socket.destroy();
-    requests[name] = (requests[name] ?? 0) + 1;
-
-    const { carId: _carId, trackId: _trackId, ...board } = BOARD;
-    const boardFile = { ...board, generatedAt: ACCEPTED_AT };
-    if (name === "GET /v1/index.json") return json(response, 200, { generatedAt: ACCEPTED_AT, boards: [{ ...BOARD, entries: 1, bestMs: BEST_MS }] });
-    if (name === `GET /v1/boards/${BOARD.boardId}.json`) return json(response, 200, { ...boardFile, rows: [{
-      rank: 1, lapId: "e2e-lap", driver: { userId: switches.userId, displayName: DISPLAY_NAME, avatarUrl: null }, lapTimeMs: BEST_MS,
-      sectorTimesMs: null, gameVersion: "0.4.1", assists: null, aids: { ers: null, drs: null }, acceptedAt: ACCEPTED_AT, hasRecording: true,
-    }] });
-    if (name === "GET /v1/policy") return json(response, 200, {
+      json(response, 200, switches);
+    },
+    "GET /__test__/stats": ({ response }) => json(response, 200, requests),
+    "GET /v1/index.json": ({ response }) => json(response, 200, { generatedAt: ACCEPTED_AT, boards: [{ ...BOARD, entries: 1, bestMs: BEST_MS }] }),
+    [`GET /v1/boards/${BOARD.boardId}.json`]: ({ response }) => {
+      const { carId: _carId, trackId: _trackId, ...board } = BOARD;
+      json(response, 200, { ...board, generatedAt: ACCEPTED_AT, rows: [{
+        rank: 1, lapId: "e2e-lap", driver: { userId: switches.userId, displayName: DISPLAY_NAME, avatarUrl: null }, lapTimeMs: BEST_MS,
+        sectorTimesMs: null, gameVersion: "0.4.1", assists: null, aids: { ers: null, drs: null }, acceptedAt: ACCEPTED_AT, hasRecording: true,
+      }] });
+    },
+    "GET /v1/policy": ({ response }) => json(response, 200, {
       termsVersion: switches.policyVersion, privacyVersion: switches.policyVersion,
       termsUrl: "https://raceiq.example/terms", privacyUrl: "https://raceiq.example/privacy",
-    });
-    if (name === "GET /sign-in") return startSignIn(url, response);
-    if (name === "POST /v1/auth/token") return exchangeCode(request, response);
-    if (name === "POST /v1/accounts/gone") {
+    }),
+    "GET /sign-in": ({ url, response }) => startSignIn(url, response),
+    "POST /v1/auth/token": ({ request, response }) => exchangeCode(request, response),
+    "POST /v1/accounts/gone": async ({ request, response }) => {
       if (switches.accountCheckFails) return json(response, 500, { error: "internal_error" });
       const { userIds } = await readJson<{ userIds: string[] }>(request);
-      return json(response, 200, { gone: userIds.filter((id) => !drivers.has(id)) });
-    }
-
-    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
-    const userId = sessions.get(token);
-    if (!userId) return json(response, 401, { error: "sign_in_required" });
-    if (name === "POST /v1/auth/sign-out") {
+      json(response, 200, { gone: userIds.filter((id) => !drivers.has(id)) });
+    },
+  };
+  /** A blocked driver can still sign out, export and delete. */
+  const ownerRoutes: Record<string, (call: DriverCall) => unknown> = {
+    "POST /v1/auth/sign-out": ({ token, response }) => {
       sessions.delete(token);
-      return void response.writeHead(204).end();
-    }
-    if (name === "DELETE /v1/me") {
+      response.writeHead(204).end();
+    },
+    "DELETE /v1/me": ({ userId, response }) => {
       drivers.delete(userId);
       for (const [key, owner] of sessions) if (owner === userId) sessions.delete(key);
-      return json(response, 202, { status: "deleting" });
-    }
-    if (name === "GET /v1/me/export") {
+      json(response, 202, { status: "deleting" });
+    },
+    "GET /v1/me/export": ({ userId, response }) => {
       const { displayName, avatarUrl, invited, sharing } = profile(userId);
-      return json(response, 200, { exportedAt: new Date().toISOString(), account: { userId, displayName, avatarUrl, invited, sharing }, laps: [] });
-    }
-    if (switches.accountBlocked) return json(response, 403, { error: "account_blocked" });
-    if (name === "GET /v1/me") return json(response, 200, profile(userId));
-    if (name === "PUT /v1/me/sharing") return setSharing(userId, request, response);
-    if (name === "PUT /v1/me/setups") return setSetupSharing(userId, request, response);
-    if (name === "PUT /v1/me/name") return setName(userId, request, response);
-    if (name === "POST /v1/uploads") return requestUpload(userId, request, response);
-    if (/^DELETE \/v1\/laps\/[^/]+$/.test(name)) return void response.writeHead(204).end();
+      json(response, 200, { exportedAt: new Date().toISOString(), account: { userId, displayName, avatarUrl, invited, sharing }, laps: [] });
+    },
+  };
+  const driverRoutes: Record<string, (call: DriverCall) => unknown> = {
+    "GET /v1/me": ({ userId, response }) => json(response, 200, profile(userId)),
+    "PUT /v1/me/sharing": ({ userId, request, response }) => setSharing(userId, request, response),
+    "PUT /v1/me/setups": ({ userId, request, response }) => setSetupSharing(userId, request, response),
+    "PUT /v1/me/name": ({ userId, request, response }) => setName(userId, request, response),
+    "POST /v1/uploads": ({ userId, request, response }) => requestUpload(userId, request, response),
+  };
+  const routeUpload = (name: string, { userId, request, response }: DriverCall) => {
     const [, uploadId, isFile] = /^(?:GET(?! .*\/file$)|PUT(?= .*\/file$)) \/v1\/uploads\/([^/]+)(\/file)?$/.exec(name) ?? [];
     const upload = [...uploads.values()].find((entry) => entry.id === uploadId && entry.userId === userId);
     if (!upload) return json(response, 404, { error: "not_found" });
     return isFile ? receiveFile(upload, request, response) : json(response, 200, uploadAnswer(upload));
+  };
+
+  const route = async (request: IncomingMessage, response: ServerResponse) => {
+    const url = new URL(request.url ?? "/", origin);
+    const name = `${request.method} ${url.pathname}`;
+    if (!url.pathname.startsWith("/__test__/")) {
+      if (switches.offline) return void request.socket.destroy();
+      requests[name] = (requests[name] ?? 0) + 1;
+    }
+    const call = { url, request, response };
+    const open = openRoutes[name];
+    if (open) return open(call);
+
+    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
+    const userId = sessions.get(token);
+    if (!userId) return json(response, 401, { error: "sign_in_required" });
+    const driverCall = { ...call, token, userId };
+    const owner = ownerRoutes[name];
+    if (owner) return owner(driverCall);
+    if (switches.accountBlocked) return json(response, 403, { error: "account_blocked" });
+    if (/^DELETE \/v1\/laps\/[^/]+$/.test(name)) return void response.writeHead(204).end();
+    const handle = driverRoutes[name];
+    return handle ? handle(driverCall) : routeUpload(name, driverCall);
   };
 
   const server = createServer((request, response) => {
