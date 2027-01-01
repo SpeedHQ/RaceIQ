@@ -4,6 +4,11 @@ import { createSourceUpgradeHarness } from "../../support/upgrade/source-release
 /** The action was renamed between releases. */
 const ORGANIZE = /^Organize (recordings|files)$/;
 
+/** Dialogs that wait for an answer. The lap classification notice opens in a corner whenever its background check ends. */
+function requiredDialogs(page: Page) {
+  return page.getByRole("dialog").filter({ hasNot: page.getByRole("heading", { name: "Historical lap classification", exact: true }) });
+}
+
 async function upgradeStep<T>(name: string, action: () => Promise<T>): Promise<T> {
   console.log(`[upgrade] START ${name}`);
   const result = await test.step(name, action);
@@ -96,7 +101,7 @@ async function completeOrganization(page: Page, request: APIRequestContext, base
   }
   if (initial.fileCount === 0) {
     expect(["idle", "success"]).toContain(initial.progress.status);
-    await expect(page.getByRole("dialog"), "no recording migration is pending").toHaveCount(0);
+    await expect(requiredDialogs(page), "no recording migration is pending").toHaveCount(0);
     return true;
   }
 
@@ -114,7 +119,7 @@ async function completeOrganization(page: Page, request: APIRequestContext, base
   const success = page.getByRole("dialog", { name: "Recordings organized", exact: true });
   await expect(success, "new migration shows success").toBeVisible();
   await success.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByRole("dialog"), "upgrade dialogs are complete").toHaveCount(0);
+  await expect(requiredDialogs(page), "upgrade dialogs are complete").toHaveCount(0);
   return true;
 }
 
@@ -130,7 +135,7 @@ test("released data upgrades through the required popup dialogs", async ({ page,
       await completeOnboarding(page, request, harness.baseURL, harness.apiURL);
       await assertSplitSeedReady(request, harness.apiURL);
       const organized = await completeOrganization(page, request, harness.baseURL, harness.apiURL, { previousRelease: true });
-      await expect(page.getByRole("dialog"), "all released-version dialogs are complete before updating").toHaveCount(0);
+      await expect(requiredDialogs(page), "all released-version dialogs are complete before updating").toHaveCount(0);
       return organized;
     });
     const games = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
