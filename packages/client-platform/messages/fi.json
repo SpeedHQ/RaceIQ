@@ -2739,7 +2739,6 @@
   "iracing_live_disconnected": "Taustapalvelin ei ole yhteydessä",
   "iracing_live_waiting_title": "Odotetaan iRacing-telemetriaa",
   "iracing_live_waiting_description": "Käynnistä iRacing Windows-tietokoneella, jossa RaceIQ on käynnissä, ja siirry ajosessioon. Live-telemetria toimii automaattisesti; IBT-tallennus on valinnainen.",
-  "iracing_live_inputs": "Kuljettajan ohjaimet",
   "iracing_live_motion": "Ajoneuvon liike",
   "iracing_live_suspension": "Jousituksen liikevara",
   "iracing_live_lap_progress": "Kierroksen eteneminen",

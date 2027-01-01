@@ -4,7 +4,7 @@ import { gameStore } from "@raceiq/client-platform/stores/game";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { RadioDock } from "@raceiq/live-engineer/ui";
-import { PitCallCard, RacePlanControls, RaceTimelineCard } from "@raceiq/race-strategy/ui";
+import { FuelAndTiresCard, PitCallCard, RacePlanControls, RaceTimelineCard } from "@raceiq/race-strategy/ui";
 import { ScreenStandingsButton } from "@raceiq/settings/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -12,7 +12,6 @@ import { IRacingLiveWaiting } from "../iracing/IRacingLiveWaiting";
 import { LmuLiveOpponents } from "../lmu/LmuLiveOpponents";
 import { NoDataView } from "../NoDataView";
 import { DeltaCard } from "./DeltaCard";
-import { InputsCard } from "./InputsCard";
 import { LapsCard } from "./LapsCard";
 import { LiveHeading } from "./LiveHeader";
 import { SectorsCard } from "./SectorsCard";
@@ -51,7 +50,7 @@ function FirstScreen({ view }: { view: LiveTelemetryView }) {
       <DeltaCard view={view} sectors={sectors} />
       <div data-area="pit"><PitCallCard view={view} pit={pit} /></div>
       <SectorsCard sectors={sectors} />
-      <InputsCard view={view} />
+      <div data-area="stint"><FuelAndTiresCard view={view} pit={pit} /></div>
       <div data-area="timeline"><RaceTimelineCard view={view} pit={pit} /></div>
       <LapsCard />
     </div>

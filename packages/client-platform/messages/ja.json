@@ -2739,7 +2739,6 @@
   "iracing_live_disconnected": "バックエンド未接続",
   "iracing_live_waiting_title": "iRacing のテレメトリーを待機中",
   "iracing_live_waiting_description": "RaceIQ を実行している Windows PC で iRacing を起動し、走行セッションに入ってください。ライブテレメトリーは自動です。IBT の記録は任意です。",
-  "iracing_live_inputs": "ドライバー操作",
   "iracing_live_motion": "車両の動き",
   "iracing_live_suspension": "サスペンションストローク",
   "iracing_live_lap_progress": "ラップ進行状況",

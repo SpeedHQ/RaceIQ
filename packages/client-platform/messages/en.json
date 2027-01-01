@@ -2974,7 +2974,6 @@
   "iracing_live_disconnected": "Backend disconnected",
   "iracing_live_waiting_title": "Waiting for iRacing telemetry",
   "iracing_live_waiting_description": "Start iRacing on the Windows PC running RaceIQ and enter a driving session. Live telemetry is automatic; IBT capture is optional.",
-  "iracing_live_inputs": "Driver inputs",
   "iracing_live_motion": "Vehicle motion",
   "iracing_live_suspension": "Suspension travel",
   "iracing_live_lap_progress": "Lap progress",

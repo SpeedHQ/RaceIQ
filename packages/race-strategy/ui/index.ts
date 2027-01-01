@@ -10,6 +10,7 @@ export { LiveRaceStatus, PitEstimate } from "./PitEstimate";
 export { PitFuelGauge, PitTireGauges } from "./StrategyGauges";
 export { PitCallCard } from "./PitCallCard";
 export { RaceTimelineCard } from "./RaceTimelineCard";
+export { FuelAndTiresCard } from "./FuelAndTiresCard";
 export { RacePlanControls } from "./RacePlanControls";
 export { PitWindow } from "./PitWindow";
 export { RaceStatusPanel, type RaceStatusPanelProps } from "./RaceStatusPanel";

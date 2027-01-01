@@ -8,6 +8,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { PitCallCard } from "../../ui/PitCallCard";
 import { RacePlanControls } from "../../ui/RacePlanControls";
 import { RaceTimelineCard } from "../../ui/RaceTimelineCard";
+import { FuelAndTiresCard } from "../../ui/FuelAndTiresCard";
 import { carId, fakeApi, gameId, renderRouted, restoreApi, trackId } from "../support/planner-ui";
 import { strategySnapshot } from "../support/strategy-ui";
 
@@ -81,6 +82,28 @@ test("tires without a wear rate have no marks", async () => {
   renderRouted(<RaceTimelineCard view={view()} pit={pit} />);
   await screen.findByTestId("race-timeline");
   expect([...rows("tire-cliff"), ...rows("tire-dead")]).toEqual([]);
+});
+
+test("each tire shows its wear per lap and the laps it lasts, and only the first to reach its cliff stands out", async () => {
+  const tireEstimates = { toCliff: [6, 3.9, 5, 5], toDead: [20, 12, 18, 18], wearPerLap: [0.02, 0.041, 0.03, 0.03] };
+  const worn = view({ tires: { wear: { fl: 0.1, fr: 0.24, rl: 0.1, rr: 0.1 } } });
+  const { unmount } = renderRouted(<FuelAndTiresCard view={worn} pit={{ ...pit, tireEstimates } as LivePitData} />);
+  const first = await screen.findByTestId("tire-FR");
+  expect(first.textContent).toContain("4.1%");
+  expect([...first.querySelectorAll("dd")].slice(1).map((cell) => cell.textContent)).toEqual(["3 laps", "12 laps"]);
+  expect(screen.getByTestId("fuel-and-tires").querySelectorAll("[data-first]")).toHaveLength(1);
+  expect(first.dataset.first).toBe("true");
+  unmount();
+  renderRouted(<FuelAndTiresCard view={worn} pit={pit} />);
+  const unknown = await screen.findByTestId("tire-FR");
+  expect(unknown.textContent).toContain("—");
+  expect(screen.getByTestId("fuel-and-tires").querySelector("[data-first]")).toBeNull();
+});
+
+test("a game that sends no tire wear shows the fuel alone", async () => {
+  renderRouted(<FuelAndTiresCard view={view({ tires: {} })} pit={{ ...pit, fuelLapsRemaining: 7.4 }} />);
+  expect((await screen.findByTestId("fuel")).textContent).toContain("laps");
+  expect(screen.queryByTestId("tire-FL")).toBeNull();
 });
 
 test("without a plan the timeline says so and leaves the race plan button to the header", async () => {

@@ -2739,7 +2739,6 @@
   "iracing_live_disconnected": "Бекенд від’єднано",
   "iracing_live_waiting_title": "Очікування телеметрії iRacing",
   "iracing_live_waiting_description": "Запустіть iRacing на ПК з Windows, де працює RaceIQ, і розпочніть заїзд. Телеметрія в реальному часі надходить автоматично; запис IBT необов’язковий.",
-  "iracing_live_inputs": "Дії водія",
   "iracing_live_motion": "Рух автомобіля",
   "iracing_live_suspension": "Хід підвіски",
   "iracing_live_lap_progress": "Прогрес кола",

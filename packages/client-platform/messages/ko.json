@@ -2736,7 +2736,6 @@
   "iracing_live_disconnected": "백엔드 연결 끊김",
   "iracing_live_waiting_title": "iRacing 텔레메트리 대기 중",
   "iracing_live_waiting_description": "RaceIQ를 실행 중인 Windows PC에서 iRacing을 시작하고 주행 세션에 진입하세요. 실시간 텔레메트리는 자동이며 IBT 캡처는 선택 사항입니다.",
-  "iracing_live_inputs": "운전자 입력",
   "iracing_live_motion": "차량 움직임",
   "iracing_live_suspension": "서스펜션 스트로크",
   "iracing_live_lap_progress": "랩 진행 상황",

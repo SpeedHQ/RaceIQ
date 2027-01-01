@@ -2739,7 +2739,6 @@
   "iracing_live_disconnected": "Backend niet verbonden",
   "iracing_live_waiting_title": "Wachten op iRacing-telemetrie",
   "iracing_live_waiting_description": "Start iRacing op de Windows-pc waarop RaceIQ draait en ga een rijsessie in. Live telemetrie werkt automatisch; IBT-opname is optioneel.",
-  "iracing_live_inputs": "Bestuurdersinput",
   "iracing_live_motion": "Voertuigbeweging",
   "iracing_live_suspension": "Veringuitslag",
   "iracing_live_lap_progress": "Rondevoortgang",

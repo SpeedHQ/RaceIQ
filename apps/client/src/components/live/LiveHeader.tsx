@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useTrackName } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
@@ -14,11 +16,11 @@ const COMPOUND_NAMES = {
   wet: m.strategy_compound_wet,
 };
 
-function Stat({ label, value, places }: { label: string; value: string; places: number }) {
+function Stat({ label, value, places }: { label: string; value: ReactNode; places?: number }) {
   return (
     <div className="flex items-baseline gap-2">
       <dt className="text-app-body text-app-text-secondary">{label}</dt>
-      <dd className="text-app-visualization-value leading-none font-semibold tabular-nums" style={{ minWidth: `${places}ch` }}>{value}</dd>
+      <dd className="text-app-visualization-value leading-none font-semibold tabular-nums" style={places ? { minWidth: `${places}ch` } : undefined}>{value}</dd>
     </div>
   );
 }
@@ -53,7 +55,7 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
       <dl className="flex max-w-full shrink-0 flex-wrap gap-x-[clamp(14px,2cqw,34px)] gap-y-1">
         <Stat label={m.label_position()} value={racePosition === undefined || racePosition <= 0 ? "—" : `P${racePosition}`} places={3} />
         <Stat label={m.race_lap()} value={`${lapNumber ?? "—"}${totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}`} places={totalLaps ? 5 : 2} />
-        {tireCompound && <Stat label={m.label_tires()} value={COMPOUND_NAMES[tireCompound]()} places={4} />}
+        {tireCompound && <Stat label={m.label_tires()} value={<TyreCompoundIcon compound={tireCompound} name={COMPOUND_NAMES[tireCompound]()} />} />}
         {timeLeftS !== undefined && <Stat label={m.overlays_timing_session_time_left()} value={formatClock(timeLeftS)} places={7} />}
       </dl>
     </>

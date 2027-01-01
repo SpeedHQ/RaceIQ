@@ -20,7 +20,7 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
   telemetryStore.setState({
     connected: true,
     telemetrySchema: schema,
-    telemetryFrame: frame,
+    telemetryFrame: { ...frame, context: { ...frame.context, tireCompound: "medium" } },
     telemetryView: view,
     sectors: { ...fakeSectors, deltaReference: "best" },
     pit: fakePit,

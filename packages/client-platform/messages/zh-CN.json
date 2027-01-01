@@ -2737,7 +2737,6 @@
   "iracing_live_disconnected": "后端已断开",
   "iracing_live_waiting_title": "等待 iRacing 遥测",
   "iracing_live_waiting_description": "在运行 RaceIQ 的 Windows 电脑上启动 iRacing 并进入驾驶会话。实时遥测自动提供；IBT 捕获为可选项。",
-  "iracing_live_inputs": "驾驶员输入",
   "iracing_live_motion": "车辆运动",
   "iracing_live_suspension": "悬架行程",
   "iracing_live_lap_progress": "圈速进度",

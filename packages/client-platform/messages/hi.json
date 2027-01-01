@@ -2780,7 +2780,6 @@
   "iracing_live_disconnected": "बैकएंड डिस्कनेक्ट है",
   "iracing_live_waiting_title": "iRacing टेलीमेट्री की प्रतीक्षा",
   "iracing_live_waiting_description": "RaceIQ चलाने वाले Windows PC पर iRacing शुरू करें और ड्राइविंग सत्र में प्रवेश करें। लाइव टेलीमेट्री अपने-आप मिलती है; IBT कैप्चर वैकल्पिक है।",
-  "iracing_live_inputs": "ड्राइवर इनपुट",
   "iracing_live_motion": "वाहन की गति",
   "iracing_live_suspension": "सस्पेंशन यात्रा",
   "iracing_live_lap_progress": "लैप प्रगति",

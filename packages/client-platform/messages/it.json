@@ -2739,7 +2739,6 @@
   "iracing_live_disconnected": "Backend disconnesso",
   "iracing_live_waiting_title": "In attesa della telemetria iRacing",
   "iracing_live_waiting_description": "Avvia iRacing sul PC Windows che esegue RaceIQ ed entra in una sessione di guida. La telemetria live è automatica; la registrazione IBT è facoltativa.",
-  "iracing_live_inputs": "Comandi del pilota",
   "iracing_live_motion": "Movimento del veicolo",
   "iracing_live_suspension": "Escursione delle sospensioni",
   "iracing_live_lap_progress": "Avanzamento del giro",
