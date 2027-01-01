@@ -4,6 +4,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_window_state::AppHandleExt;
 
 use crate::{backend, overlay, shutdown};
 
@@ -184,6 +185,8 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
             &format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."),
         );
     }
+    // The Windows installer ends this process without the exit event that saves the window state.
+    let _ = app.save_window_state(crate::REMEMBERED_WINDOW_STATE);
     // On Windows a successful install hands over to the NSIS installer, which exits and relaunches RaceIQ.
     if let Err(error) = update.install(bytes) {
         show(

@@ -23,6 +23,7 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg(target_os = "macos")]
 fn set_login_startup(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
@@ -208,6 +209,11 @@ fn register_overlay_hotkey(app: &tauri::AppHandle) {
     }
 }
 
+/// Not the visibility: RaceIQ can exit from the tray while its window is hidden.
+pub(crate) const REMEMBERED_WINDOW_STATE: StateFlags = StateFlags::POSITION
+    .union(StateFlags::SIZE)
+    .union(StateFlags::MAXIMIZED);
+
 fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = app
         .config()
@@ -254,6 +260,12 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(REMEMBERED_WINDOW_STATE)
+                .with_filter(|label| label == "main")
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
@@ -278,10 +290,10 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {
-                    Ok(url) => {
+                    Ok(backend::Addresses { dashboard: url, backend }) => {
                         navigation::set_home(&handle, url.clone());
                         radio::ensure(&url);
-                        standings::ensure(&handle, &url);
+                        standings::ensure(&handle, &backend);
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {
                                 backend::report_failure(&handle, &error.to_string());

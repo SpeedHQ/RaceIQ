@@ -36,6 +36,7 @@
 - The **Driver** page now coaches you: choose a part of your driving style to see what to change, how often it happens, what to practise and how you know it worked. Categories without a score say what is missing.
 - Track pages: read corner advice on **Info**; the separate **Guides** tab is gone.
 - A new version shows once in a corner card and then stays as a small sidebar tile, and **Release notes** opens in its own window; it never opens by itself or starts installing while you drive.
+- The desktop app opens where you left it, with the same window position and size.
 - **Settings** is now a full page: every section in one list, a search that takes you straight to a setting, and an address for each section that you can bookmark. Race Engineer callouts have one tab for each game.
 - **Compare** starts with your laps: pick a track, then two laps from one list, and see the gap and the time difference per corner before you open them. Filter by whose laps, favorites, notes, car or setup.
 - Compare shows a new **Summary** for two laps: which lap was faster, by how much and at which corners, with a track map you can color by time, speed, line, brake, throttle, grip, balance, fuel or tire wear. It replaces the **Overview** popup.

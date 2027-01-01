@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { liveDashboardForGame } from "@raceiq/client-platform/routes/game-routes";
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -13,7 +12,6 @@ import { IRacingLiveWaiting } from "../iracing/IRacingLiveWaiting";
 import { LmuLiveOpponents } from "../lmu/LmuPlayerData";
 import { NoDataView } from "../NoDataView";
 import { DeltaCard } from "./DeltaCard";
-import { DemoToggle } from "./DemoToggle";
 import { InputsCard } from "./InputsCard";
 import { LapsCard } from "./LapsCard";
 import { liveGameCards } from "./live-game-cards";
@@ -89,7 +87,6 @@ export function LivePage({ gameId: routeGameId }: { gameId?: GameId }) {
           {view && <LiveHeading view={view} />}
           <div className="flex max-w-full flex-wrap items-center gap-2 @min-[768px]/workspace:ml-auto">
             {view && <RacePlanControls view={view} pit={pit} />}
-            {import.meta.env.DEV && view && liveDashboardForGame(view.simulator) === "forza" && <DemoToggle />}
             <ScreenStandingsButton gameId={gameId} />
             {hasRadio && <RadioDock inline />}
           </div>

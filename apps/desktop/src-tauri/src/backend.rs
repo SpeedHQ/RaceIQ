@@ -181,7 +181,24 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
     app.state::<Backend>().origin.lock().ok()?.clone()
 }
 
-pub fn start(app: &AppHandle) -> Result<Url, String> {
+/// Where a started backend answers. They differ only in development, where Vite serves the dashboard.
+pub struct Addresses {
+    pub dashboard: Url,
+    /// Requests that must come from this PC go here: the backend does not trust them through Vite.
+    pub backend: Url,
+}
+
+impl Addresses {
+    fn new(backend_url: &str, dev_url: Option<Url>) -> Result<Self, String> {
+        let backend = validate_url(backend_url)?;
+        Ok(Self {
+            dashboard: dev_url.unwrap_or_else(|| backend.clone()),
+            backend,
+        })
+    }
+}
+
+pub fn start(app: &AppHandle) -> Result<Addresses, String> {
     let directory = data_directory(app)?;
     let dev_url = dev_dashboard_url()?;
     let dump_game = desktop_dump_game();
@@ -235,6 +252,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     send_desktop_prefs(app);
     let (send, receive) = mpsc::channel();
     let reader_app = app.clone();
+    let reader_dev_url = dev_url.clone();
     std::thread::spawn(move || {
         let mut ready_seen = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -247,12 +265,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     if ready_seen {
                         send_desktop_prefs(&reader_app);
                     }
-                    let url = dev_url.as_ref().map_or(url, Url::to_string);
                     // Overlay windows take their origin only from this validated record.
                     if protocol_version == 1 {
-                        if let Ok(url) = validate_url(&url) {
+                        if let Ok(addresses) = Addresses::new(&url, reader_dev_url.clone()) {
                             if let Ok(mut origin) = reader_app.state::<Backend>().origin.lock() {
-                                *origin = Some(url);
+                                *origin = Some(addresses.dashboard);
                             }
                         }
                     }
@@ -301,7 +318,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     if protocol_version != 1 {
         return Err("Incompatible backend readiness protocol".into());
     }
-    validate_url(&url)
+    Addresses::new(&url, dev_url)
 }
 
 fn wait_until_ready(
@@ -602,7 +619,7 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage, StartupBlocked};
+    use super::{Addresses, Url, append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage, StartupBlocked};
 
     #[test]
     fn appends_backend_stderr_after_existing_log_lines() {
@@ -693,6 +710,16 @@ mod tests {
         assert!(!normal_command
             .get_args()
             .any(|arg| arg == "--dump-only"));
+    }
+
+    #[test]
+    fn keeps_the_backend_address_when_vite_serves_the_dashboard() {
+        let vite = Url::parse("http://127.0.0.1:5173/").expect("url");
+        let dev = Addresses::new("http://127.0.0.1:3132", Some(vite.clone())).expect("dev");
+        assert_eq!(dev.dashboard, vite);
+        assert_eq!(dev.backend.port(), Some(3132));
+        let packaged = Addresses::new("http://127.0.0.1:3132", None).expect("packaged");
+        assert_eq!(packaged.dashboard, packaged.backend);
     }
 
     #[test]
