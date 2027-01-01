@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Download, FileDown, NotebookPen, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, NotebookPen, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DockAction } from "@raceiq/lap-replay/ui";
@@ -60,7 +60,6 @@ interface Props {
   onTuneChange: (tuneId: number | null) => void;
   onViewTune: (tuneId: number) => void;
   onShowSetup: () => void;
-  onExport: () => void;
   onExportBin: () => void;
   onImportBin: (file: File) => void;
   exportingBin: boolean;
@@ -102,7 +101,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   onViewTune,
   onLapChange,
   onShowSetup,
-  onExport,
   onExportBin,
   onImportBin,
   exportingBin,
@@ -303,16 +301,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                       icon: <Trash2 className="size-3.5" />,
                       onClick: onDeleteLap,
                       className: "text-status-danger hover:text-status-danger/80",
-                    },
-                  ]
-                : []),
-              ...(hasTelemetry
-                ? [
-                    {
-                      key: "export-csv",
-                      label: m.analyse_export_csv_button(),
-                      icon: <FileDown className="size-3.5" />,
-                      onClick: onExport,
                     },
                   ]
                 : []),

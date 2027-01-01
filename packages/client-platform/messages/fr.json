@@ -889,7 +889,6 @@
   "analyse_search_laps_placeholder": "Rechercher des tours...",
   "analyse_car_setup_button": "Réglages de la voiture",
   "analyse_guide_button": "Guide",
-  "analyse_export_csv_button": "Exporter en CSV",
   "analyse_export_import_button": "Exporter / Importer",
   "analyse_import_result_title": "Importation terminée",
   "analyse_import_packets_label": "paquets",

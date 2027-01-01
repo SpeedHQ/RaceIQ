@@ -810,7 +810,6 @@
   "analyse_search_laps_placeholder": "Hae kierroksia...",
   "analyse_car_setup_button": "Auton säädöt",
   "analyse_guide_button": "Opas",
-  "analyse_export_csv_button": "Vie CSV",
   "analyse_export_import_button": "Vie / tuo",
   "analyse_import_result_title": "Tuonti valmis",
   "analyse_import_packets_label": "pakettia",

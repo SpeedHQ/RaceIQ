@@ -22,7 +22,7 @@ const meta = {
     hasTelemetry: true, hasF1Setup: false, availableTunes: [], tunePending: false, loading: false, processingLoading: false,
     exportingBin: false, importingBin: false, ownership: "mine",
     onBack: fn(), onRefreshProcessing: fn(), onTrackChange: fn(), onCarChange: fn(), onLapChange: fn(), onTuneChange: fn(), onViewTune: fn(), onShowSetup: fn(),
-    onExport: fn(), onExportBin: fn(), onImportBin: fn(), onOwnershipChange: fn(), onDeleteLap: fn(), onNotesChange: fn(),
+    onExportBin: fn(), onImportBin: fn(), onOwnershipChange: fn(), onDeleteLap: fn(), onNotesChange: fn(),
   },
   decorators: [(Story) => <GameStoryScope gameId="fm-2023"><QueryClientProvider client={queryClient}><Story /></QueryClientProvider></GameStoryScope>],
 } satisfies Meta<typeof AnalyseLapHeader>;
