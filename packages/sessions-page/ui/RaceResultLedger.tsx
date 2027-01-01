@@ -224,7 +224,7 @@ function TimelineNode({ node }: { node: RaceResultTimelineNode }) {
       m.race_result_penalty(),
       node.lapNumber != null ? m.race_result_lap({ lap: node.lapNumber }) : null,
       node.penaltyType,
-      node.penaltyTime > 0 ? m.race_result_penalty_time({ duration: node.penaltyTime.toFixed(1) }) : null,
+      node.penaltyTime > 0 ? m.race_result_penalty_time({ duration: Number(node.penaltyTime.toFixed(2)) }) : null,
     ].filter(Boolean).join(" · ");
     return (
       <div role="img" className={cn(circleClassName, "border-status-danger/50 bg-status-danger/10 text-status-danger")} title={detail} aria-label={detail}>

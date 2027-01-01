@@ -77,11 +77,12 @@ function penaltyAmount(penalty: ScreenPenalty): number {
 }
 
 function screenPenaltyEvent(packet: TelemetryPacket, penalty: ScreenPenalty, sequence: number): PitEvent {
-  return penaltyEvent(packet, sequence, {
+  const event = penaltyEvent(packet, sequence, {
     channel: "screen.penalty", penalty,
     penaltyType: penalty.kind === "distance" ? `${penalty.value} ${penalty.unit}` : penalty.kind,
     penaltyTime: penalty.kind === "time" ? penalty.seconds : 0,
   });
+  return { ...event, lapNumber: packet.LapNumber };
 }
 
 export class RaceSourceAccumulator {

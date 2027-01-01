@@ -15,6 +15,12 @@ const packet = (overrides: Partial<TelemetryPacket> = {}): TelemetryPacket => ({
 } as TelemetryPacket);
 
 describe("race result source extraction", () => {
+  test("a penalty on Forza's first lap, which is number 0, comes before the laps after it", () => {
+    const frame = (LapNumber: number, seconds: number) => packet({ gameId: "fm-2023", LapNumber, screenPenalty: { kind: "time", seconds } });
+    const { events } = deriveRaceResult(extractRaceSource("fm-2023", [frame(0, 0.5), frame(0, 2.5), frame(1, 3)]));
+    expect(events.map(({ lapNumber, source }) => [lapNumber, source.penaltyTime])).toEqual([[0, 0.5], [0, 2.5], [1, 3]]);
+  });
+
   test("a penalty on Forza's screen counts only when it goes up, not when it is served or unreadable in between, as in a pause", () => {
     const frame = (screenPenalty?: TelemetryPacket["screenPenalty"], lap = 4) => packet({ gameId: "fm-2023", LapNumber: lap, screenPenalty, screenTireCompound: "hard" });
     const time = (seconds: number) => ({ kind: "time" as const, seconds });
