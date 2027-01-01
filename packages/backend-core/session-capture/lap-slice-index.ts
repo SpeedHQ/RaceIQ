@@ -5,7 +5,7 @@ import type { LapRangeAxis, LapRangeFacts, PositionInterval } from "../db/lap-ra
 
 const LAP_SLICE_INDEX_FORMAT = 1;
 /** Bumped when a parser returns other packets for the same records, which an index counts. */
-const PACKET_COUNT_REVISIONS: Partial<Record<GameId, string>> = { "f1-2025": "#2" };
+const PACKET_COUNT_REVISIONS: Partial<Record<GameId, string>> = { "f1-2025": "#3" };
 const CHECKSUM_BYTES = 4;
 const LENGTH_BYTES = 4;
 const MAX_INDEX_BYTES = 256 * 1024 * 1024;

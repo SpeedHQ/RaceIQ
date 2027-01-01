@@ -80,21 +80,9 @@
 .dash-favourite h3 a:hover { color: var(--app-accent); }
 .dash-favourite svg { width: 100%; height: 118px; }
 .dash-favourite > .car-art { width: 112%; max-width: none; margin-left: -6%; }
-.dash-favourite > .car-art[data-art="render"] { height: auto; aspect-ratio: 15 / 8; object-fit: cover; }
 .dash-favourite > .car-art[data-art="photo"] { mask: linear-gradient(90deg, transparent, black 30%, black 78%, transparent), linear-gradient(transparent, black 18%, black 78%, transparent); mask-composite: intersect; }
 /* Photos have a near-black backdrop: "lighten" drops it into the card. */
 .car-art[data-art="photo"] { mix-blend-mode: lighten; }
-/* iRacing pictures stand on a white studio floor: fade it out around the car. */
-:is(.latest-car, .dash-favourite > .car-art)[data-art="render"] {
-  filter: brightness(0.82);
-  mask:
-    radial-gradient(49% 48% at 50% 50%, black 58%, transparent 100%),
-    radial-gradient(21% 30% at 0% 63%, transparent 48%, black 100%),
-    linear-gradient(20deg, transparent 20%, black 31%),
-    linear-gradient(0deg, transparent 12%, black 22%),
-    linear-gradient(197deg, transparent 18%, black 39%);
-  mask-composite: intersect;
-}
 .dash-favourite > .car-cutout { position: relative; width: 100%; margin-left: 0; }
 
 .car-cutout { display: block; overflow: hidden; aspect-ratio: var(--car-ratio, 2.5); }

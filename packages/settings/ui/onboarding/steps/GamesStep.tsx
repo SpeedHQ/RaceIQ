@@ -1,3 +1,4 @@
+import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import { m } from "@raceiq/client-platform/messages";
 import { Badge } from "@raceiq/client-ui/badge";
 import { Switch } from "@raceiq/client-ui/switch";
@@ -8,7 +9,14 @@ export function GamesStep({ choice: { games, setChosen, saving, saveFailed } }: 
   const chosenGames = games.filter(({ chosen }) => chosen);
   const preview = (
     <ul className="grid gap-3 text-2xl leading-[1.15] font-semibold tracking-tight text-app-text @min-[640px]/onboarding:text-3xl">
-      {chosenGames.map(({ id, name }) => <li key={id}>{name}</li>)}
+      {chosenGames.map(({ id, name }) => (
+        <li key={id} className="flex items-center gap-4">
+          <span className="flex h-9 w-14 shrink-0 items-center justify-center">
+            {GAME_MARKS[id] && <img src={GAME_MARKS[id]} alt="" className="max-h-full max-w-full object-contain" />}
+          </span>
+          {name}
+        </li>
+      ))}
     </ul>
   );
   return (

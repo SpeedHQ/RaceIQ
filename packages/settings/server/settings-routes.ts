@@ -6,19 +6,15 @@ import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
-import { DEFAULT_LOCAL_ENDPOINT, isSameSelection, LOCAL_REASONING_OPTIONS, normalizeLocalEndpoint, selectionApplies, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
+import { DEFAULT_LOCAL_ENDPOINT, LOCAL_REASONING_OPTIONS, normalizeLocalEndpoint, type LocalModelReasoning } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
-import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema, RUNNING_APP_VERSION, type AppSettings } from "@raceiq/runtime-config/settings";
-import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
-import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { loadSettings, saveSettings, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/runtime-config/settings";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
-import { enableLaunchOnLogin, disableLaunchOnLogin, getLaunchOnLoginExeDir, isDesktopStartupOwned, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
-import { getKeepRunningWhenClosed, setKeepRunningWhenClosed } from "@raceiq/runtime-config/platform/desktop-window";
+import { isDesktopStartupOwned, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
+import { getKeepRunningWhenClosed, getStartAtLogin } from "@raceiq/runtime-config/platform/desktop-window";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
-import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
@@ -26,15 +22,15 @@ import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 
 import { getAnthropicModelsDetailed, getDeepSeekModelsDetailed, getGeminiModelsDetailed, getOpenAiCompatibleModelsDetailed, getOpenAiModelsDetailed, getProviders } from "@raceiq/assistant/ai/providers";
 import type { LmStudioReasoningWire } from "@raceiq/assistant/ai/lm-studio-metadata";
-import { checkLmStudioReasoning, isReasoningVerified } from "@raceiq/assistant/ai/lm-studio-reasoning";
+import { checkLmStudioReasoning } from "@raceiq/assistant/ai/lm-studio-reasoning";
 import { getAiProviderApiKey, getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { getChatGptCatalog } from "@raceiq/assistant/ai/chatgpt-subscription-catalog";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { ChatGptAccountError, type ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, CHATGPT_SUBSCRIPTION_PROVIDER, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
-import { AI_FEATURES, subscriptionCatalogFeature, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
+import { CHATGPT_SUBSCRIPTION_PROVIDER } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
+import type { AiProvider } from "@raceiq/assistant/ai/ai-features";
+import { applySettingsPlan, parseSettingsUpdate, planSettingsUpdate } from "./settings-update";
 
 /** App-owned services the settings routes depend on; supplied at the registration site. */
 interface SettingsRoutesDeps {
@@ -55,7 +51,6 @@ interface SettingsRoutesDeps {
   lmStudioReasoning?: { wire?: LmStudioReasoningWire; checkTimeoutMs?: number };
 }
 
-const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer"] as const satisfies readonly AiFeature[];
 const MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MODELS_EMPTY_RETRY_MS = 10 * 1000;
 type ModelOption = { id: string; name: string };
@@ -78,6 +73,21 @@ async function getAiProviderDiscovery(): Promise<AiProviderDiscovery[]> {
 
 function shouldCheckCredentialStatus(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.RACEIQ_E2E !== "1";
+}
+
+async function getApiKeyFlags() {
+  const canCheck = shouldCheckCredentialStatus();
+  const isSet = async (read: () => Promise<string | undefined>) => canCheck && !!(await read());
+  const geminiApiKeySet = await isSet(() => getSecret("gemini-api-key"));
+  const openaiApiKeySet = await isSet(() => getSecret("openai-api-key"));
+  const anthropicApiKeySet = await isSet(() => getSecret("anthropic-api-key"));
+  const openaiCompatibleApiKeySet = await isSet(getLocalApiKey);
+  const deepseekApiKeySet = await isSet(() => getSecret("deepseek-api-key"));
+  return { openaiCompatibleApiKeySet, deepseekApiKeySet, geminiApiKeySet, openaiApiKeySet, anthropicApiKeySet };
+}
+
+function isActiveAccountConnected({ accounts, activeAccountId }: ChatGptSubscriptionState): boolean {
+  return accounts.some((account) => account.id === activeAccountId && account.session === "connected");
 }
 
 
@@ -130,25 +140,6 @@ const REASONING_CHECK_STATUS = {
   server_unreachable: 503,
   check_timeout: 504,
 } as const;
-
-/** Drop thinking choices that belong to another provider, server or model, so no caller has to clear them. */
-function clearOutdatedReasoning(settings: AppSettings): void {
-  for (const feature of ["analysis", "chat"] as const) {
-    const { localReasoningSetting } = AI_FEATURES[feature];
-    if (!localReasoningSetting) continue;
-    const { provider, model } = selectedAiSettings(settings, feature);
-    if (provider !== "openai-compatible" || !selectionApplies(settings[localReasoningSetting], settings.localEndpoint, model.trim())) {
-      settings[localReasoningSetting] = null;
-    }
-  }
-}
-
-function hasUnverifiedReasoning(next: AppSettings, current: AppSettings): boolean {
-  return (["aiLocalReasoning", "chatLocalReasoning"] as const).some((setting) => {
-    const selection = next[setting];
-    return selection !== null && !isSameSelection(selection, current[setting]) && !isReasoningVerified(selection);
-  });
-}
 
 async function listLocalModels(endpoint: string, forceRefresh: boolean, reasoningWire?: LmStudioReasoningWire): Promise<ModelList<LocalModelOption>> {
   const localKey = await getLocalApiKey();
@@ -212,34 +203,19 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
   // GET /api/settings
   .get("/api/settings", async (c) => {
     const settings = withOnboardingOverride(loadSettings());
-    let hasGeminiKey = false;
-    let hasOpenaiKey = false;
-    let hasAnthropicKey = false;
-    let hasOpenAiCompatibleKey = false;
-    let hasDeepseekKey = false;
-    if (shouldCheckCredentialStatus()) {
-      hasGeminiKey = !!(await getSecret("gemini-api-key"));
-      hasOpenaiKey = !!(await getSecret("openai-api-key"));
-      hasAnthropicKey = !!(await getSecret("anthropic-api-key"));
-      hasOpenAiCompatibleKey = !!(await getLocalApiKey());
-      hasDeepseekKey = !!(await getSecret("deepseek-api-key"));
-    }
+    const apiKeyFlags = await getApiKeyFlags();
     const subscriptionState = chatGptAccounts && isTrustedLocalRequest(c.req.raw) ? await chatGptAccounts.state() : null;
-    const chatGptSubscriptionConnected = subscriptionState?.accounts.some((account) =>
-      account.id === subscriptionState.activeAccountId && account.session === "connected") ?? false;
     const keepRunningWhenClosed = getKeepRunningWhenClosed();
+    const startAtLogin = getStartAtLogin();
     return c.json({
       ...settings,
       resolvedRecordingDirectory: resolveRecordingDirectory(),
       udpPort: udpListener.port,
-      openaiCompatibleApiKeySet: hasOpenAiCompatibleKey,
-      deepseekApiKeySet: hasDeepseekKey,
-      geminiApiKeySet: hasGeminiKey,
-      openaiApiKeySet: hasOpenaiKey,
-      anthropicApiKeySet: hasAnthropicKey,
-      chatGptSubscriptionConnected,
+      ...apiKeyFlags,
+      chatGptSubscriptionConnected: subscriptionState !== null && isActiveAccountConnected(subscriptionState),
       isCompiled: IS_COMPILED,
-      launchOnLoginSupported: isLaunchOnLoginSupported(),
+      launchOnLoginSupported: startAtLogin !== undefined || isLaunchOnLoginSupported(),
+      launchOnLogin: startAtLogin ?? settings.launchOnLogin,
       launchOnLoginOwner: isDesktopStartupOwned() ? "desktop" : "server",
       ...(keepRunningWhenClosed === undefined ? {} : { keepRunningWhenClosed }),
     });
@@ -254,8 +230,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     if (!chatGptAccounts || !isTrustedLocalRequest(c.req.raw)) return c.json(providers);
     const state = await chatGptAccounts.state();
     if (state.availability !== "available") return c.json(providers);
-    const ready = state.accounts.some((account) => account.id === state.activeAccountId && account.session === "connected");
-    return c.json([...providers, { id: CHATGPT_SUBSCRIPTION_PROVIDER, name: "ChatGPT subscription", ready }]);
+    return c.json([...providers, { id: CHATGPT_SUBSCRIPTION_PROVIDER, name: "ChatGPT subscription", ready: isActiveAccountConnected(state) }]);
   })
 
   // GET /api/ai-models — available models per provider
@@ -386,103 +361,25 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
 
   // PUT /api/settings
   .put("/api/settings", async (c) => {
-    const body = await c.req.json();
-    if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return c.json({ error: "Invalid settings" }, 400);
-    }
-    const rawBody = body as Record<string, unknown>;
-    const parsed = PartialSettingsSchema.safeParse(rawBody);
-    if (!parsed.success) return c.json({error: "Invalid settings"}, 400);
-    const parseResult = parsed.data;
-    const current = loadSettings();
-    if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
-      return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
-    }
-    if (Object.hasOwn(rawBody, "pocketTtsPath") && rawBody.pocketTtsPath !== current.pocketTtsPath && !isTrustedLocalRequest(c.req.raw)) {
-      return c.json({ code: "forbidden", error: "Use the local RaceIQ desktop session." }, 403);
-    }
-    // Only merge keys explicitly sent in the request body (Zod partial applies defaults for missing fields)
-    const provided: Record<string, unknown> = {};
-    for (const key of Object.keys(rawBody)) {
-      if (key in parseResult) provided[key] = (parseResult as Record<string, unknown>)[key];
-    }
-    if (provided.launchOnLogin === true && isDesktopStartupOwned()) {
-      return c.json({ error: "Backend launch on login is not supported", code: "LAUNCH_ON_LOGIN_UNSUPPORTED" }, 409);
-    }
-    if (provided.keepRunningWhenClosed !== undefined && !isDesktopStartupOwned()) {
-      return c.json({ error: "Keep running when closed is only available in the desktop app", code: "KEEP_RUNNING_UNSUPPORTED" }, 409);
-    }
-    const keepRunningWhenClosed = provided.keepRunningWhenClosed;
-    delete provided.keepRunningWhenClosed;
-    const merged: AppSettings = { ...current, ...provided };
-    if (provided.onboardingComplete === true) merged.setupVersion = RUNNING_APP_VERSION;
-    clearOutdatedReasoning(merged);
-    if (hasUnverifiedReasoning(merged, current)) {
-      return c.json({ code: "reasoning_not_verified", error: "Choose the thinking option again so RaceIQ can check it." }, 409);
-    }
-    const subscriptionsToCheck = subscriptionFeatures.flatMap((feature) => {
-      const next = selectedAiSettings(merged, feature);
-      if (next.provider !== CHATGPT_SUBSCRIPTION_PROVIDER) return [];
-      const prev = selectedAiSettings(current, feature);
-      const enablesProfile = feature === "driverProfile" && merged.driverProfileBackgroundEnabled && !current.driverProfileBackgroundEnabled;
-      return enablesProfile || next.provider !== prev.provider || next.model !== prev.model ? [{ feature, model: next.model }] : [];
+    const update = parseSettingsUpdate(await c.req.json());
+    if (!update) return c.json({ error: "Invalid settings" }, 400);
+    const plan = await planSettingsUpdate(update, {
+      chatGptAccounts,
+      hasDirectLocalAiAccess,
+      isTrustedRequest: () => isTrustedLocalRequest(c.req.raw),
     });
-    if (subscriptionsToCheck.length) {
-      if (!hasDirectLocalAiAccess()) return c.json({ code: "forbidden", error: "Use the local RaceIQ desktop session." }, 403);
-      if (!chatGptAccounts) return c.json({ code: "unavailable", error: "ChatGPT is not available on this installation." }, 503);
-      try {
-        const binding = await chatGptAccounts.bindActive();
-        const catalog = await getChatGptCatalog(binding);
-        for (const { feature, model } of subscriptionsToCheck) {
-          if (!catalog.some((entry) => entry.id === model && entry.features.includes(subscriptionCatalogFeature(feature)))) {
-            return c.json({ code: "model_unavailable", error: "Choose an available ChatGPT model in Settings." }, 409);
-          }
-        }
-      } catch (error) {
-        const code = error instanceof ChatGptAccountError ? error.code : "upstream_unavailable";
-        return c.json({ code, error: chatGptRecoveryMessage(error) ?? "ChatGPT did not complete the request. Try again." }, CHATGPT_SUBSCRIPTION_ERROR_STATUS[code]);
-      }
-    }
-    if (!isRecordingRetentionPolicyValid(merged)) {
-      return c.json({
-        code: "INVALID_RETENTION_POLICY",
-        error: "Automatic deletion must be scheduled after automatic downsampling.",
-      }, 400);
-    }
+    if ("rejection" in plan) return c.json(plan.rejection.body, plan.rejection.status);
     const startedAt = performance.now();
 
     try {
-      if (merged.udpPort !== udpListener.port) {
-        await udpListener.restart(merged.udpPort);
-      }
-      if (merged.wsRefreshRate) {
-        wsManager.setRefreshRate(merged.wsRefreshRate);
-      }
-      if (typeof merged.cacheMaxMB === "number") {
-        setCacheMaxBytes(merged.cacheMaxMB * 1024 * 1024);
-      }
-      if (typeof keepRunningWhenClosed === "boolean") setKeepRunningWhenClosed(keepRunningWhenClosed);
-      if ("launchOnLogin" in provided && isLaunchOnLoginSupported()) {
-        if (merged.launchOnLogin) {
-          enableLaunchOnLogin(getLaunchOnLoginExeDir());
-        } else {
-          disableLaunchOnLogin();
-        }
-      }
-      saveSettings(merged);
-      setRecordingFrequencyHz(merged.recordingFrequencyHz);
-      const audioJustEnabled = !isRadioEnabledForAnyGame(current) && isRadioEnabledForAnyGame(merged);
-      if (audioJustEnabled) void checkAutomaticLiveEngineerVoicePackUpdate().catch(() => {});
-      if (provided.onboardingComplete) {
-        wsManager.broadcastNotification({ type: "onboarding_complete" });
-      }
+      await applySettingsPlan(plan, { udpListener, checkAutomaticLiveEngineerVoicePackUpdate });
       const durationMs = Math.round(performance.now() - startedAt);
       console.info(`[Settings] PUT /api/settings saved in ${durationMs}ms`);
-      return c.json({ ...merged, resolvedRecordingDirectory: resolveRecordingDirectory() });
+      return c.json({ ...plan.merged, resolvedRecordingDirectory: resolveRecordingDirectory() });
     } catch (err) {
       const durationMs = Math.round(performance.now() - startedAt);
       console.error(`[Settings] PUT /api/settings failed in ${durationMs}ms`, err instanceof Error ? err.message : String(err));
-      return c.json({ error: `Failed to bind to port ${merged.udpPort}` }, 500);
+      return c.json({ error: `Failed to bind to port ${plan.merged.udpPort}` }, 500);
     }
   })
 

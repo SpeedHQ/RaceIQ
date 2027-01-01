@@ -1,11 +1,11 @@
 import type { OnlineKeystore } from "@raceiq/online/contracts";
 import { createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform, type OnlineTestPlatform } from "./online-test-platform";
 
-const PRODUCTION_ORIGIN = "https://online.getraceiq.com";
+const PRODUCTION = { baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" };
 const DEVELOPMENT_ORIGIN = "https://raceiq-leaderboard-dev.snazzieops.workers.dev";
 
 type OnlinePlatform =
-  | { kind: "production"; baseUrl: string }
+  | { kind: "production"; baseUrl: string; signInOrigin: string }
   | { kind: "disabled" }
   | (OnlineTestPlatform & { kind: "local"; fetch: typeof globalThis.fetch; keystore: OnlineKeystore });
 
@@ -52,7 +52,7 @@ function createLocalFetch(baseUrl: string, fetcher: typeof globalThis.fetch = gl
 
 /** Resolves Online transport and credentials without consulting production defaults. */
 export function resolveOnlinePlatform(env: NodeJS.ProcessEnv = process.env): OnlinePlatform {
-  if (env.NODE_ENV === "production" && env.RACEIQ_E2E !== "1") return { kind: "production", baseUrl: PRODUCTION_ORIGIN };
+  if (env.NODE_ENV === "production" && env.RACEIQ_E2E !== "1") return { kind: "production", ...PRODUCTION };
   if (env.RACEIQ_E2E === "1") {
     const platform = readOnlineTestPlatform(env);
     if (!platform) throw new OnlinePlatformConfigurationError("E2E Online configuration is required");

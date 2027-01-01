@@ -122,7 +122,7 @@ The dashboard stays the only control surface for starting and stopping overlays.
 
 State rules:
 
-- `unsupported` is fixed for the process lifetime: not Windows (`platform`), feature off (`feature-disabled`), or the backend was not started by an overlay-capable desktop host (`no-desktop-host`: `raceiq.exe`, `bun run dev`, headless servers).
+- `unsupported` is fixed for the process lifetime: not Windows (`platform`), feature off (`feature-disabled`), or the backend was not started by an overlay-capable desktop host (`no-desktop-host`: `raceiq.exe`, `bun run dev:web`, headless servers).
 - `failed`/`window-error` means the host reported that it could not create or update an overlay window. `start` retries.
 - The overlay window runs in the host process, not the backend. Opening, closing or failing it never stops or delays telemetry capture.
 - The overlay window closes before the host starts its existing graceful backend shutdown.

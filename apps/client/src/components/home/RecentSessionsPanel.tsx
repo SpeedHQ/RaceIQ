@@ -6,7 +6,7 @@ import { useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
 import { formatBestLap, formatDay, formatLaps, formatTimeOfDay, inSentence, NO_VALUE, sessionResultLabel } from "./dashboard-format";
 import { trackPath, trackShape } from "./dashboard-track";
-import { GAME_MARKS } from "../game-marks";
+import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import { gameBrand } from "./game-brands";
 import { Panel, PanelTitle } from "./panels";
 import type { HomeDashboardProps } from "./types";

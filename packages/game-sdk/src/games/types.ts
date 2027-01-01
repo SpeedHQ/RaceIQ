@@ -87,6 +87,12 @@ export interface ServerGameAdapter extends GameAdapter {
   /** Restore parser state from a game-owned checkpoint payload. */
   restoreParserCheckpoint?(state: unknown, payload: Uint8Array): unknown;
 
+  /**
+   * Like `restoreParserCheckpoint`, but keeps the driver evidence of the checkpoint with its original observation times.
+   * Only for reading back or cutting the recording it was taken from, never for recording or proving who drove.
+   */
+  resumeParserCheckpoint?(state: unknown, payload: Uint8Array): unknown;
+
   /** Invalidate only active-driver freshness, preserving unrelated parser state. */
   invalidateDriverEvidence?(state: unknown): void;
 

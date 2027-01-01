@@ -1,5 +1,7 @@
 import { m } from "@raceiq/client-platform/messages";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { KeepRunningSetting } from "../../settings/general/KeepRunningSetting";
 import { LaunchOnLoginControl } from "../../settings/general/LaunchOnLoginControl";
 import { PreviewText } from "../PreviewText";
 import { StepFrame } from "../StepFrame";
@@ -21,21 +23,23 @@ function TaskbarPreview({ running }: { running: boolean }) {
 export function StartupStep() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
-  const desktopOwned = displaySettings.launchOnLoginOwner === "desktop";
   const supported = displaySettings.launchOnLoginSupported ?? !!displaySettings.isCompiled;
   return (
     <StepFrame
-      title={desktopOwned ? m.label_launch_on_login() : m.ob_startup_title()}
-      help={desktopOwned ? undefined : m.ob_startup_desc()}
+      title={m.ob_startup_title()}
+      help={m.ob_startup_desc()}
       previewTitle={m.ob_preview_startup()}
       preview={<TaskbarPreview running={!!displaySettings.launchOnLogin} />}
     >
-      <LaunchOnLoginControl
-        desktopOwned={desktopOwned}
-        supported={supported}
-        checked={!!displaySettings.launchOnLogin}
-        onChange={(checked) => saveSettings.mutate({ launchOnLogin: checked })}
-      />
+      <SettingRow id="launch-on-login" htmlFor="launch-on-login" label={m.label_launch_on_login()}>
+        <LaunchOnLoginControl
+          id="launch-on-login"
+          supported={supported}
+          checked={!!displaySettings.launchOnLogin}
+          onChange={(checked) => saveSettings.mutate({ launchOnLogin: checked })}
+        />
+      </SettingRow>
+      <KeepRunningSetting />
     </StepFrame>
   );
 }

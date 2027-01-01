@@ -1,15 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createClient } from "@libsql/client/sqlite3";
 import { eq } from "drizzle-orm";
-import { db, DB_PATH } from "@raceiq/db";
+import { db, flushDatabaseToDisk } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { runCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { decodeStoredBytes, readStoredEncoding } from "@raceiq/capture-formats/session/stored-file";
 import { recordingAfterPowerCut } from "../../support/power-cut";
 
+const RECORDED = "recorded packets ".repeat(1_000);
 const folders: string[] = [];
 const created: number[] = [];
 
@@ -22,7 +22,7 @@ async function oldSession(): Promise<{ id: number; recording: string }> {
   const folder = await mkdtemp(join(tmpdir(), "raceiq-compressor-power-cut-"));
   folders.push(folder);
   const recording = join(folder, "session.bin");
-  await writeFile(recording, "recorded packets");
+  await writeFile(recording, RECORDED);
   const { id } = await db.insert(sessions).values({
     gameId: "fm-2023", carId: "1", trackId: "1", rawFile: recording, createdAt: "2020-01-01 00:00:00",
   }).returning({ id: sessions.id }).get();
@@ -32,23 +32,9 @@ async function oldSession(): Promise<{ id: number; recording: string }> {
 
 test("a compressed session keeps a readable recording after a power cut", async () => {
   const { id, recording } = await oldSession();
+  expect(await flushDatabaseToDisk()).toBe(true);
   await runCompressionNow();
-  expect(existsSync(recording)).toBeFalse();
-  expect(await recordingAfterPowerCut(id)).toBe(`${recording}.gz`);
-});
-
-test("the original stays while the database cannot be saved to disk", async () => {
-  const { id, recording } = await oldSession();
-  const reader = createClient({ url: `file:${DB_PATH}` });
-  const snapshot = await reader.transaction("read");
-  try {
-    await snapshot.execute("SELECT count(*) FROM sessions");
-    await runCompressionNow();
-    expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, id)).get())?.rawFile).toBe(`${recording}.gz`);
-    expect(existsSync(`${recording}.gz`)).toBeTrue();
-    expect(existsSync(recording)).toBeTrue();
-  } finally {
-    snapshot.close();
-    reader.close();
-  }
+  expect(await readStoredEncoding(recording)).toBe("zstd");
+  expect(await recordingAfterPowerCut(id)).toBe(recording);
+  expect(decodeStoredBytes(await readFile(recording)).toString()).toBe(RECORDED);
 });

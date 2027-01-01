@@ -8,7 +8,7 @@ interface DashboardCar {
   id?: string | null;
   class?: string;
   imageUrl?: string | null;
-  /** A square studio shot on an opaque backdrop, cropped to the car band rather than fitted whole. */
+  /** A studio shot on an opaque backdrop, cropped to the car band rather than fitted whole. */
   studioImage?: boolean;
   specs?: { imageUrl?: string | null; pi?: number } | null;
 }
@@ -51,7 +51,7 @@ function useDashboardCars(gameId: GameId | null | undefined, enabled: boolean) {
           imageUrl: f1CarImage(car.id) ?? F1_STAND_IN_IMAGE,
         }));
       }
-      return cars;
+      return gameId === "iracing" ? cars.map((car) => ({ ...car, studioImage: true })) : cars;
     },
     enabled: !!gameId && enabled,
     staleTime: Infinity,

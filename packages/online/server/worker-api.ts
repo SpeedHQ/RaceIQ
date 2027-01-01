@@ -82,7 +82,7 @@ const failureOf = async (response: Response) => {
 };
 
 /** Every call RaceIQ makes to the leaderboard server. Shapes and rules: the leaderboard contract in the online repository. */
-export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globalThis.fetch }) {
+export function createWorkerApi(options: { baseUrl: string; signInOrigin?: string; fetch?: typeof globalThis.fetch }) {
   const base = new URL(options.baseUrl);
   if (base.protocol !== "https:" && base.hostname !== "localhost" && base.hostname !== "127.0.0.1") {
     throw new TypeError("Online service URL must use HTTPS");
@@ -113,7 +113,7 @@ export function createWorkerApi(options: { baseUrl: string; fetch?: typeof globa
 
   return {
     policy: () => call("GET", "/policy", PolicySchema),
-    signInUrl: (input: { redirectUri: string; codeChallenge: string; state: string }) => `${base.origin}/sign-in?${new URLSearchParams(input)}`,
+    signInUrl: (input: { redirectUri: string; codeChallenge: string; state: string }) => `${options.signInOrigin ?? base.origin}/sign-in?${new URLSearchParams(input)}`,
     exchangeCode: (input: { code: string; codeVerifier: string }) => call("POST", "/auth/token", TokenSchema, { body: input }).pipe(Effect.map(({ token }) => token)),
     signOut: (token: string) => call("POST", "/auth/sign-out", nothing, { token }),
     me: (token: string) => call("GET", "/me", ProfileSchema, { token }),
