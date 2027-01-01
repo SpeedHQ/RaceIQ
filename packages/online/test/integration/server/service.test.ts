@@ -8,7 +8,7 @@ import type { SendLapInput } from "../../../server/send-lap";
 import { createRaceIqOnlineService, type OnlineServiceOptions, type RaceIqOnlineService } from "../../../server/service";
 import { OnlineStateStorage } from "../../../server/state-storage";
 import { OLD_ONLINE_SESSION_SECRET, ONLINE_SESSION_SECRET } from "../../../server/worker-protocol";
-import { type OnlineE2EControl, startOnlineE2EPlatform } from "../../support/online-e2e-platform";
+import { type FakeOnlineControl, startFakeOnlineServer } from "../../../dev-server/fake-online-server";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const originalNow = Date.now;
@@ -22,7 +22,7 @@ const uploadStatus = { queued: 0, inFlight: 0, rejected: 0, lastSyncedAt: null, 
 
 
 async function setup() {
-  const server = await startOnlineE2EPlatform();
+  const server = await startFakeOnlineServer();
   const directory = mkdtempSync(join(tmpdir(), "raceiq-online-service-"));
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }), () => server.close());
   const secrets = new Map<string, string>();
@@ -343,10 +343,9 @@ describe("keeping the session", () => {
 });
 
 /** What the server itself holds, not what this PC believes. */
-const onServer = async (service: RaceIqOnlineService): Promise<unknown> => {
-  const result = await service.exportAccount(context(await service.getState()));
-  if (!result.ok) throw new Error(result.error.code);
-  return JSON.parse(result.data);
+const onServer = async (server: Awaited<ReturnType<typeof startFakeOnlineServer>>, service: RaceIqOnlineService) => {
+  await service.getState();
+  return server.driverOf("e2e-online-user");
 };
 
 describe("terms and sharing", () => {
@@ -381,7 +380,7 @@ describe("terms and sharing", () => {
     server.control({ offline: false });
     skip(31_000);
     expect(await service.getState()).toMatchObject({ uploadAllowed: false, preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
-    expect(await onServer(service)).toMatchObject({ sharing: false });
+    expect(await onServer(server, service)).toMatchObject({ sharing: false });
   });
 
   test("turning sharing off with changed terms reaches the server and accepts no terms for the driver", async () => {
@@ -393,9 +392,9 @@ describe("terms and sharing", () => {
     expect(errorCode(await share(service))).toBe("policy_changed");
     expect((await service.getState()).consent.status).toBe("required");
     expect(await share(service, "private")).toMatchObject({ ok: true, state: { consent: { status: "required" }, preferences: { visibility: "private" }, preferencePersistence: "confirmed" } });
-    expect(await onServer(service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+    expect(await onServer(server, service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
     expect(await share(service)).toMatchObject({ ok: false, state: { uploadAllowed: false } });
-    expect(await onServer(service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+    expect(await onServer(server, service)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
   });
 
   test("turning sharing off without a connection is sent later even when the terms changed meanwhile", async () => {
@@ -408,7 +407,7 @@ describe("terms and sharing", () => {
     server.control({ offline: false, policyVersion: "2027-01" });
     const restarted = start();
     expect(await restarted.getState()).toMatchObject({ consent: { status: "required" }, preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
-    expect(await onServer(restarted)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
+    expect(await onServer(server, restarted)).toMatchObject({ sharing: false, consent: { termsVersion: "2026-01" } });
   });
 
   test("turning sharing off works for a driver who never accepted terms, and accepts none", async () => {
@@ -421,7 +420,7 @@ describe("terms and sharing", () => {
     skip(31_000);
     expect((await service.getState()).consent.status).toBe("not_accepted");
     expect(await share(service, "private")).toMatchObject({ ok: true, state: { preferences: { visibility: "private" }, preferencePersistence: "confirmed" } });
-    expect(await onServer(service)).toMatchObject({ sharing: false, consent: null });
+    expect(await onServer(server, service)).toMatchObject({ sharing: false, consent: null });
   });
 
   test("an account answer from before a sharing choice does not undo that choice", async () => {
@@ -464,7 +463,7 @@ describe("a choice to stop sharing that the server never got", () => {
     server.control({ offline: false });
     skip(31_000);
     await restarted.getUploadContext();
-    expect(await onServer(restarted)).toMatchObject({ sharing: false, shareSetups: false });
+    expect(await onServer(server, restarted)).toMatchObject({ sharing: false, shareSetups: false });
     expect(await restarted.getState()).toMatchObject(stopped);
   });
 
@@ -473,7 +472,7 @@ describe("a choice to stop sharing that the server never got", () => {
     await service.signOut(context(await service.getState()));
     server.control({ offline: false });
     expect(await signIn(service)).toMatchObject(stopped);
-    expect(await onServer(service)).toMatchObject({ sharing: false, shareSetups: false });
+    expect(await onServer(server, service)).toMatchObject({ sharing: false, shareSetups: false });
   });
 
   test("can be made right after a restart without a connection", async () => {
@@ -487,7 +486,7 @@ describe("a choice to stop sharing that the server never got", () => {
     server.control({ offline: false });
     skip(31_000);
     expect(await restarted.getState()).toMatchObject({ preferences: { visibility: "private" }, preferencePersistence: "confirmed" });
-    expect(await onServer(restarted)).toMatchObject({ sharing: false });
+    expect(await onServer(server, restarted)).toMatchObject({ sharing: false });
   });
 
   test("does not overtake turning sharing on while it is being sent", async () => {
@@ -501,7 +500,7 @@ describe("a choice to stop sharing that the server never got", () => {
     gate.release();
     await reading;
     expect(errorCode(await sharing)).toBeNull();
-    expect(await onServer(service)).toMatchObject({ sharing: true });
+    expect(await onServer(server, service)).toMatchObject({ sharing: true });
     expect(await service.getState()).toMatchObject({ preferences: { visibility: "public" } });
   });
 
@@ -516,7 +515,7 @@ describe("a choice to stop sharing that the server never got", () => {
     for (const running of [service, start()]) {
       skip(31_000);
       expect(await running.getState()).toMatchObject({ uploadAllowed: false, setupSharing: { enabled: false } });
-      expect(await onServer(running)).toMatchObject({ sharing: false, shareSetups: false });
+      expect(await onServer(server, running)).toMatchObject({ sharing: false, shareSetups: false });
     }
   });
 
@@ -680,7 +679,7 @@ describe("the driver's data", () => {
     const state = await service.getState();
     expect(state).toMatchObject({ accountBlocked: true, uploadAllowed: false, connection: { status: "error", error: { code: "account_unavailable" } } });
     const file = await service.exportAccount(context(state));
-    expect(file.ok && JSON.parse(file.data)).toMatchObject({ userId: "e2e-online-user" });
+    expect(file.ok && JSON.parse(file.data)).toMatchObject({ account: { userId: "e2e-online-user" } });
     expect(errorCode(await service.setDisplayName({ ...context(state), displayName: "Ana" }))).toBe("not_connected");
     expect(await service.deleteAccount(context(await service.getState()))).toMatchObject({ ok: true, state: { accountBlocked: false, connection: { status: "signed_out" } } });
     expect(secrets.get(ONLINE_SESSION_SECRET)).toBe("");
@@ -715,7 +714,7 @@ describe("the display name", () => {
     expect(await rename(service, null)).toMatchObject({ ok: true, state: { connection: { account: { displayName: "Online E2E Driver" } }, identity: { nameChosen: false } } });
   });
 
-  const refusedNames: [OnlineE2EControl, string, OnlineErrorCode][] = [
+  const refusedNames: [FakeOnlineControl, string, OnlineErrorCode][] = [
     [{ takenNames: ["Ana"] }, "Ana", "name_taken"],
     [{}, "https://ana.example", "name_not_allowed"],
     [{}, "A", "invalid_request"],

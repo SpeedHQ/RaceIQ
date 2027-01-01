@@ -4,12 +4,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 const ACCEPTED_AT = "2026-01-01T00:00:00.000Z";
 const DISPLAY_NAME = "Online E2E Driver";
 const BOARD = {
-  boardId: "e2e1", gameId: "ac-evo", season: "1", carId: "BMW M4 GT3 EVO", carName: "BMW M4 GT3 EVO",
+  boardId: "e2e1", gameId: "ac-evo", season: 1, carId: "BMW M4 GT3 EVO", carName: "BMW M4 GT3 EVO",
   trackId: "Spa-Francorchamps", trackName: "Spa-Francorchamps", layoutId: "GP",
 };
 const BEST_MS = 139_438;
 
-interface OnlineE2ESwitches {
+interface FakeOnlineSwitches {
   invited: boolean;
   signUpsOpen: boolean;
   uploadsPaused: boolean;
@@ -29,7 +29,7 @@ interface OnlineE2ESwitches {
   takenNames: string[];
   nextNameChangeAt: string | null;
 }
-export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
+export type FakeOnlineControl = Partial<FakeOnlineSwitches> & {
   /** Ends every session the server handed out so far. */
   signedOut?: boolean;
   /** Turns lap sharing off for every driver, as they can on the website. */
@@ -37,7 +37,7 @@ export type OnlineE2EControl = Partial<OnlineE2ESwitches> & {
 };
 
 type Driver = { consent: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null; sharing: boolean; shareSetups: boolean; chosenName: string | null };
-type Upload = { id: string; userId: string; status: "reserved" | "waiting"; sha256: string; stored: boolean };
+type Upload = { id: string; userId: string; status: "reserved" | "waiting"; sha256: string; bytes: number; stored: boolean };
 type UploadRequest = { idempotencyKey: string; lapTimeMs: number; bytes: number; sha256: string; setup?: { content: string; sha256: string }; appVersion: string };
 
 async function readBody(request: IncomingMessage): Promise<Buffer> {
@@ -53,9 +53,9 @@ function json(response: ServerResponse, status: number, body: unknown) {
   response.end(JSON.stringify(body));
 }
 
-/** A small leaderboard server for one test run. It keeps the rules RaceIQ relies on, not the real server's storage. */
-export async function startOnlineE2EPlatform() {
-  const switches: OnlineE2ESwitches = {
+/** A small Online server for development and tests. It keeps the rules RaceIQ relies on, in memory only. */
+export async function startFakeOnlineServer() {
+  const switches: FakeOnlineSwitches = {
     invited: true, signUpsOpen: true, uploadsPaused: false, offline: false, cancelSignIn: false, signInRefusal: null, accountBlocked: false, accountCheckFails: false,
     userId: "e2e-online-user", policyVersion: "2026-01",
     olderServer: false, signedInWith: "discord", takenNames: [], nextNameChangeAt: null,
@@ -68,7 +68,7 @@ export async function startOnlineE2EPlatform() {
   const uploadRequests: UploadRequest[] = [];
   let origin = "";
 
-  const control = ({ signedOut, sharingOff, ...patch }: OnlineE2EControl) => {
+  const control = ({ signedOut, sharingOff, ...patch }: FakeOnlineControl) => {
     Object.assign(switches, patch);
     if (sharingOff) for (const driver of drivers.values()) driver.sharing = false;
     if (signedOut) sessions.clear();
@@ -91,7 +91,7 @@ export async function startOnlineE2EPlatform() {
   const uploadAnswer = ({ id, status }: Upload) => ({ id, status, reason: null, rank: null });
   const ticket = (upload: Upload) => ({
     id: upload.id, status: "reserved", uploadUrl: `${origin}/storage/${upload.id}`,
-    headers: { "Content-Type": "application/octet-stream" }, expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    headers: { "Content-Length": String(upload.bytes) }, expiresAt: new Date(Date.now() + 600_000).toISOString(),
   });
 
   const startSignIn = (url: URL, response: ServerResponse) => {
@@ -116,7 +116,7 @@ export async function startOnlineE2EPlatform() {
     const { code, codeVerifier } = await readJson<{ code: string; codeVerifier: string }>(request);
     const grant = codes.get(code);
     codes.delete(code);
-    if (!grant || createHash("sha256").update(codeVerifier).digest("base64url") !== grant.challenge) return json(response, 400, { error: "invalid_code" });
+    if (!grant || createHash("sha256").update(codeVerifier).digest("base64url") !== grant.challenge) return json(response, 400, { error: "invalid_request" });
     const token = randomUUID();
     sessions.set(token, grant.userId);
     driverOf(grant.userId).consent = currentConsent();
@@ -149,15 +149,15 @@ export async function startOnlineE2EPlatform() {
     uploadRequests.push(lap);
     const driver = driverOf(userId);
     const known = uploads.get(lap.idempotencyKey);
-    if (known) return json(response, 200, known.status === "reserved" ? ticket(known) : uploadAnswer(known));
+    if (known) return known.status === "reserved" ? json(response, 201, ticket(known)) : json(response, 200, uploadAnswer(known));
     if (switches.uploadsPaused) return json(response, 503, { error: "uploads_paused" });
     if (!switches.invited) return json(response, 403, { error: "not_invited" });
     if (driver.consent?.termsVersion !== switches.policyVersion) return json(response, 403, { error: "consent_required" });
     if (!driver.sharing) return json(response, 403, { error: "sharing_off" });
     if (lap.lapTimeMs >= BEST_MS * 2) return json(response, 200, { status: "not_ranked", timeToBeatMs: BEST_MS });
-    const upload: Upload = { id: randomUUID(), userId, status: "reserved", sha256: lap.sha256, stored: false };
+    const upload: Upload = { id: randomUUID(), userId, status: "reserved", sha256: lap.sha256, bytes: lap.bytes, stored: false };
     uploads.set(lap.idempotencyKey, upload);
-    json(response, 200, ticket(upload));
+    json(response, 201, ticket(upload));
   };
   const storeFile = async (id: string, request: IncomingMessage, response: ServerResponse) => {
     const upload = [...uploads.values()].find((entry) => entry.id === id);
@@ -172,14 +172,15 @@ export async function startOnlineE2EPlatform() {
     const url = new URL(request.url ?? "/", origin);
     const name = `${request.method} ${url.pathname}`;
     if (name === "POST /__test__/control") {
-      control(await readJson<OnlineE2EControl>(request));
+      control(await readJson<FakeOnlineControl>(request));
       return json(response, 200, switches);
     }
     if (name === "GET /__test__/stats") return json(response, 200, requests);
     if (switches.offline) return void request.socket.destroy();
     requests[name] = (requests[name] ?? 0) + 1;
 
-    const boardFile = { ...BOARD, generatedAt: ACCEPTED_AT };
+    const { carId: _carId, trackId: _trackId, ...board } = BOARD;
+    const boardFile = { ...board, generatedAt: ACCEPTED_AT };
     if (name === "GET /v1/index.json") return json(response, 200, { generatedAt: ACCEPTED_AT, boards: [{ ...BOARD, entries: 1, bestMs: BEST_MS }] });
     if (name === `GET /v1/boards/${BOARD.boardId}.json`) return json(response, 200, { ...boardFile, rows: [{
       rank: 1, lapId: "e2e-lap", driver: { userId: switches.userId, displayName: DISPLAY_NAME, avatarUrl: null }, lapTimeMs: BEST_MS,
@@ -211,7 +212,10 @@ export async function startOnlineE2EPlatform() {
       for (const [key, owner] of sessions) if (owner === userId) sessions.delete(key);
       return json(response, 202, { status: "deleting" });
     }
-    if (name === "GET /v1/me/export") return json(response, 200, { ...profile(userId), laps: [] });
+    if (name === "GET /v1/me/export") {
+      const { displayName, avatarUrl, invited, sharing } = profile(userId);
+      return json(response, 200, { exportedAt: new Date().toISOString(), account: { userId, displayName, avatarUrl, invited, sharing }, laps: [] });
+    }
     if (switches.accountBlocked) return json(response, 403, { error: "account_blocked" });
     if (name === "GET /v1/me") return json(response, 200, profile(userId));
     if (name === "PUT /v1/me/sharing") return setSharing(userId, request, response);
@@ -225,6 +229,7 @@ export async function startOnlineE2EPlatform() {
     if (complete) {
       if (!upload.stored) return json(response, 409, { error: "file_missing" });
       upload.status = "waiting";
+      return json(response, 202, uploadAnswer(upload));
     }
     json(response, 200, uploadAnswer(upload));
   };
@@ -237,7 +242,7 @@ export async function startOnlineE2EPlatform() {
   server.listen(0, "127.0.0.1", listening.resolve);
   await listening.promise;
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Online E2E platform did not bind a TCP port");
+  if (!address || typeof address === "string") throw new Error("The fake Online server did not bind a TCP port");
   origin = `http://127.0.0.1:${address.port}`;
 
   return {

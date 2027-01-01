@@ -3,7 +3,7 @@ import { isAbsolute, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
 import { seedE2ESetupData, seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
-import { startOnlineE2EPlatform } from "@raceiq/online/test-support/online-e2e-platform";
+import { startFakeOnlineServer } from "@raceiq/online/dev-server";
 
 // Cross-platform launcher for Playwright projects that target the compiled
 // raceiq binary.
@@ -46,7 +46,7 @@ if (!accessScript) throw new Error(`No initialize-access.ts under ${appRoot}`);
 const access = spawnSync("bun", [accessScript], { cwd: appRoot, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
 if (access.status !== 0) throw new Error("Failed to initialize dashboard access fixture");
 
-const onlinePlatform = process.env.RACEIQ_E2E === "1" ? await startOnlineE2EPlatform() : null;
+const onlinePlatform = process.env.RACEIQ_E2E === "1" ? await startFakeOnlineServer() : null;
 const launchEnv = { ...process.env, ...onlinePlatform?.env, NODE_ENV: process.env.RACEIQ_E2E === "1" ? "test" : process.env.NODE_ENV, RACEIQ_APP_ROOT: repoDir };
 
 // cwd = dist/ so the binary resolves its native libsql addon from

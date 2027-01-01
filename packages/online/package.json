@@ -27,7 +27,7 @@
     "./server/local": "./server/local.ts",
     "./tailwind.css": "./tailwind.css",
     "./contracts/ui-host": "./contracts/ui-host.ts",
-    "./test-support/online-e2e-platform": "./test/support/online-e2e-platform.ts"
+    "./dev-server": "./dev-server/fake-online-server.ts"
   },
   "scripts": {
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json && bun check --project tsconfig.json",

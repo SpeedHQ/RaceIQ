@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
 import { seedE2ESetupData, seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
-import { startOnlineE2EPlatform } from "@raceiq/online/test-support/online-e2e-platform";
+import { startFakeOnlineServer } from "@raceiq/online/dev-server";
 
 const repoDir = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : resolve(import.meta.dirname, "..", "..", "..", "..");
 const dir = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : resolve(repoDir, "apps", "e2e", "test-data");
@@ -27,7 +27,7 @@ const paraglide = spawnSync("bun", ["packages/tooling/dev/paraglide-dev.ts", "--
   env: process.env,
 });
 if (paraglide.status !== 0) process.exit(paraglide.status ?? 1);
-const onlinePlatform = process.env.RACEIQ_E2E === "1" ? await startOnlineE2EPlatform() : null;
+const onlinePlatform = process.env.RACEIQ_E2E === "1" ? await startFakeOnlineServer() : null;
 const serverEnv = { ...process.env, ...onlinePlatform?.env };
 
 // Installed-asset scenarios need the same loopback-only proxy proof as local development.

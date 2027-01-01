@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { createDashboardSignIn } from "../../../server/dashboard-signin";
 import { createWorkerApi } from "../../../server/worker-api";
-import { startOnlineE2EPlatform } from "../../support/online-e2e-platform";
+import { startFakeOnlineServer } from "../../../dev-server/fake-online-server";
 
 const callback = "http://127.0.0.1:3117/api/auth/discord/callback?flow=flow-1";
 const originalNow = Date.now;
@@ -10,7 +10,7 @@ let close: (() => Promise<void>) | null = null;
 afterEach(async () => { Date.now = originalNow; await close?.(); close = null; });
 
 async function setup() {
-  const server = await startOnlineE2EPlatform();
+  const server = await startFakeOnlineServer();
   close = () => server.close();
   const signIn = createDashboardSignIn(createWorkerApi({ baseUrl: server.origin }));
   const answer = async (authorizationUrl: string) => (await fetch(authorizationUrl, { redirect: "manual" })).headers.get("location")!;

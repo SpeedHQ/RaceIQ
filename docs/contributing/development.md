@@ -69,7 +69,7 @@ A default seed (every game, no fixture overrides) into a `DATA_DIR` without a da
 
 `bun run dev` and `bun run dev:tauri` start a fake RaceIQ Online server on this computer. Sign-in needs no account, the leaderboard holds one sample lap, and uploads are taken but never checked or ranked. The fake forgets everything when it stops. Development never uses the production server or production credentials from the OS keystore.
 
-To use the real server code instead, start `apps/leaderboard` from the `online` repository and set its address in `.env`:
+To use another server on this computer, set its address in `.env`:
 
 ```dotenv
 RACEIQ_DEV_ONLINE_ORIGIN=http://127.0.0.1:8787
