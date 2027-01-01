@@ -107,6 +107,8 @@ interface ManifestLap {
   isValid: boolean;
   /** Saved sector times; absent from archives written before they were preserved. */
   sectorTimes?: number[] | null;
+  /** Empty when the source had none; absent from older archives. */
+  tyreCompound?: string | null;
 }
 
 interface ManifestEntry {
@@ -791,7 +793,7 @@ function describeSessionSource(row: RawLapRow, extension: ".ibt" | ".motec.zip" 
 }
 
 function manifestLaps(rows: RawLapRow[]): ManifestLap[] {
-  return rows.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes }));
+  return rows.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes, tyreCompound: r.tyreCompound }));
 }
 
 async function exportIbtSession(rows: RawLapRow[], allRows: RawLapRow[], wanted: ReadonlySet<number>): Promise<SessionExport> {
@@ -1201,13 +1203,17 @@ async function restoreExportedLapTimings(imported: readonly ImportedLap[], expor
   }));
 }
 
-/** Portable identity has no timing source, so it comes from the archive metadata. */
-async function restoreMissingTimingSources(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {
+/** Portable identity has no timing source or tyre compound, so they come from the archive metadata. */
+async function restoreMissingLapDetails(imported: readonly ImportedLap[], exportedLaps: ManifestLap[]): Promise<void> {
   if (!Array.isArray(exportedLaps)) return;
   await withDatabaseWrite(() => db.transaction(async (tx) => {
     for (const lap of imported) {
       const matches = exportedLaps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
-      const timingSource = matches.length === 1 ? matches[0]!.timingSource : null;
+      if (matches.length !== 1) continue;
+      const { timingSource, tyreCompound } = matches[0]!;
+      if (typeof tyreCompound === "string") {
+        await tx.update(storedLaps).set({ tyreCompound }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.tyreCompound))).run();
+      }
       if (timingSource !== "native" && timingSource !== "derived-boundary") continue;
       await tx.update(storedLaps).set({ timingSource }).where(and(eq(storedLaps.id, lap.lapId), isNull(storedLaps.timingSource))).run();
     }
@@ -1219,7 +1225,7 @@ async function importPortableMember(bytes: Buffer, entry: ManifestEntry, identit
   const result = await importPortableCapture(bytes, identity, { gameId, carId: entry.carId, trackId: entry.trackId, ownership });
   try {
     for (const sessionId of result.sessionIds) await enqueueSessionCaptureSplit(sessionId);
-    await restoreMissingTimingSources(result.laps, entry.laps);
+    await restoreMissingLapDetails(result.laps, entry.laps);
     notifyOnlineSync();
   } finally {
     result.releaseSourceMutations();
