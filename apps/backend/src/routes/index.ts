@@ -52,6 +52,8 @@ import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
 import { raceEngineerAskRoutes } from "./race-engineer-ask-routes";
+import { createPaintShopRoutes } from "@raceiq/paint-shop/server";
+import { paintShopRuntimeAgent } from "../ai/agents";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const httpAccess = getHttpAccess();
@@ -100,6 +102,7 @@ const app = new Hono()
   .route("/", raceEngineerAskRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
+  .route("/", createPaintShopRoutes({ agent: paintShopRuntimeAgent }))
   .route("/", eventRoutes)
   .route("/", createSessionRoutes(isSessionIdentityInCatalog))
   .route("/", trackRoutes)

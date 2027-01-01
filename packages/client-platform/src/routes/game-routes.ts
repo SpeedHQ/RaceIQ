@@ -57,13 +57,14 @@ type TuneReviewSearch = {
   versionId?: number;
 };
 
-export type GameRouteFeature = "driver" | "experiments" | "leaderboard" | "raw" | "setups" | "strategy";
+export type GameRouteFeature = "driver" | "experiments" | "leaderboard" | "paint-shop" | "raw" | "setups" | "strategy";
 
 type LiveDashboard = "forza" | "f1" | "acc" | "iracing" | "lmu";
 const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   driver: ["fm23", "f125", "acc", "ac-evo", "iracing", "ams2"],
   experiments: ["f125", "acc", "ac-evo", "lmu"],
   leaderboard: ["ac-evo"],
+  "paint-shop": ["ac-evo"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   setups: ["fm23", "f125", "acc", "ac-evo", "lmu"],
   strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],

@@ -3165,6 +3165,21 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `UPDATE laps SET online_upload_blocked_reason=NULL WHERE online_upload_blocked_reason='legacy_request_ambiguous'`,
     ],
   },
+  {
+    version: 125,
+    name: "persist car paint designs and their images",
+    sql: [
+      `CREATE TABLE paint_designs (
+        id TEXT PRIMARY KEY, car_id TEXT NOT NULL, name TEXT NOT NULL, revision INTEGER NOT NULL,
+        document TEXT NOT NULL, undo TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX paint_designs_car_updated_idx ON paint_designs(car_id, updated_at)`,
+      `CREATE TABLE paint_assets (
+        id TEXT PRIMARY KEY, media_type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+        bytes BLOB NOT NULL, created_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

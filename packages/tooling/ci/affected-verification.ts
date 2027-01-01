@@ -15,6 +15,8 @@ const utilities = {
   telemetry: "ci:check-telemetry",
   raceEngineer: "ci:check-race-engineer",
 } as const;
+/** Packages whose journeys start their own server. */
+const isolatedPackages: string[] = independent.filter(([, server]) => server === "isolated").map(([project]) => project);
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
   build: browserTask("verify:build:impact"),
@@ -25,10 +27,10 @@ const jobs = {
 } as const;
 // The package graph selects every project: feature specs through their package, app specs through `client` and `@raceiq/backend`.
 const projectTasks = new Map<string, string>([
-  ["race-strategy", "@raceiq/race-strategy#test:e2e"],
+  ...isolatedPackages.map((name) => [name, `@raceiq/${name}#test:e2e`] as const),
   ...featureProjects.map((name) => [name, `@raceiq/${name}#test:e2e`] as const),
   ...[
-    ...independent.filter(([project]) => project !== "race-strategy").map(([project, server]) => [project, `browser:${server}`] as const),
+    ...independent.filter(([project]) => !isolatedPackages.includes(project)).map(([project, server]) => [project, `browser:${server}`] as const),
     ...[...seededAreaProjects, "seeded-routes"].map((name) => [name, `browser:${name}`] as const),
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);

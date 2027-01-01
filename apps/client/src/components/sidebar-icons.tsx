@@ -98,6 +98,14 @@ export const CarsIcon = icon(
   </>,
 );
 
+export const PaintShopIcon = icon(
+  <>
+    <rect className={FILL} x="4" y="3.5" width="14" height="6" rx="1.5" />
+    <path d="M18 6.5h2.5v5.5H12v3" />
+    <path className={FILL} d="M10.5 15h3v5.5h-3z" />
+  </>,
+);
+
 export const RawIcon = icon(
   <>
     <path d="M8 3.5H7a2 2 0 0 0-2 2V10a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4.5a2 2 0 0 0 2 2h1M16 20.5h1a2 2 0 0 0 2-2V14a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5.5a2 2 0 0 0-2-2h-1" />

@@ -4,6 +4,7 @@
 export const independentProjects = [
   { project: "tunes", serverSet: "tunes" },
   { project: "race-strategy", serverSet: "isolated" },
+  { project: "paint-shop", serverSet: "isolated" },
 ] as const;
 
 /** Packages whose E2E specs live in `packages/<name>/test/e2e` and run as their own project. */

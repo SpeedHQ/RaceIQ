@@ -1,0 +1,65 @@
+import type { UIMessage } from "ai";
+import { authenticatedFetch, createRpcClient } from "@raceiq/client-platform/rpc/client";
+import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
+import type { ChangeResult, PaintChange, PaintDesign, PaintError } from "../contracts";
+import type { PaintShopRoutes } from "../server";
+
+const api = createRpcClient<PaintShopRoutes>().api["paint-shop"];
+
+/** A request the server refused, with the contract's reason when it sent one. */
+export class PaintRequestError extends Error {
+  readonly status: number;
+  readonly failure: Partial<PaintError>;
+
+  constructor(status: number, failure: Partial<PaintError>) {
+    super(failure.error ?? `HTTP ${status}`);
+    this.status = status;
+    this.failure = failure;
+  }
+}
+
+interface PaintResponse { ok: boolean; status: number; json(): Promise<unknown> }
+
+async function refusal(response: PaintResponse): Promise<PaintRequestError> {
+  const failure = await response.json().catch(() => ({})) as Partial<PaintError>;
+  return new PaintRequestError(response.status, failure);
+}
+
+async function paintJson<T>(response: PaintResponse): Promise<T> {
+  if (!response.ok) throw await refusal(response);
+  return await response.json() as T;
+}
+
+const carModelUrl = (carId: string) => `/api/replay/evo-scene/car.glb?detail=full&carId=${encodeURIComponent(carId)}`;
+
+export async function loadCarModel(carId: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const response = await authenticatedFetch(carModelUrl(carId), { signal });
+  if (!response.ok) throw await refusal(response);
+  return response.arrayBuffer();
+}
+
+export const paintShopApi = {
+  listDesigns: async (carId: string, signal?: AbortSignal) =>
+    (await paintJson<{ designs: PaintDesign[] }>(await api.designs.$get({ query: { carId } }, { init: { signal } }))).designs,
+  createDesign: async (carId: string, name: string) => paintJson<PaintDesign>(await api.designs.$post({ json: { carId, name } })),
+  getDesign: async (id: string) => paintJson<PaintDesign>(await api.designs[":id"].$get({ param: { id } })),
+  deleteDesign: async (id: string) => {
+    const response = await api.designs[":id"].$delete({ param: { id } });
+    if (!response.ok) throw await refusal(response);
+  },
+  changeDesign: async (id: string, baseRevision: number, change: PaintChange) =>
+    paintJson<ChangeResult>(await api.designs[":id"].changes.$post({ param: { id }, json: { baseRevision, change } })),
+  uploadImage: async (file: File) => paintJson<{ assetId: string; width: number; height: number }>(await api.assets.$post({ form: { file } })),
+  loadImage: async (assetId: string) => {
+    const response = await api.assets[":id"].$get({ param: { id: assetId } });
+    if (!response.ok) throw await refusal(response);
+    return createImageBitmap(await response.blob());
+  },
+};
+
+export const paintChatUrl = (designId: string) => `/api/paint-shop/designs/${encodeURIComponent(designId)}/chat`;
+
+export async function fetchPaintChat(designId: string): Promise<UIMessage[]> {
+  const { messages } = await rpcJson<{ messages: UIMessage[] }>(await api.designs[":id"].chat.$get({ param: { id: designId } }));
+  return messages.filter((message) => message.role === "user" || message.role === "assistant");
+}

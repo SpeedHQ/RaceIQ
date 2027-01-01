@@ -1,0 +1,57 @@
+{
+  "name": "@raceiq/paint-shop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tailwind.css": "./tailwind.css",
+    "./ui": "./ui/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./server": "./server/index.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/paint-shop",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/paint-shop",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts paint-shop",
+    "test:e2e": "bun ../tooling/run-browser-verification.ts e2e --project=paint-shop"
+  },
+  "dependencies": {
+    "@assistant-ui/react": "0.15.46",
+    "@hono/zod-validator": "0.9.3",
+    "@mastra/core": "^1.91.0",
+    "@raceiq/assistant": "workspace:*",
+    "@raceiq/assistant-ui": "workspace:*",
+    "@raceiq/client-platform": "workspace:*",
+    "@raceiq/client-ui": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@tanstack/react-query": "^5.109.0",
+    "ai": "7.1.21",
+    "drizzle-orm": "^0.45.4",
+    "effect": "4.2.2",
+    "hono": "5.0.6",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-dom": "workspace:*",
+    "@tanstack/react-router": "^1.172.1",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
+  }
+}
