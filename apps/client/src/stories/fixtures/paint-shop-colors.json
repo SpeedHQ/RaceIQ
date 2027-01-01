@@ -1,0 +1,11 @@
+{
+  "stripe": "#f5f5f5",
+  "number": "#111111",
+  "plate": "#ffffff",
+  "text": "#ffffff",
+  "outline": "#111111",
+  "arrow": "#e0a100",
+  "body": "#b3121d",
+  "newerBody": "#14532d",
+  "image": "#888888"
+}

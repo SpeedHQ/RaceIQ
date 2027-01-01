@@ -7,6 +7,7 @@ import type { PaintChange, PaintDesign, PaintDocument, PaintLayer, SavedCar } fr
 import {
   AddLayerBar, BasePaintEditor, CarStageView, DesignPicker, LayerEditor, LayerList, NewDesignForm, PaintShopPage, PaintToolCall, type PaintShopSelection,
 } from "@raceiq/paint-shop/ui";
+import colors from "./fixtures/paint-shop-colors.json";
 import { useSettingsQueryClient } from "./settings-query-client";
 import { useStoryApi } from "./story-api";
 
@@ -14,19 +15,19 @@ const CAR = "ks_aston_martin_vantage_gt3_evo";
 const DESIGNS = "/api/paint-shop/designs";
 
 const stripe: PaintLayer = {
-  id: "stripe-1", kind: "stripe", name: "Centre stripe", color: "#f5f5f5", opacity: 1, finish: "gloss",
+  id: "stripe-1", kind: "stripe", name: "Centre stripe", color: colors.stripe, opacity: 1, finish: "gloss",
   placement: { side: "top", x: 0.5, y: 0.5, width: 1, height: 0.35, rotation: 0, mirror: "none" },
 };
 const number: PaintLayer = {
-  id: "number-1", kind: "number", name: "Door number", number: "27", color: "#111111", plate: "#ffffff", opacity: 1, finish: "gloss",
+  id: "number-1", kind: "number", name: "Door number", number: "27", color: colors.number, plate: colors.plate, opacity: 1, finish: "gloss",
   placement: { side: "left", x: 0.52, y: 0.4, width: 0.5, height: 0.5, rotation: 0, mirror: "readable" },
 };
 const text: PaintLayer = {
-  id: "text-1", kind: "text", name: "Sponsor", text: "RaceIQ", color: "#ffffff", outline: "#111111", opacity: 0.9, finish: "satin",
+  id: "text-1", kind: "text", name: "Sponsor", text: "RaceIQ", color: colors.text, outline: colors.outline, opacity: 0.9, finish: "satin",
   placement: { side: "left", x: 0.75, y: 0.5, width: 1.1, height: 0.22, rotation: 0, mirror: "readable" },
 };
 const shape: PaintLayer = {
-  id: "shape-1", kind: "shape", name: "Arrow", shape: "chevron", color: "#e0a100", opacity: 1, finish: "metallic",
+  id: "shape-1", kind: "shape", name: "Arrow", shape: "chevron", color: colors.arrow, opacity: 1, finish: "metallic",
   placement: { side: "right", x: 0.3, y: 0.35, width: 0.8, height: 0.4, rotation: 12, mirror: "exact" },
 };
 const image: PaintLayer = {
@@ -36,7 +37,7 @@ const image: PaintLayer = {
 
 const savedDesign = (layers: PaintLayer[], id = "design-1", name = "Team colours"): PaintDesign => ({
   id, carId: CAR, name, revision: 3, canUndo: true, updatedAt: "2026-01-01T00:00:00.000Z",
-  document: { base: { color: "#b3121d", finish: "gloss" }, layers },
+  document: { base: { color: colors.body, finish: "gloss" }, layers },
 });
 
 /** Shows the paint as flat blocks, because the real car comes from the installed game. */
@@ -52,7 +53,7 @@ const paintedBlocks: NonNullable<ComponentProps<typeof PaintShopPage>["createSta
       board.replaceChildren(...layers.map((layer) => {
         const block = document.createElement("div");
         block.className = "rounded px-4 py-2 font-semibold";
-        block.style.backgroundColor = layer.kind === "image" ? "#888888" : layer.color;
+        block.style.backgroundColor = layer.kind === "image" ? colors.image : layer.color;
         block.style.opacity = String(layer.opacity);
         block.textContent = layer.name;
         return block;
@@ -280,7 +281,7 @@ export const ExportRefused: Story = {
   },
 };
 
-const newerDesign = (): PaintDesign => ({ ...savedDesign([stripe]), revision: 9, document: { base: { color: "#14532d", finish: "matte" }, layers: [stripe] } });
+const newerDesign = (): PaintDesign => ({ ...savedDesign([stripe]), revision: 9, document: { base: { color: colors.newerBody, finish: "matte" }, layers: [stripe] } });
 export const ChangedElsewhere: Story = {
   render: page({ designs: [savedDesign([stripe, number])], change: () => Response.json({ error: "Stale", code: "stale_revision", design: newerDesign() }, { status: 409 }) }),
   play: async ({ canvas, userEvent }) => {
@@ -320,10 +321,10 @@ export const EditNumber: Story = {
 
 const baseChanged = fn();
 export const BasePaint: Story = {
-  render: part(<BasePaintEditor base={{ color: "#b3121d", finish: "gloss" }} onChange={baseChanged} onSettle={fn()} />),
+  render: part(<BasePaintEditor base={{ color: colors.body, finish: "gloss" }} onChange={baseChanged} onSettle={fn()} />),
   play: async ({ canvas, userEvent }) => {
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Finish" }), "matte");
-    await expect(baseChanged).toHaveBeenCalledWith({ color: "#b3121d", finish: "matte" });
+    await expect(baseChanged).toHaveBeenCalledWith({ color: colors.body, finish: "matte" });
   },
 };
 
