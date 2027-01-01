@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import type { ScreenRow, ScreenStandingsGame, ScreenStandingsSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
+
+initGameAdapters();
 
 const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
 const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
