@@ -93,7 +93,7 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
   const send = (path: string, method: string, body?: unknown) => Promise.resolve(app.request(`${ROUTE}${path}`, {
     method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   }));
-  const post = async (rows: ScreenRow[]) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows })).json() as Promise<{ capture: boolean }>;
+  const post = async (rows: ScreenRow[], laps?: string) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows, lapCount: laps ? { text: laps, confidence: 0.95 } : null })).json() as Promise<{ capture: boolean }>;
   let watched = 0;
   /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const watch = async (...boards: ScreenRow[][]) => {
@@ -159,6 +159,19 @@ test("the engineer knows the stops made in Forza, and says nothing about them in
   const evo = await race("ac-evo", 4);
   await evo.watch(acEvoBoard, acEvoBoard, acEvoBoard);
   expect(evo.ask("next").data).not.toHaveProperty("pitStops");
+});
+
+test("the lap counter on screen gives Forza a race length", async () => {
+  const { post, drive, pipeline } = await race("fm-2023", 9);
+  const status = () => answerEngineerQuery(pipeline.engineerSession, "get_race_status", {}, CONTEXT);
+  await drive();
+  expect(status()).toMatchObject({ data: { lap: 3, totalLaps: null, lapsRemaining: null } });
+  for (let count = 0; count < 2; count++) {
+    await drive();
+    await post(forzaBoard(), "3/13");
+  }
+  await drive();
+  expect(status()).toMatchObject({ data: { lap: 3, totalLaps: 13, lapsRemaining: 11 } });
 });
 
 test("the engineer says that a car on the board is out of the race", async () => {

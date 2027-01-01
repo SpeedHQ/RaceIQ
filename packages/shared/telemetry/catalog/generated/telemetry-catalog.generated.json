@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "3f077455c5b741cb8f72faa9f102939433ed21c443c3b0b9a7da58cedc86aba7"
+    "contentHash": "ea60c850e77d20f2bd8e5a11f321c02027ff7ca00f6a2a0a50b23fca83bd4aa1"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -181,6 +181,7 @@
         "diagnostics.regen-kw",
         "diagnostics.result-reason",
         "diagnostics.result-source",
+        "diagnostics.screen-total-laps",
         "diagnostics.sim-build-target",
         "diagnostics.sim-build-type",
         "diagnostics.sim-build-version",
@@ -11744,6 +11745,72 @@
       "valueType": "number",
       "dimensions": [
         "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "diagnostics.screen-total-laps",
+      "label": "Screen Total Laps",
+      "description": "Race length that RaceIQ read from the game screen; the game does not send it.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "packetFields": [
+        "screenTotalLaps"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -119550,8 +119617,8 @@
     ]
   },
   "coverage": {
-    "normalizedPacketFields": 152,
-    "semanticVariables": 926,
+    "normalizedPacketFields": 153,
+    "semanticVariables": 927,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,

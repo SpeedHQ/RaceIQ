@@ -34,6 +34,7 @@ pub enum CellText {
     Gap,
     ForzaPenalty,
     AcEvoPenalty,
+    LapCounter,
 }
 
 impl CellText {
@@ -44,6 +45,7 @@ impl CellText {
             Self::Gap => Some("+-0123456789.:"),
             Self::ForzaPenalty => Some("+0123456789. MIK"),
             Self::AcEvoPenalty => Some("+0123456789.sDT"),
+            Self::LapCounter => Some("0123456789/"),
         }
     }
 }

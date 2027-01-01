@@ -7,7 +7,7 @@ import {
   type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
-import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
+import { raceLap, raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -121,7 +121,7 @@ function statusOf({ live, packet, field }: LiveView): EngineerRaceStatus {
     sessionType: sessionTypeOf(packet),
     position: field.player?.position ?? positive(packet.RacePosition),
     classPosition: field.player?.classPosition ?? null,
-    lap: positive(packet.LapNumber),
+    lap: positive(raceLap(packet)),
     totalLaps: raceTotalLaps(packet),
     lapsRemaining: field.isRace === false ? null : live.pit?.raceLapsRemaining ?? null,
     timeRemainingS: raceTimeLeftSeconds(packet),
@@ -159,7 +159,7 @@ const planFor = ({ session }: LiveEngineerSession, plan: EngineerPlan | null): E
 
 function gapTo({ live, packet, field }: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
   const remaining = live.pit?.raceLapsRemaining ?? null;
-  const totalLaps = raceTotalLaps(packet) ?? (remaining === null ? null : packet.LapNumber + remaining - 1);
+  const totalLaps = raceTotalLaps(packet) ?? (remaining === null ? null : raceLap(packet) + remaining - 1);
   const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps, plan: planFor(live, plan) });
   const { id, name, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
   return {

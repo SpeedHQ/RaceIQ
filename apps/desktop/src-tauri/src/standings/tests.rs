@@ -224,6 +224,31 @@ fn recognizes_every_character_of_both_boards() {
 }
 
 #[test]
+fn the_lap_counter_keeps_its_distance_to_the_right_of_the_window() {
+    let area = |window| {
+        let area = Game::Forza.layout().lap_counter(window)?;
+        Some((area.x, area.y, area.width, area.height))
+    };
+    assert_eq!(area((1920, 1080)), Some((1425, 64, 137, 50)));
+    assert_eq!(area((3840, 2160)), Some((2850, 128, 274, 100)));
+    assert_eq!(area((2560, 1080)), Some((2065, 64, 137, 50)));
+    assert_eq!(area((300, 1080)), None);
+    assert_eq!(Game::AcEvo.layout().lap_counter((1920, 1080)), None);
+}
+
+#[test]
+fn reads_the_lap_counter() {
+    let Some(models) = models() else { return };
+    let count = Recognizer::open(&models)
+        .unwrap()
+        .lap_count(&fixture("forza-lap.png"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(count.text, "4/13");
+    assert!(count.confidence >= 0.8, "{}", count.confidence);
+}
+
+#[test]
 fn reads_dnf_in_a_gap_cell_and_keeps_the_other_gaps() {
     let Some(models) = models() else { return };
     let image = fixture("forza-dnf.png");
@@ -528,6 +553,7 @@ impl Screen for FakeScreen {
         let image = RgbImage::from_pixel(area.width, area.height, WHITE);
         Ok(Shot {
             image,
+            lap_counter: Some(RgbImage::from_pixel(1, 1, WHITE)),
             window,
             at: Instant::now(),
         })
@@ -537,6 +563,13 @@ impl Screen for FakeScreen {
 struct FakeReader;
 
 impl Reader for FakeReader {
+    fn lap_count(&mut self, _: &RgbImage) -> Result<Option<OcrText>, String> {
+        Ok(Some(OcrText {
+            text: "4/13".into(),
+            confidence: 0.5,
+        }))
+    }
+
     fn rows(&mut self, _: &Board) -> Result<Vec<Row>, String> {
         let text = |text: &str| {
             Some(OcrText {
@@ -704,6 +737,7 @@ fn each_check_is_two_reads_and_then_a_pause() {
                 "position": text("4"), "name": text("Test Driver"), "gap": text("+0.0"), "carNumber": null,
                 "gapColor": "green", "penalty": null, "pitStops": null, "offLap": null, "isPlayer": true,
             }],
+            "lapCount": text("4/13"),
         })
     );
 }

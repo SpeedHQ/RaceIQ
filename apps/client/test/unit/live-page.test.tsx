@@ -61,7 +61,7 @@ test("shows a delta only when the server names the lap it compares with", async 
 });
 
 test("offers the standings setup only for a game with a readable board, on the PC that can read it", async () => {
-  const button = () => screen.queryByRole("button", { name: new RegExp(`^${m.streaming_standings_title()}`) });
+  const button = () => screen.queryByRole("button", { name: new RegExp(`^${m.settings_ocr_title()}`) });
   const status = (state: string) => ({ "GET /api/live/screen-standings/status": () => ({ state, gameId: "ac-evo", latest: null }) });
   const statusCalls = (calls: ReturnType<typeof answerRequests>) => calls.filter(({ path }) => path.endsWith("/screen-standings/status")).length;
 
@@ -81,4 +81,14 @@ test("offers the standings setup only for a game with a readable board, on the P
   await openLive("f1-2025");
   expect(button()).toBeNull();
   expect(statusCalls(other)).toBe(0);
+});
+
+test("the header shows Forza's race length once the lap counter on screen is read", async () => {
+  await openLive("fm-2023");
+  const { view } = fakeForzaSemanticFixture;
+  const lap = (view.timing.lapNumber ?? 0) + 1;
+  receive(view, { pit: { raceLapsRemaining: 10, raceLapsRemainingSource: "laps" } as TelemetryState["pit"] });
+  expect(screen.getByText(`${lap}/${lap + 9}`)).toBeDefined();
+  receive(view, { pit: { raceLapsRemaining: null, raceLapsRemainingSource: null } as TelemetryState["pit"] });
+  expect(screen.queryByText(`${lap}/${lap + 9}`)).toBeNull();
 });

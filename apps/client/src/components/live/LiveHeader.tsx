@@ -26,7 +26,10 @@ export function LiveHeading({ view }: { view: LiveTelemetryView }) {
   const title = trackName || game.displayName;
   const { racePosition, timeLeftS } = view.timing;
   const lapNumber = view.timing.lapNumber === undefined ? undefined : view.timing.lapNumber + 1 - (game.telemetry.lapNumberBase ?? 1);
-  const totalLaps = view.simulator === "f1-2025" ? view.timing.totalLaps : undefined;
+  const { raceLapsRemaining, raceLapsRemainingSource } = useTelemetryStore((state) => state.pit) ?? {};
+  // Forza sends no race length, so it comes from the lap counter on screen through the pit estimate.
+  const screenTotalLaps = view.simulator === "fm-2023" && lapNumber !== undefined && raceLapsRemainingSource === "laps" && raceLapsRemaining ? lapNumber + raceLapsRemaining - 1 : undefined;
+  const totalLaps = view.simulator === "f1-2025" ? view.timing.totalLaps : screenTotalLaps;
   return (
     <>
       {/* One line high: a car name that does not fit wraps out of sight as a whole. */}

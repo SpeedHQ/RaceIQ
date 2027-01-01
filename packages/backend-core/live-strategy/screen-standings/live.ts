@@ -6,9 +6,11 @@ import {
   ScreenStandingsGameSchema,
   type ScreenStandings, type ScreenStandingsGame, type ScreenStandingsRead, type ScreenStandingsSettings,
 } from "@raceiq/shared/telemetry/live/screen-standings";
+import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { Deferred, Effect, Fiber } from "effect";
 import { isRaceSession } from "../race-session";
+import { LapCountTracker } from "./lap-count";
 import { READ_EXPIRES_MS, ScreenStandingsTracker } from "./tracker";
 import { validateScreenRead, type TelemetryGaps } from "./validate";
 
@@ -54,13 +56,14 @@ function latestPacket(packet: TelemetryPacket, atMs: number): LatestPacket {
     gameId,
     isLive: packet.IsRaceOn === 1 && packet.RacePosition > 0 && (gameId !== "ac-evo" || isRaceSession(packet) === true),
     position: packet.RacePosition,
-    lap: packet.LapNumber,
+    lap: raceLap(packet),
     atMs,
   };
 }
 
-const makesReadsStale = (previous: LatestPacket, next: LatestPacket): boolean =>
-  next.gameId !== previous.gameId || next.position !== previous.position || next.lap < previous.lap;
+const isAnotherRace = (previous: LatestPacket, next: LatestPacket): boolean => next.gameId !== previous.gameId || next.lap < previous.lap;
+
+const makesReadsStale = (previous: LatestPacket, next: LatestPacket): boolean => isAnotherRace(previous, next) || next.position !== previous.position;
 
 const needsNewRead = (previous: LatestPacket, next: LatestPacket): boolean =>
   next.gameId === previous.gameId && (next.position !== previous.position || next.lap > previous.lap);
@@ -68,6 +71,7 @@ const needsNewRead = (previous: LatestPacket, next: LatestPacket): boolean =>
 /** Board data of the live session. It lives on the thread of the telemetry pipeline, whose packets decide when to read. */
 export class LiveScreenStandings {
   private readonly tracker = new ScreenStandingsTracker();
+  private readonly lapCount = new LapCountTracker();
   private settings: ScreenStandingsSettings | null = null;
   private packet: LatestPacket | null = null;
   private telemetryGaps: TelemetryGaps = { ahead: null, behind: null };
@@ -101,6 +105,7 @@ export class LiveScreenStandings {
     const next = latestPacket(packet, this.deps.now());
     this.packet = next;
     if (previous && makesReadsStale(previous, next)) this.tracker.clear();
+    if (previous && isAnotherRace(previous, next)) this.lapCount.clear();
     const isOpen = this.refreshGate();
     if (isOpen && previous && needsNewRead(previous, next)) this.requestRead();
   }
@@ -120,6 +125,7 @@ export class LiveScreenStandings {
   /** A new session or stream; reads captured before it no longer count. */
   reset(): void {
     this.tracker.clear();
+    this.lapCount.clear();
     this.packet = null;
     this.telemetryGaps = { ahead: null, behind: null };
     this.refreshGate();
@@ -141,6 +147,7 @@ export class LiveScreenStandings {
     if (!isOpen) {
       this.readableAtMs = -Infinity;
       this.tracker.clear();
+      this.lapCount.clear();
       this.openRequest = null;
       this.settleQuestion();
     }
@@ -200,6 +207,7 @@ export class LiveScreenStandings {
     const capturedAtMs = this.deps.now() - read.capturedAgoMs;
     if (capturedAtMs < openedAtMs) return { capture };
     this.answerRequest(capturedAtMs);
+    if (read.lapCount) this.lapCount.add(read.lapCount, packet.lap);
     const validated = validateScreenRead(read, packet.position, this.telemetryGaps);
     if (validated) {
       this.tracker.add(validated, { gameId: read.gameId, playerPosition: packet.position, capturedAtMs });
@@ -222,6 +230,10 @@ export class LiveScreenStandings {
 
   get standings(): ScreenStandings | null {
     return this.refreshGate() ? this.tracker.standings(this.deps.now()) : null;
+  }
+
+  get totalLaps(): number | null {
+    return this.refreshGate() ? this.lapCount.totalLaps : null;
   }
 
   get penalties(): ScreenPenaltyReading[] {

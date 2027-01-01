@@ -15,6 +15,8 @@ Reading in the shell keeps images in the process that captured them. Checking in
 
 The driver places the board area in a native window over the running game, opened with **Edit window** in the dashboard. It exists only while editing. Capture, the native window and the loading of the text recognition library are the only parts that differ per operating system, so another system can be added without changing the rest.
 
+Forza Motorsport telemetry has no race length either, so the shell also reads the lap counter at the top right of the window. Its place is fixed, so the driver does not set it. The backend accepts the length when two reads agree and the current lap matches telemetry. It travels as `screenTotalLaps`, apart from the channels that games send.
+
 ## Alternatives
 
 - **Match digit shapes instead of using a model:** about 30 times faster in an early test, but it misread small text and cannot read names. The model is fast enough. [ADR 0039](0039-read-the-standings-board-when-it-matters.md) decides when to read.

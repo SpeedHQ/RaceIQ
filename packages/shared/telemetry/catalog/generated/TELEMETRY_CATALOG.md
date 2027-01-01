@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `4b37b78ed3cfdf33d56c569a372d3998a7777ff68fb19a8e98b287efc8a33db8`
-- Content SHA-256: `3f077455c5b741cb8f72faa9f102939433ed21c443c3b0b9a7da58cedc86aba7`
+- Content SHA-256: `ea60c850e77d20f2bd8e5a11f321c02027ff7ca00f6a2a0a50b23fca83bd4aa1`
 
 ## Coverage
 
@@ -150,6 +150,7 @@
 | `diagnostics.regen-kw` | Regen Kw | number | mass × length^2 × time^-3 | kW | scalar |  |  |  |
 | `diagnostics.result-reason` | Result Reason | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.result-source` | Result Source | number | unit:unitless | unitless | scalar |  |  |  |
+| `diagnostics.screen-total-laps` | Screen Total Laps | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.sim-build-target` | Build Target | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.sim-build-type` | Build Type | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.sim-build-version` | Simulator build version | string | dimensionless | text | scalar |  |  |  |

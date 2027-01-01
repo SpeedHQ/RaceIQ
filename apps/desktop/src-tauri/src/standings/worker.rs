@@ -245,7 +245,11 @@ where
             self.black_reads = 0;
         }
         let rows = self.rows(game, &region, &shot)?;
-        let read = Read::new(game, self.sequence, shot.at.elapsed(), rows);
+        let lap_count = match &shot.lap_counter {
+            Some(image) => self.load_reader()?.lap_count(image)?,
+            None => None,
+        };
+        let read = Read::new(game, self.sequence, shot.at.elapsed(), rows, lap_count);
         self.sequence += 1;
         if !self.client.post_read(&read).unwrap_or(false) {
             self.stop_live();

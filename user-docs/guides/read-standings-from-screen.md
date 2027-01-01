@@ -1,6 +1,6 @@
-# Read standings from the screen
+# Read the game screen (OCR)
 
-Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers. In Forza Motorsport it also reads how many pit stops each car has made. A car that the board marks as **DNF** is out of the race.
+Forza Motorsport and Assetto Corsa Evo do not send RaceIQ the names, gaps and penalties of all other cars. RaceIQ can read them from the standings board in the game, so the [Race Engineer](ask-the-race-engineer.md) can use them in his answers. In Forza Motorsport it also reads how many pit stops each car has made. A car that the board marks as **DNF** is out of the race. RaceIQ also reads the number of laps in the race from the lap counter at the top right of the game, which Forza Motorsport does not send. You do not have to place a box for it.
 
 RaceIQ reads the board on your PC and keeps no images. The setting is off until you turn it on, separately for each game.
 
@@ -15,15 +15,15 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 ## Turn it on
 
 1. Start a race, so that the board is on the screen.
-2. In RaceIQ on the same PC, open **Live** and select **Standings** at the top right.
-3. Turn on **Read standings from the screen**. A box appears over the game.
+2. In RaceIQ on the same PC, open **Live** and select **OCR** at the top right.
+3. Turn on **Read the game screen (OCR)**. A box appears over the game.
 4. In the game, drag the box over the board. Drag a corner to resize it, until the lines match the rows and columns.
 5. Compare the rows beside the box with the board. They update while you move the box. If a row is missing or wrong, move the box until it is right.
 6. Select **Save**. The box closes and RaceIQ starts to read the board.
 
 To move the box later, select **Edit window**. **Cancel** closes the box and keeps the area you saved before.
 
-The same setting is in **Settings** → **Games**, under your game. On the **Live** page, a green dot on **Standings** means that RaceIQ is reading the board. An orange dot means that it needs your help: select **Standings** to see why.
+The same setting is in **Settings** → **Games**, under your game. On the **Live** page, a green dot on **OCR** means that RaceIQ is reading the board. An orange dot means that it needs your help: select **OCR** to see why.
 
 You can also use the keyboard: the arrow keys move the box, Shift with the arrow keys resizes it, Enter saves and Esc cancels. **Reset** returns the box to the usual place for your game.
 

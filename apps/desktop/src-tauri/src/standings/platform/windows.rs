@@ -17,7 +17,7 @@ struct Windows;
 impl Screen for Windows {
     fn shot(&mut self, game: Game, region: Region) -> Result<Shot, Failure> {
         let window = capture::find_window(game).ok_or(Failure::WindowNotFound)?;
-        Ok(capture::capture(window, region)?)
+        Ok(capture::capture(window, game, region)?)
     }
 }
 

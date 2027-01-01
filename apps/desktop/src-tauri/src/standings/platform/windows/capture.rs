@@ -1,9 +1,10 @@
 //! Windows Graphics Capture of the game window's client area. Nothing is injected into the game.
 
 use crate::standings::canvas::Rect;
-use crate::standings::layout::{Game, Region};
+use crate::standings::layout::{Game, PixelArea, Region};
 use crate::standings::pixels::{to_rgb, PixelFormat};
 use crate::standings::platform::Shot;
+use image::RgbImage;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::time::{Duration, Instant};
 use windows::core::Interface;
@@ -141,6 +142,7 @@ fn is_on_hdr_monitor(window: Window) -> windows::core::Result<bool> {
 struct FrameCopier {
     window: Window,
     format: PixelFormat,
+    game: Game,
     region: Region,
     /// Taken by the first frame.
     reply: Option<SyncSender<Result<Shot, String>>>,
@@ -155,6 +157,27 @@ impl FrameCopier {
             .region
             .pixels(window)
             .ok_or("the board is outside the window")?;
+        let image = self.copy_area(frame, offset, area)?;
+        let lap_counter = self
+            .game
+            .layout()
+            .lap_counter(window)
+            .map(|area| self.copy_area(frame, offset, area))
+            .transpose()?;
+        Ok(Shot {
+            image,
+            lap_counter,
+            window,
+            at,
+        })
+    }
+
+    fn copy_area(
+        &self,
+        frame: &mut Frame,
+        offset: (u32, u32),
+        area: PixelArea,
+    ) -> Result<RgbImage, String> {
         let (left, top) = (offset.0 + area.x, offset.1 + area.y);
         let (right, bottom) = (left + area.width, top + area.height);
         if right > frame.width() || bottom > frame.height() {
@@ -164,15 +187,14 @@ impl FrameCopier {
             .buffer_crop(left, top, right, bottom)
             .map_err(|error| error.to_string())?;
         let row_pitch = buffer.row_pitch() as usize;
-        let image = to_rgb(
+        to_rgb(
             buffer.as_raw_buffer(),
             self.format,
             area.width,
             area.height,
             row_pitch,
         )
-        .ok_or("the captured frame is incomplete")?;
-        Ok(Shot { image, window, at })
+        .ok_or_else(|| "the captured frame is incomplete".to_owned())
     }
 }
 
@@ -207,7 +229,7 @@ fn wanted_format(window: Window) -> PixelFormat {
 
 /// Opens a capture session for one picture. Windows always sends a new session the window's current
 /// content first, even when the window does not change.
-pub fn capture(window: Window, region: Region) -> Result<Shot, String> {
+pub fn capture(window: Window, game: Game, region: Region) -> Result<Shot, String> {
     let format = wanted_format(window);
     let (reply, shot) = sync_channel(1);
     let settings = Settings::new(
@@ -224,6 +246,7 @@ pub fn capture(window: Window, region: Region) -> Result<Shot, String> {
         FrameCopier {
             window,
             format,
+            game,
             region,
             reply: Some(reply),
         },

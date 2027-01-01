@@ -3,6 +3,7 @@
 use super::colors::{self, GapColor};
 use super::layout::{Board, Cell, Column, Game};
 use super::recognize::{CellText, OcrText, Recognizer};
+use image::RgbImage;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -13,6 +14,8 @@ pub struct Read {
     sequence: u64,
     captured_ago_ms: u64,
     rows: Vec<Row>,
+    /// Such as `4/13`.
+    lap_count: Option<OcrText>,
 }
 
 impl Read {
@@ -21,6 +24,7 @@ impl Read {
         sequence: u64,
         captured_ago: std::time::Duration,
         rows: Vec<Row>,
+        lap_count: Option<OcrText>,
     ) -> Self {
         let captured_ago_ms = captured_ago.as_millis().try_into().unwrap_or(u64::MAX);
         Self {
@@ -29,6 +33,7 @@ impl Read {
             sequence,
             captured_ago_ms,
             rows,
+            lap_count,
         }
     }
 }
@@ -49,9 +54,15 @@ pub struct Row {
 
 pub trait Reader {
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String>;
+
+    fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String>;
 }
 
 impl Reader for Recognizer {
+    fn lap_count(&mut self, image: &RgbImage) -> Result<Option<OcrText>, String> {
+        self.read(image, CellText::LapCounter)
+    }
+
     fn rows(&mut self, board: &Board) -> Result<Vec<Row>, String> {
         let layout = board.game.layout();
         let columns = &layout.columns;

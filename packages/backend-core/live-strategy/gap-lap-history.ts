@@ -3,6 +3,7 @@ import { isCautionStatus } from "@raceiq/live-engineer-core/race-events/status";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { EngineerCatchEstimate } from "@raceiq/shared/racing/live/engineer-questions";
+import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import type { F1ExtendedData } from "@raceiq/shared/telemetry/f1-2025";
 import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { ScreenCar, ScreenPenalty, ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
@@ -672,7 +673,7 @@ export class GapLapHistory {
       changes: this.changes(target.id, relation),
       targetInPit: target.inPit === true,
       lapped: isLapped(field, target),
-      currentLap: field.lap,
+      currentLap: raceLap({ gameId: field.gameId, LapNumber: field.lap }),
       ...race,
     });
     return { gapS, bestLapDeltaS: null, catch: estimate, limitations: gapLimitations(field, target, gapS) };

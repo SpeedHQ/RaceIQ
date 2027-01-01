@@ -19,7 +19,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Driver Profile](guides/driver-profile.md) — see your strengths, what to work on and how you are improving.
 - [Spectate View](guides/spectate-view.md) — replay two laps side by side in 3D.
 - [Ask the Race Engineer](guides/ask-the-race-engineer.md) — ask about your race while you drive and hear a short answer.
-- [Read standings from the screen](guides/read-standings-from-screen.md) — give the Race Engineer names, gaps and penalties in Forza Motorsport and AC Evo.
+- [Read the game screen (OCR)](guides/read-standings-from-screen.md) — give the Race Engineer names, gaps and penalties in Forza Motorsport and AC Evo, and the race length in Forza Motorsport.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
 - [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.

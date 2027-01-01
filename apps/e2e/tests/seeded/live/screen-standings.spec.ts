@@ -61,7 +61,7 @@ test("a driver places the board area on the game and sees the cars RaceIQ reads"
         const adjusting = `Line up the box with the board in ${name}, then select Save in the game.`;
         await page.goto(`${server.baseURL}/settings/games`, { waitUntil: "domcontentloaded" });
         const game = page.getByRole("region", { name, exact: true });
-        const toggle = game.getByRole("switch", { name: "Read standings from the screen", exact: true });
+        const toggle = game.getByRole("switch", { name: "Read the game screen (OCR)", exact: true });
         await expect(toggle).toBeEnabled({ timeout: 30_000 });
         await expect(toggle).not.toBeChecked();
         expect(desktop.config?.capture).toBe(false);
@@ -98,9 +98,9 @@ test("a driver places the board area on the game and sees the cars RaceIQ reads"
         await expectPreview();
 
         await page.goto(`${server.baseURL}/live`, { waitUntil: "domcontentloaded" });
-        await page.getByRole("button", { name: "Standings: Reading the board.", exact: true }).click({ timeout: 30_000 });
-        const standings = page.getByRole("dialog", { name: "Standings", exact: true });
-        await expect(standings.getByRole("switch", { name: "Read standings from the screen", exact: true })).toBeChecked();
+        await page.getByRole("button", { name: "OCR: Reading the board.", exact: true }).click({ timeout: 30_000 });
+        const standings = page.getByRole("dialog", { name: "OCR", exact: true });
+        await expect(standings.getByRole("switch", { name: "Read the game screen (OCR)", exact: true })).toBeChecked();
         await expect(standings.getByRole("table", { name: "Cars read from the board" })).toBeVisible();
 
         await standings.getByRole("button", { name: "Edit window", exact: true }).click();

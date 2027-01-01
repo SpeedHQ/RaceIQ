@@ -62,6 +62,8 @@ export const ScreenStandingsReadSchema = z.object({
   capturedAgoMs: z.number().nonnegative(),
   /** Top to bottom. */
   rows: z.array(ScreenRowSchema).max(10),
+  /** The current lap and the race length, such as `4/13`; null when the game shows none. */
+  lapCount: OcrTextSchema.nullable(),
 });
 export type ScreenStandingsRead = z.infer<typeof ScreenStandingsReadSchema>;
 

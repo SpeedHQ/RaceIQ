@@ -26,6 +26,8 @@ use std::time::Instant;
 pub struct Shot {
     /// Only the pixels of the requested region.
     pub image: RgbImage,
+    /// The pixels of `Layout::lap_counter`.
+    pub lap_counter: Option<RgbImage>,
     /// Size of the game window's client area.
     pub window: (u32, u32),
     /// When this picture was on screen.

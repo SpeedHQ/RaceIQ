@@ -1,4 +1,4 @@
-import { ListOrdered } from "lucide-react";
+import { ScanText } from "lucide-react";
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@raceiq/client-ui/dialog";
@@ -25,16 +25,16 @@ function StandingsDialog({ gameId }: { gameId: ScreenStandingsGame }) {
   if (!status.data || state === null || state === "unsupported") return null;
   const dot = state === "reading" ? "bg-status-success" : NEEDS_DRIVER.has(state) ? "bg-status-warning" : null;
   const text = stateText(state, gameId);
-  const label = text ? `${m.streaming_standings_title()}: ${text}` : m.streaming_standings_title();
+  const label = text ? `${m.settings_ocr_title()}: ${text}` : m.settings_ocr_title();
   return (
     <Dialog>
       <DialogTrigger render={<Button type="button" variant="app-ghost" aria-label={label} title={label} className="h-[38px] !rounded-full bg-app-card px-4 text-app-text hover:bg-app-card-raised" />}>
-        <ListOrdered aria-hidden="true" />
-        <span className="@max-[1399px]/workspace:sr-only">{m.streaming_standings_title()}</span>
+        <ScanText aria-hidden="true" />
+        <span className="@max-[1399px]/workspace:sr-only">{m.settings_ocr_title()}</span>
         {dot && <span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />}
       </DialogTrigger>
       <DialogContent size="md">
-        <DialogHeader><DialogTitle>{m.streaming_standings_title()}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{m.settings_ocr_title()}</DialogTitle></DialogHeader>
         <ScreenStandingsControls gameId={gameId} gameName={tryGetGame(gameId)?.displayName ?? gameId} />
       </DialogContent>
     </Dialog>

@@ -43,7 +43,7 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
       drive(packet);
     }
   };
-  const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++ } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows });
+  const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++, laps = null as string | null } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows, lapCount: cell(laps) });
   let fed = 0;
   /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
   const feed = (...reads: ScreenRow[][]) => {
@@ -107,6 +107,31 @@ describe("Forza board", () => {
     const allOut = forza({ gap: "DNF" }, { gap: "DNF" });
     expect(feed(allOut, allOut, allOut, allOut)!.cars.map(({ position, didNotFinish }) => [position, didNotFinish])).toEqual([[8, true], [10, true]]);
     expect(live.state.unreadable).toBe(false);
+  });
+
+  test("takes the race length from the lap counter once two reads agree with each other and with the lap in telemetry", () => {
+    const { live, read, wait } = board("fm-2023", 9);
+    const length = (laps: string | null) => {
+      wait(250);
+      read(forza(), { laps });
+      return live.totalLaps;
+    };
+    // Telemetry reports lap 3, counted from 0, which the game shows as lap 4.
+    expect([length("4/13"), length("4/13")]).toEqual([null, 13]);
+    expect([length("4/18"), length(null), length("3/15"), length("3/15"), length("4/1"), length("413")]).toEqual([13, 13, 13, 13, 13, 13]);
+    expect([length("4/18"), length("4/18")]).toEqual([18, 18]);
+  });
+
+  test("a race that starts over does not keep the old length, and a new position does", () => {
+    const { live, read, wait, drive } = board("fm-2023", 9);
+    for (let count = 0; count < 2; count++) {
+      wait(250);
+      read(forza(), { laps: "4/13" });
+    }
+    drive({ RacePosition: 8 });
+    expect(live.totalLaps).toBe(13);
+    drive({ LapNumber: 0 });
+    expect(live.totalLaps).toBeNull();
   });
 
   test("E5: one read is not enough", () => {
