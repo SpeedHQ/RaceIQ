@@ -154,9 +154,9 @@ describe("paint images", () => {
     expect(placed).toMatchObject({ status: 200, body: { layer: { assetId } } });
   });
 
-  test("refuses other files, images over 8 MB and a request without a file", async () => {
+  test("refuses other files, images over 8 MB or 8192 pixels and a request without a file", async () => {
     const empty = app.request("/api/paint-shop/assets", { method: "POST", body: new FormData() });
-    const responses = [upload(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>")), upload(png(10, 10, 8 * 1024 * 1024 + 1)), upload(png(10, 10, 9 * 1024 * 1024)), empty];
+    const responses = [upload(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>")), upload(png(10, 10, 8 * 1024 * 1024 + 1)), upload(png(10, 10, 9 * 1024 * 1024)), upload(png(8193, 10)), empty];
     for (const response of await Promise.all(responses)) {
       expect([response.status, (await response.json() as { code: string }).code]).toEqual([422, "unsupported_image"]);
     }

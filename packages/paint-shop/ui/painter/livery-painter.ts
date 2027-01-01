@@ -112,6 +112,7 @@ export class LiveryPainter {
   private readonly screen: THREE.Mesh;
   private readonly camera = new THREE.Camera();
   private readonly pictures = new Map<string, Picture>();
+  private readonly frames = new WeakMap<PaintLayer, ReturnType<typeof paintFrames>>();
 
   constructor(renderer: THREE.WebGLRenderer, surface: PaintSurface, size = 4096) {
     this.renderer = renderer;
@@ -227,7 +228,7 @@ export class LiveryPainter {
     if (layer.kind !== "image") uniforms.color!.value.set(layer.color);
     uniforms.finish!.value.fromArray(FINISHES[layer.finish]);
     uniforms.opacity!.value = layer.opacity;
-    for (const frame of paintFrames(this.surface, layer)) {
+    for (const frame of this.framesOf(layer)) {
       uniforms.center!.value.fromArray(frame.center);
       uniforms.u!.value.fromArray(frame.u);
       uniforms.v!.value.fromArray(frame.v);
@@ -235,6 +236,13 @@ export class LiveryPainter {
       uniforms.size!.value.set(frame.width, frame.height, frame.depth);
       this.renderer.render(this.mesh, this.camera);
     }
+  }
+
+  /** A frame searches the whole car, and an edit replaces only the layer it changed. */
+  private framesOf(layer: PaintLayer): ReturnType<typeof paintFrames> {
+    const known = this.frames.get(layer) ?? paintFrames(this.surface, layer);
+    this.frames.set(layer, known);
+    return known;
   }
 
   private picture(layer: PaintLayer, image: CanvasImageSource | undefined): THREE.Texture | null {

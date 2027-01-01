@@ -42,21 +42,27 @@ async function startFakeModel() {
 }
 const closeServer = (server: Server) => new Promise<void>((accept) => { server.close(() => accept()); server.closeAllConnections(); });
 
-/** The strongest colour channel in the middle of the car, as the driver sees it. */
-async function carColor(stage: Locator): Promise<"red" | "green" | "blue" | "grey"> {
+/** The pure colours around the middle of the car's side, where it has a texture seam. */
+async function carColor(stage: Locator): Promise<string> {
   const shot = (await stage.screenshot()).toString("base64");
-  const [red, green, blue] = await stage.evaluate(async (_element, data) => {
+  const pixels = await stage.evaluate(async (_element, data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d")!;
-    context.drawImage(image, image.width / 2, image.height / 2, 8, 8, 0, 0, 1, 1);
-    return [...context.getImageData(0, 0, 1, 1).data];
-  }, shot) as [number, number, number];
-  const strongest = Math.max(red, green, blue);
-  if (strongest - Math.min(red, green, blue) < 40) return "grey";
-  return strongest === red ? "red" : strongest === green ? "green" : "blue";
+    context.drawImage(image, image.width / 2 - 8, image.height * 0.56 - 8, 16, 16, 0, 0, 16, 16);
+    return [...context.getImageData(0, 0, 16, 16).data];
+  }, shot);
+  const seen = new Set<string>();
+  for (let index = 0; index < pixels.length; index += 4) {
+    const channels = pixels.slice(index, index + 3);
+    const strongest = Math.max(...channels);
+    // Base paint leaking in at the seam mixes with the stripe instead of replacing it.
+    const pure = channels.filter((channel) => channel > strongest * 0.35).length === 1;
+    seen.add(pure ? ["red", "green", "blue"][channels.indexOf(strongest)]! : `mixed ${channels}`);
+  }
+  return [...seen].sort().join("+");
 }
 
 test("a driver paints a car by hand, asks the AI for a stripe and finds both after a restart", async ({ browser, playwright }, testInfo) => {

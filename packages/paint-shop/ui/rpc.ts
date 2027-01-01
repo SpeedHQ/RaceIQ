@@ -18,6 +18,15 @@ export class PaintRequestError extends Error {
   }
 }
 
+/** The server reads only the header, so a damaged picture must fail here instead of leaving an invisible layer. */
+async function requireReadable(file: File): Promise<void> {
+  try {
+    (await createImageBitmap(file)).close();
+  } catch {
+    throw new PaintRequestError(422, { code: "unsupported_image" });
+  }
+}
+
 interface PaintResponse { ok: boolean; status: number; json(): Promise<unknown> }
 
 async function refusal(response: PaintResponse): Promise<PaintRequestError> {
@@ -49,7 +58,10 @@ export const paintShopApi = {
   },
   changeDesign: async (id: string, baseRevision: number, change: PaintChange) =>
     paintJson<ChangeResult>(await api.designs[":id"].changes.$post({ param: { id }, json: { baseRevision, change } })),
-  uploadImage: async (file: File) => paintJson<{ assetId: string; width: number; height: number }>(await api.assets.$post({ form: { file } })),
+  uploadImage: async (file: File) => {
+    await requireReadable(file);
+    return paintJson<{ assetId: string; width: number; height: number }>(await api.assets.$post({ form: { file } }));
+  },
   loadImage: async (assetId: string) => {
     const response = await api.assets[":id"].$get({ param: { id: assetId } });
     if (!response.ok) throw await refusal(response);

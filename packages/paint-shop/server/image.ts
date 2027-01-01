@@ -42,12 +42,15 @@ function webpSize(bytes: Uint8Array, view: DataView): [number, number] | undefin
   return undefined;
 }
 
-/** The type and size of a PNG, JPEG or WebP, from its own header; undefined for anything else. */
+const MAX_IMAGE_SIDE = 8192;
+const usable = ([width, height]: [number, number]) => width > 0 && height > 0 && Math.max(width, height) <= MAX_IMAGE_SIDE;
+
+/** The type and size of a PNG, JPEG or WebP, from its own header; undefined for anything else or a side over 8192 pixels. */
 export function readImage(bytes: Uint8Array): PaintImage | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const readers = [["image/png", pngSize(view)], ["image/jpeg", jpegSize(view)], ["image/webp", webpSize(bytes, view)]] as const;
   for (const [mediaType, size] of readers) {
-    if (size?.[0] && size[1]) return { mediaType, width: size[0], height: size[1] };
+    if (size && usable(size)) return { mediaType, width: size[0], height: size[1] };
   }
   return undefined;
 }

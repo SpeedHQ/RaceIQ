@@ -19,6 +19,7 @@ import type { PaintDesign } from "../contracts";
 import type { PaintShopAgent } from "./agent/paint-shop-agent";
 import { PAINT_SHOP_TURN_KEY, type PaintShopTurn } from "./agent/tools";
 import type { PaintShop } from "./paint-shop";
+import { readDesign } from "./store";
 
 export const PaintChatBody = z.object({ messages: z.array(z.any()), voice: z.boolean().optional() });
 
@@ -29,7 +30,7 @@ interface ChatServices {
 }
 
 interface AgentStreamBoundary {
-  stream(messages: unknown[], options: { requestContext: RequestContext; memory: { thread: string; resource: string }; providerOptions: Record<string, unknown> }): Promise<unknown>;
+  stream(messages: unknown[], options: { requestContext: RequestContext; abortSignal: AbortSignal; memory: { thread: string; resource: string }; providerOptions: Record<string, unknown> }): Promise<unknown>;
 }
 
 const threadBase = (designId: string) => `paint-design-${designId}`;
@@ -42,7 +43,44 @@ const attempt = <T>(action: string, run: () => Promise<T>) => Effect.tryPromise(
   },
 });
 
+/** Turns still answering, so clearing a chat stops them before they write to it again. */
+const answering = new Map<string, Set<AbortController>>();
+
+function startTurn(designId: string): AbortController {
+  const turn = new AbortController();
+  answering.set(designId, (answering.get(designId) ?? new Set()).add(turn));
+  return turn;
+}
+
+async function endTurn(designId: string, turn: AbortController): Promise<void> {
+  const turns = answering.get(designId);
+  turns?.delete(turn);
+  if (!turns?.size) answering.delete(designId);
+  if (!turn.signal.aborted) return;
+  // The agent can save its last message after the abort, when the deleted design no longer has a route to clear it.
+  await Effect.runPromise(readDesign(designId).pipe(Effect.catch(() => Effect.option(deletePaintChat(designId)))));
+}
+
+/** Passes a response through and runs `end` once it is read to the end or dropped. */
+function endingWith(response: Response, end: () => Promise<void>): Response {
+  const reader = response.body!.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (!done) return controller.enqueue(value);
+      await end();
+      controller.close();
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+      await end();
+    },
+  });
+  return new Response(body, response);
+}
+
 export const deletePaintChat = (designId: string) => attempt("clear the chat", async () => {
+  answering.get(designId)?.forEach(turn => turn.abort());
   const base = threadBase(designId);
   const threads = new Set([base, ...(await listThreadGenerations(base)).map(({ threadId }) => threadId)]);
   for (const threadId of threads) await getChatMemory().deleteThread(threadId);
@@ -60,6 +98,7 @@ export function sendPaintChat(c: Context, design: PaintDesign, body: z.infer<typ
   const provider = settings.chatProvider;
   if (!provider) return Effect.succeed(c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400));
   const model = settings.chatModel || defaultModelFor(provider);
+  const answer = startTurn(design.id);
   return attempt("answer", async () => {
     await configureAiProviderEnvironment(provider, settings.localEndpoint || "http://localhost:1234/v1");
     const threadId = await resolveActiveThread(threadBase(design.id));
@@ -74,19 +113,22 @@ export function sendPaintChat(c: Context, design: PaintDesign, body: z.infer<typ
     if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, usage => subscriptionUsage.push(usage)), requestContext);
     const agentStream = await (agent as unknown as AgentStreamBoundary).stream(body.messages, {
       requestContext,
+      abortSignal: answer.signal,
       memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
       ...buildChatStreamOptions(provider, model, settings, body.voice),
     });
-    return streamAgentTurnResponse({
+    const response = streamAgentTurnResponse({
       agentStream: agentStream as never,
       originalMessages: body.messages,
       memory: getChatMemory(),
       threadId,
+      abortSignal: answer.signal,
       turnStartedAt: Date.now(),
       subscriptionUsage,
       diagnostic: { provider, model, operation: "paint-shop.stream", threadId, request: { systemPrompt, messages: body.messages } },
     });
-  }).pipe(Effect.match({
+    return endingWith(response, () => endTurn(design.id, answer));
+  }).pipe(Effect.tapError(() => Effect.promise(() => endTurn(design.id, answer))), Effect.match({
     onSuccess: response => response,
     onFailure: cause => {
       const recovery = provider === "chatgpt-subscription" ? chatGptRecoveryMessage(cause) : unsupportedOperationMessage(cause);

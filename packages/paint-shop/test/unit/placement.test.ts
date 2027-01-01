@@ -40,6 +40,12 @@ describe("paint placement", () => {
     expect(frames[0]!.n).toEqual([0, 0, -1]);
   });
 
+  test("a panel that only shows its back to the artwork stays unpainted", () => {
+    const normals = surface.normals.map((value, index) => (index < 18 ? -value : value));
+    expect(paintCoverage(surface, text({}))).toBe(1);
+    expect(paintCoverage({ ...surface, normals }, text({}))).toBe(0);
+  });
+
   test("x runs from the front of the car on both sides", () => {
     for (const side of ["left", "right", "top"]) {
       expect(paintFrames(surface, text({ side, x: 0.25 }))[0]!.center[0]).toBeCloseTo(LENGTH / 4);

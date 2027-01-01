@@ -58,7 +58,7 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   const scene = new THREE.Scene();
   const environment = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
-  const lighting = environment.fromScene(room, 0.04);
+  let lighting = environment.fromScene(room, 0.04);
   scene.environment = lighting.texture;
   scene.environmentIntensity = 0.7;
   scene.add(car);
@@ -82,8 +82,15 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   controls.maxDistance = length * 3;
 
   let frame = 0;
+  let shown: [PaintDocument, ReadonlyMap<string, CanvasImageSource> | undefined] | undefined;
+  let stale = false;
+  const paint = () => {
+    if (shown && stale) painter.paint(...shown);
+    stale = false;
+  };
   const draw = () => {
     frame = 0;
+    paint();
     renderer.render(scene, camera);
   };
   const redraw = () => { frame ||= requestAnimationFrame(draw); };
@@ -106,13 +113,14 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   };
   look("left");
 
-  let shown: [PaintDocument, ReadonlyMap<string, CanvasImageSource> | undefined] | undefined;
   const repaint = () => {
-    if (!shown) return;
-    painter.paint(...shown);
+    stale = true;
     redraw();
   };
   const restored = () => {
+    lighting.dispose();
+    lighting = environment.fromScene(room, 0.04);
+    scene.environment = lighting.texture;
     painter.restore();
     repaint();
   };
@@ -131,7 +139,10 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
       ray.setFromCamera(new THREE.Vector2((clientX - view.left) / view.width * 2 - 1, 1 - (clientY - view.top) / view.height * 2), camera);
       return ray.intersectObjects(painted, false)[0]?.point ?? null;
     },
-    readColor: () => painter.readColor(),
+    readColor() {
+      paint();
+      return painter.readColor();
+    },
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();
@@ -148,6 +159,8 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
       environment.dispose();
       room.dispose();
       renderer.dispose();
+      // The car file's own textures have no other owner; dropping the context frees them now.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };

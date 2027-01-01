@@ -1,6 +1,6 @@
 import { spyOn } from "bun:test";
 
-export interface ScriptedCall { name: string; args: Record<string, unknown> }
+interface ScriptedCall { name: string; args: Record<string, unknown> }
 /** Tool calls the model makes together, or its closing text. */
 type ScriptedStep = ScriptedCall[] | string;
 
@@ -19,12 +19,12 @@ function completion(step: ScriptedStep): Response {
 }
 
 /** Stands in for an OpenAI-compatible model that answers each request with the next step, and records what it received. */
-export function scriptModel(steps: ScriptedStep[]) {
+export function scriptModel(steps: (ScriptedStep | Promise<ScriptedStep>)[]) {
   const requests: ModelRequest[] = [];
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
     if (!init?.body) return new Response("", { status: 404 });
     requests.push(JSON.parse(String(init.body)) as ModelRequest);
-    return completion(steps[requests.length - 1] ?? "Done.");
+    return completion(await (steps[requests.length - 1] ?? "Done."));
   }) as typeof fetch);
   return { requests, restore: () => spy.mockRestore() };
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import { newDesign, postJson, readDesign, sendChange, sponsor, withGame } from "../support/paint-api";
-import { scriptModel, type ScriptedCall } from "../support/scripted-model";
+import { scriptModel } from "../support/scripted-model";
 
 const settings = { ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1" } as ReturnType<typeof settingsModule.loadSettings>;
 const app = withGame({ loadSettings: () => settings });
@@ -15,7 +15,7 @@ afterEach(() => {
   settingsSpy.mockRestore();
 });
 
-async function ask(designId: string, text: string, steps: (ScriptedCall[] | string)[]) {
+async function ask(designId: string, text: string, steps: Parameters<typeof scriptModel>[0]) {
   model = scriptModel(steps);
   const response = await postJson(app, `/designs/${designId}/chat`, { messages: [{ id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] }] });
   const stream = await response.text();
@@ -80,6 +80,17 @@ test("clearing the chat keeps the design, and deleting the design deletes its ch
   expect(await thread()).not.toBeNull();
   expect((await app.request(path, { method: "DELETE" })).status).toBe(204);
   expect(await thread()).toBeNull();
+});
+
+test("deleting a design while the AI answers leaves no chat behind", async () => {
+  const design = await newDesign(app);
+  const gate = Promise.withResolvers<string>();
+  const answer = ask(design.id, "Take your time", [gate.promise]);
+  while (!model?.requests.length) await Bun.sleep(5);
+  expect((await app.request(`/api/paint-shop/designs/${design.id}`, { method: "DELETE" })).status).toBe(204);
+  gate.resolve("Painted.");
+  await answer;
+  expect(await getChatMemory().getThreadById({ threadId: `paint-design-${design.id}` })).toBeNull();
 });
 
 test("without an AI provider the chat says so and manual edits still work", async () => {

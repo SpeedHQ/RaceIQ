@@ -33,6 +33,7 @@ export function useCarStage(carId: string | null, createStage: CreatePaintStage)
     load().catch((error: unknown) => finish({ status: error instanceof PaintRequestError && error.status === 404 ? "missing" : "failed" }));
     return () => {
       request.abort();
+      setLoaded(undefined);
       stage?.dispose();
     };
   }, [carId, host, createStage, attempt]);

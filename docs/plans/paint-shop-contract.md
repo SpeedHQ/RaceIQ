@@ -24,7 +24,7 @@ All routes are under `/api/paint-shop` and use Hono RPC. Errors are `PaintError`
 |`GET /designs/:id`||`PaintDesign`|404|
 |`DELETE /designs/:id`||204, also deletes its chat|404|
 |`POST /designs/:id/changes`|`ChangeRequestSchema`|`ChangeResult`|404, 409 `stale_revision` with the current `design`, 422|
-|`POST /assets`|multipart `file`, PNG, JPEG or WebP, 8 MB at most|201 `{ assetId, width, height }`|422 `unsupported_image`|
+|`POST /assets`|multipart `file`, PNG, JPEG or WebP, 8 MB and 8192 pixels a side at most|201 `{ assetId, width, height }`|422 `unsupported_image`|
 |`GET /assets/:id`||image bytes, immutable|404|
 |`GET, POST, DELETE /designs/:id/chat`|same message shapes as the race strategist chat|same as the race strategist chat|404|
 
@@ -69,4 +69,4 @@ Exactly eight: `get_design`, `list_zones`, `set_base_paint`, `add_layer`, `updat
 
 ## End-to-end scenario
 
-Owner: integration. One browser journey, `paint-shop`, with a small synthetic car GLB and a scripted model: open the page (P1), change the base colour and read the sheet (P2), ask for a stripe and see it (P3, P4), reload and find it again (P5). P7 to P9 and E1 to E7 are package tests through the real routes or the placement maths.
+Owner: integration. One browser journey, `paint-shop`, with a small synthetic car GLB and a scripted model: open the page (P1), change the base colour and read the sheet (P2), ask for a stripe and see it (P3, P4), restart and find it again (P5). The stripe crosses a texture seam mid-car, and the check reads the pixels on it (P7). P8, P9, E1 to E5 and E7 are package tests through the real routes or the placement maths. E6 needs a real graphics context, so it is checked by hand with `WEBGL_lose_context` on an installed car.

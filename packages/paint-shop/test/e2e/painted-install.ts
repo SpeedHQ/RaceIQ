@@ -6,25 +6,28 @@ const point = ([x, y, z]: readonly number[]) => Buffer.concat([x!, y!, z!].map((
 const MIN = [-1, 0, -2];
 const MAX = [1, 1, 2];
 
-/** Each face of the body: its outward axis, the two axes across it, and the direction it faces. */
-const FACES = [[0, 1, 2, -1], [0, 1, 2, 1], [1, 0, 2, 1], [1, 0, 2, -1], [2, 0, 1, -1], [2, 0, 1, 1]] as const;
+/** Each panel: its outward axis, the two axes across it, the direction it faces and its span along the second axis. Both sides split mid-car, so art there crosses a texture seam. */
+const PANELS = [
+  [0, 1, 2, -1, 0, 0.5], [0, 1, 2, -1, 0.5, 1], [0, 1, 2, 1, 0, 0.5], [0, 1, 2, 1, 0.5, 1],
+  [1, 0, 2, 1, 0, 1], [1, 0, 2, -1, 0, 1], [2, 0, 1, -1, 0, 1], [2, 0, 1, 1, 0, 1],
+] as const;
 
-/** A closed box in the game's axes, +Z forward, with one livery island per face. */
+/** A closed box in the game's axes, +Z forward, with one livery island per panel. */
 function paintedBody(): Buffer {
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  FACES.forEach(([axis, across, up, direction], face) => {
+  PANELS.forEach(([axis, across, up, direction, from, to], panel) => {
     const first = positions.length / 3;
     for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
       const corner = [0, 0, 0];
       corner[axis] = direction < 0 ? MIN[axis]! : MAX[axis]!;
       corner[across] = s ? MAX[across]! : MIN[across]!;
-      corner[up] = t ? MAX[up]! : MIN[up]!;
+      corner[up] = MIN[up]! + (MAX[up]! - MIN[up]!) * (t ? to : from);
       positions.push(...corner);
       normals.push(...[0, 1, 2].map((index) => (index === axis ? direction : 0)));
-      uvs.push((face % 3 + 0.05 + s * 0.9) / 3, (Math.floor(face / 3) + 0.05 + t * 0.9) / 2);
+      uvs.push((panel % 4 + 0.05 + s * 0.9) / 4, (Math.floor(panel / 4) + 0.05 + t * 0.9) / 2);
     }
     // Across and up span the face counter-clockwise only when they follow the axis order.
     const outward = (axis === 1 ? -1 : 1) === direction;
