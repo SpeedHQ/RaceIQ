@@ -224,7 +224,7 @@ export class LiveScreenStandings {
     if (validated) {
       this.tracker.add(validated, { gameId: read.gameId, playerPosition: packet.position, capturedAtMs });
       if (validated.readable) this.readableAtMs = capturedAtMs;
-      if (this.question && capturedAtMs >= this.question.atMs && this.tracker.isSettled) this.settleQuestion();
+      if (this.question && capturedAtMs >= this.question.atMs) this.settleQuestion();
     }
     return { capture };
   }

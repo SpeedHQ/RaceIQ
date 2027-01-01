@@ -1,3 +1,4 @@
+import { TrackCorridorIndex, type TrackEdges } from "../track-corridor";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import {
@@ -14,8 +15,7 @@ import type {
   RaceEventDraftV1,
   RaceEventV1,
   RaceEventDetectFunction,
-  RaceEventResultV1,
-} from "./contracts";
+  RaceEventResultV1, RaceEventContextV1 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
 import type { ScreenPenaltyReading, SpotterObservationV1 } from "./contracts";
 import { familyTrigger, supportedHandlers } from "./dispatch";
@@ -245,9 +245,23 @@ export class RaceEventDetector {
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
   private flagSectorScope: FlagSectorScope = "all";
+  private trackCorridor: TrackCorridorIndex | null = null;
   constructor(options: RaceEventDetectorOptions = {}) { this.options = options; }
   setFlagSectorScope(scope: FlagSectorScope): void {
     this.flagSectorScope = scope;
+  }
+
+  /** Without edges nothing that depends on them is called. */
+  setTrackCorridor(corridor: TrackEdges | null): void {
+    this.trackCorridor = corridor && TrackCorridorIndex.build(corridor.leftEdge, corridor.rightEdge);
+  }
+
+  private addOutsideTrack(frame: RaceEventFrame, context: RaceEventContextV1): void {
+    const x = frame.ok("motion.position-x");
+    const z = frame.ok("motion.position-z");
+    if (!this.trackCorridor || typeof x !== "number" || typeof z !== "number") return;
+    const outsideTrackM = this.trackCorridor.distanceOutside(x, z);
+    if (outsideTrackM !== null) context.outsideTrackM = outsideTrackM;
   }
 
   private startStream(key: string): void {
@@ -305,6 +319,7 @@ export class RaceEventDetector {
     if (radar) context.radar = radar;
     if (spotter) context.spotter = spotter;
     if (screenPenalties?.length) context.screenPenalties = screenPenalties;
+    this.addOutsideTrack(frame, context);
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

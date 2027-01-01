@@ -20,7 +20,7 @@ export interface ScreenPenaltyReading {
   /** Null when the board shows none. */
   penalty: ScreenPenalty | null;
 }
-export interface RaceEventContextV1 { screenPenalties?: readonly ScreenPenaltyReading[]; simulator: GameId; sessionActive: boolean; formation: boolean; caution: boolean; pit: boolean; spectating: boolean; distanceToPitEntryM?: number; gapTrend?: LiveGapTrendData | null; radar?: LiveRadarData | null; spotter?: SpotterObservationV1 | null; }
+export interface RaceEventContextV1 { screenPenalties?: readonly ScreenPenaltyReading[]; outsideTrackM?: number; simulator: GameId; sessionActive: boolean; formation: boolean; caution: boolean; pit: boolean; spectating: boolean; distanceToPitEntryM?: number; gapTrend?: LiveGapTrendData | null; radar?: LiveRadarData | null; spotter?: SpotterObservationV1 | null; }
 interface RaceEventLifecycleV1 { rearmed: readonly RaceEngineerEventFamily[]; stale: readonly RaceEngineerEventFamily[]; }
 export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; context: RaceEventContextV1; events: readonly RaceEventV1[]; semanticFrame: LiveResolvedSemanticFrame; lifecycle?: RaceEventLifecycleV1; }
 export type RaceEventResultV1 = RaceEventDraftV1 | readonly RaceEventDraftV1[] | null;

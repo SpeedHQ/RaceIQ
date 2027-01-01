@@ -8,7 +8,7 @@ import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from 
 import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
-  incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, standingsPenaltyFromScreen, trackCutFromLmuLimits, trackCutOnInvalidLap,
+  incidentLimitFromCount, paceLineupFromPaceRow, penaltyIssuedFromCode, penaltyIssuedFromCount, standingsPenaltyFromScreen, trackCutFromLmuLimits, trackCutFromTrackEdges, trackCutOnInvalidLap,
 } from "../../../src/race-events/detectors/race-control";
 import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromRainPercent, rainChangedFromWeatherType } from "../../../src/race-events/detectors/conditions";
 import { CALLOUTS, CALLOUT_AREAS, allNotBuilt, type AnyHandler, type CalloutEventId } from "../../../src/race-events/types";
@@ -446,6 +446,19 @@ const lmuTrackCutScenarios: Scenario[] = [
   silent("track-cut", [{ ms: 0, values: lmuLimits(0) }, { ms: 100, values: lmuLimits(3), context: { pit: true } }, { ms: 200, values: lmuLimits(3) }]),
 ];
 
+const ON_LAP_3: Values = { "motion.position-x": 0, "motion.position-z": 0, "timing.lap-number": 3 };
+const outsideBy = (ms: number, outsideTrackM: number, context = {}) => ({ ms, values: ON_LAP_3, context: { outsideTrackM, ...context } });
+const trackEdgeScenarios: Scenario[] = [
+  fire("track-cut", [
+    outsideBy(0, 0),
+    outsideBy(100, 2),
+    { ...outsideBy(400, 2), emits: [["track-cut", { lap: 3 }, ["motion.position-x", "motion.position-z", "timing.lap-number"]]] },
+    outsideBy(5000, 2),
+  ]),
+  silent("track-cut", [outsideBy(0, 0), outsideBy(100, 1.5), outsideBy(5000, 1.5)]),
+  silent("track-cut", [outsideBy(0, 0), outsideBy(100, 5, { pit: true }), outsideBy(5000, 5, { pit: true })]),
+];
+
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [tyreTemperatureFromCore, coreScenarios],
   [tyreTemperatureFromCoreAtMidLap, midLapScenarios],
@@ -456,6 +469,7 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [penaltyIssuedFromCount, penaltyCountScenarios],
   [trackCutOnInvalidLap, trackCutScenarios],
   [trackCutFromLmuLimits, lmuTrackCutScenarios],
+  [trackCutFromTrackEdges, trackEdgeScenarios],
   [flagChangeFromFlagStatus, statusFlagScenarios],
   [flagChangeFromFlagStatusInSession, statusFlagScenarios],
   [flagChangeFromSessionFlags, sessionFlagScenarios],

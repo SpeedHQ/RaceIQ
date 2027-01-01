@@ -15,14 +15,12 @@ use std::thread::{Builder, Thread};
 use std::time::{Duration, Instant};
 
 /// A night scene can be black for a moment; a blocked capture stays black.
-const BLACK_READS: u32 = 4;
+const BLACK_READS: u32 = 2;
 
 #[derive(Clone, Copy)]
 pub struct Timing {
-    /// From the start of one check to the next.
+    /// From the start of one read to the next.
     pub check: Duration,
-    /// Between the two reads of a check, so that one can confirm the other.
-    pub second_read: Duration,
     /// Between two live tests of an open editor, so that a moving box never causes more of them.
     pub live_test: Duration,
     /// Before asking for the config again after an error.
@@ -33,7 +31,6 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             check: Duration::from_secs(5),
-            second_read: Duration::from_millis(250),
             live_test: Duration::from_millis(500),
             retry: Duration::from_secs(2),
         }
@@ -83,11 +80,6 @@ pub struct Worker<S, R, E> {
     sequence: u64,
     read_request: Option<u64>,
     next_read: Instant,
-    next_check: Instant,
-    /// Whether the next read is the second one of a check.
-    is_confirming: bool,
-    /// Whether another check was requested during this one.
-    check_again: bool,
     black_reads: u32,
     /// The newest edit that was handled, also after its window closed.
     edit_id: Option<String>,
@@ -117,9 +109,6 @@ where
             sequence: 0,
             read_request: None,
             next_read: Instant::now(),
-            next_check: Instant::now(),
-            is_confirming: false,
-            check_again: false,
             black_reads: 0,
             edit_id: None,
             edit: None,
@@ -164,35 +153,12 @@ where
             if next_test.is_some_and(|at| at <= now) {
                 self.test();
             } else if next_read.is_some_and(|at| at <= now) {
-                self.continue_check();
+                self.read_live();
             } else if let Some(at) = next_read.into_iter().chain(next_test).min() {
                 std::thread::park_timeout(at - now);
             } else {
                 std::thread::park();
             }
-        }
-    }
-
-    fn start_check(&mut self) {
-        self.next_read = Instant::now();
-        self.is_confirming = false;
-        self.check_again = false;
-    }
-
-    fn continue_check(&mut self) {
-        let now = Instant::now();
-        if !self.is_confirming {
-            self.next_check = now + self.timing.check;
-        }
-        let was_read = self.read_live();
-        if was_read && !self.is_confirming {
-            self.is_confirming = true;
-            self.next_read = now + self.timing.second_read;
-        } else if self.check_again {
-            self.start_check();
-        } else {
-            self.is_confirming = false;
-            self.next_read = self.next_check;
         }
     }
 
@@ -211,10 +177,8 @@ where
         self.live = config.game_id.zip(areas).filter(|_| config.capture);
         let is_requested =
             self.read_request.replace(config.read_request) != Some(config.read_request);
-        if !was_live || (is_requested && !self.is_confirming) {
-            self.start_check();
-        } else if is_requested {
-            self.check_again = true;
+        if !was_live || is_requested {
+            self.next_read = Instant::now();
         }
         self.update_edit(config.edit);
         if self.live.is_none() {
@@ -226,16 +190,14 @@ where
         self.report_problem();
     }
 
-    /// Returns whether the board was read.
-    fn read_live(&mut self) -> bool {
+    fn read_live(&mut self) {
+        self.next_read = Instant::now() + self.timing.check;
         let Some((game, areas)) = self.live else {
-            return false;
+            return;
         };
         let result = self.try_read_live(game, areas);
-        let was_read = result.is_ok();
         self.settle(result);
         self.report_problem();
-        was_read
     }
 
     fn try_read_live(&mut self, game: Game, areas: Areas) -> Result<(), Failure> {

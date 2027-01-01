@@ -29,6 +29,8 @@ const detectedSource = (game: GameId, ids: readonly string[]): string => {
 
 const SOURCE_BY_GAME: Partial<Record<GameId, string>> = {
   "f1-2025": "gap-to-ahead", acc: "neighbour-ms", "ac-evo": "ac-evo-derived", iracing: "relative-gap", lmu: "lmu-native",
+  // Its gaps come from the board on the screen.
+  "fm-2023": "none",
 };
 const RADAR_GAMES: readonly GameId[] = ["acc", "f1-2025", "ac-evo", "iracing", "lmu"];
 

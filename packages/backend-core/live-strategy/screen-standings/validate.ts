@@ -1,10 +1,10 @@
 import type { OcrText, ScreenPenalty, ScreenRow, ScreenStandingsGame, ScreenStandingsRead } from "@raceiq/shared/telemetry/live/screen-standings";
 
-const GAP_CONFIDENCE = 0.8;
+/** One read decides, so an uncertain text is not used. */
+export const CELL_CONFIDENCE = 0.8;
 const POSITION_CONFIDENCE = 0.7;
-export const VOTE_CONFIDENCE = 0.6;
 const TELEMETRY_TOLERANCE_S = 0.5;
-export const ROUNDING = 1e-6;
+const ROUNDING = 1e-6;
 
 const FORZA_GAP = /^[+-]\d{1,3}\.\d$/;
 /** The sign is often lost at low resolution; the side comes from the color and the row's place. */
@@ -21,7 +21,7 @@ export type Side = "ahead" | "behind";
 /** Gaps from telemetry to the nearest car on each side. */
 export type TelemetryGaps = Readonly<Record<Side, number | null>>;
 
-export type PenaltyCell = { state: "empty" } | { state: "unreadable" } | { state: "read"; penalty: ScreenPenalty; confidence: number };
+export type PenaltyCell = { state: "empty" } | { state: "unreadable" } | { state: "read"; penalty: ScreenPenalty };
 
 export interface ValidatedCar {
   position: number;
@@ -61,18 +61,18 @@ function positionOf({ position }: ScreenRow): number | null {
 function penaltyOf(cell: OcrText | null, gameId: ScreenStandingsGame): PenaltyCell {
   if (!cell) return { state: "empty" };
   const { text, confidence } = cell;
-  if (confidence < VOTE_CONFIDENCE) return { state: "unreadable" };
+  if (confidence < CELL_CONFIDENCE) return { state: "unreadable" };
   const seconds = Number(TIME_PENALTY[gameId].exec(text)?.[1] ?? 0);
-  if (seconds > 0) return { state: "read", penalty: { kind: "time", seconds }, confidence };
-  if (gameId === "ac-evo") return text === "DT" ? { state: "read", penalty: { kind: "drive-through" }, confidence } : { state: "unreadable" };
+  if (seconds > 0) return { state: "read", penalty: { kind: "time", seconds } };
+  if (gameId === "ac-evo") return text === "DT" ? { state: "read", penalty: { kind: "drive-through" } } : { state: "unreadable" };
   const distance = DISTANCE_PENALTY.exec(text);
   if (!distance) return { state: "unreadable" };
-  return { state: "read", penalty: { kind: "distance", value: Number(distance[1]), unit: distance[2] === "MI" ? "mi" : "km" }, confidence };
+  return { state: "read", penalty: { kind: "distance", value: Number(distance[1]), unit: distance[2] === "MI" ? "mi" : "km" } };
 }
 
 function carOf({ row, position }: PlacedRow, side: Side, gapS: number | null, gameId: ScreenStandingsGame): ValidatedCar {
   const number = textOf(row.carNumber, POSITION_CONFIDENCE);
-  const gap = textOf(row.gap, GAP_CONFIDENCE);
+  const gap = textOf(row.gap, CELL_CONFIDENCE);
   return {
     position, side, gapS,
     didNotFinish: gap === null ? null : gap === DID_NOT_FINISH,
@@ -98,7 +98,7 @@ const isPlayerRowHidden = (rows: readonly ScreenRow[], player: PlacedRow): boole
   player.row.isPlayer === false || rows.some(({ isPlayer }, index) => isPlayer === true && index !== player.index);
 
 function forzaGap(gap: OcrText | null, side: Side): number | null {
-  const text = textOf(gap, GAP_CONFIDENCE);
+  const text = textOf(gap, CELL_CONFIDENCE);
   if (text === null || !FORZA_GAP.test(text)) return null;
   const value = Number(text.slice(1));
   return value === 0 || (text[0] === "+") === (side === "ahead") ? value : null;
@@ -122,7 +122,7 @@ function validateForza({ gameId, rows }: ScreenStandingsRead, placed: readonly P
 const SIDE_COLOR = { ahead: "green", behind: "red" } as const;
 
 function acEvoGap({ gap, gapColor }: ScreenRow, side: Side): number | null {
-  const text = textOf(gap, GAP_CONFIDENCE);
+  const text = textOf(gap, CELL_CONFIDENCE);
   if (text === null || !AC_EVO_GAP.test(text) || gapColor !== SIDE_COLOR[side]) return null;
   const sign = /^[+-]/.exec(text)?.[0];
   if (sign && sign !== (side === "ahead" ? "-" : "+")) return null;
@@ -150,7 +150,7 @@ function agreesWithTelemetry(cars: readonly ValidatedCar[], nearestPosition: num
 }
 
 function validateAcEvo({ gameId, rows }: ScreenStandingsRead, placed: readonly PlacedRow[], player: PlacedRow, telemetry: TelemetryGaps): ValidatedRead | null {
-  const playerGap = textOf(player.row.gap, GAP_CONFIDENCE);
+  const playerGap = textOf(player.row.gap, CELL_CONFIDENCE);
   if (player.row.isPlayer !== true || isPlayerRowHidden(rows, player)) return null;
   if (playerGap === null || !(AC_EVO_PLAYER_GAP.test(playerGap) || LAP_TIME.test(playerGap))) return null;
   const sideCars = (side: Side): ValidatedCar[] => {

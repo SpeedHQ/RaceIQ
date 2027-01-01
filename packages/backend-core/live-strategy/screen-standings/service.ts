@@ -129,7 +129,7 @@ export class ScreenStandingsService {
     if (!this.isReadLogged) {
       this.isReadLogged = true;
       const { sequence, capturedAgoMs, rows, lapCount, tire } = read;
-      console.log(`[OCR] First read: ${JSON.stringify({ sequence, capturedAgoMs, rows: rows.length, lapCount, tire, ...answer })}`);
+      console.log(`[OCR] First read: ${JSON.stringify({ sequence, capturedAgoMs, gaps: rows.map(({ gap }) => gap?.text ?? null), lapCount, tire, ...answer })}`);
     }
     return answer;
   }

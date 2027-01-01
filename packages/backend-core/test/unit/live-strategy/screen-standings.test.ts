@@ -48,11 +48,10 @@ function board(gameId: ScreenStandingsGame, position: number, settings = ON) {
     }
   };
   const read = (rows: ScreenRow[], { capturedAgoMs = 0, as = sequence++, laps = null as string | null, tire = null as string | null } = {}) => live.read({ version: 1, gameId, sequence: as, capturedAgoMs, rows, lapCount: cell(laps), tire: cell(tire) });
-  let fed = 0;
-  /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
+  /** One read every 5 seconds, as the shell posts them. */
   const feed = (...reads: ScreenRow[][]) => {
     for (const rows of reads) {
-      wait(fed++ % 2 === 0 ? 4_750 : 250);
+      wait(5_000);
       read(rows);
     }
     return live.standings;
@@ -72,25 +71,19 @@ describe("Forza board", () => {
     });
   });
 
-  test("counts pit stops once two reads agree, and keeps the count through an unclear read", () => {
+  test("counts pit stops from one read, however unsure, and keeps the count through an unclear one", () => {
     const { feed } = board("fm-2023", 9);
-    const shown = (ahead: string | null, me: string | null) => forza({ pitStops: ahead }).map((entry, index) => index === 2 ? { ...entry, pitStops: cell(me) } : entry);
-    const stops = (...reads: ScreenRow[][]) => {
-      const { playerPitStops, cars } = feed(...reads)!;
+    const shown = (ahead: string | null, me: string | null) => forza({ pitStops: ahead }).map((entry, index) => index === 2 ? { ...entry, pitStops: cell(me, 0.3) } : entry);
+    const stops = (rows: ScreenRow[]) => {
+      const { playerPitStops, cars } = feed(rows)!;
       return [playerPitStops, cars[0]!.pitStops, cars[1]!.pitStops];
     };
-    expect(stops(shown("0", "1"), shown("0", "1"))).toEqual([1, 0, null]);
-    expect(stops(shown("1", "1"))).toEqual([1, 0, null]);
+    expect(stops(shown("0", "1"))).toEqual([1, 0, null]);
     expect(stops(shown("1", "1"))).toEqual([1, 1, null]);
-    expect(stops(shown(null, "117"), shown(null, "117"))).toEqual([1, 1, null]);
+    expect(stops(shown(null, "117"))).toEqual([1, 1, null]);
   });
 
-  test("a stop count the reader was unsure of still counts when two reads agree", () => {
-    const rows = forza().map((entry) => ({ ...entry, pitStops: cell("0", 0.3) }));
-    expect(board("fm-2023", 9).feed(rows, rows)!.cars.map(({ pitStops }) => pitStops)).toEqual([0, 0]);
-  });
-
-  test("a car is out once two reads show DNF, and back in the race when a gap returns", () => {
+  test("a car is out once a read shows DNF, and back in the race when a gap returns", () => {
     const { feed } = board("fm-2023", 9);
     const behind = (...reads: ScreenRow[][]) => {
       const car = feed(...reads)?.cars.find(({ position }) => position === 10);
@@ -98,7 +91,6 @@ describe("Forza board", () => {
     };
     const out = forza({}, { gap: "DNF" });
     expect(behind(forza(), forza())).toEqual([false, 0.2]);
-    expect(behind(out)).toEqual([false, 0.2]);
     expect(behind(out)).toEqual([true, null]);
     expect(behind(forza({}, { gap: null }))).toEqual([true, null]);
     expect(behind(forza(), forza())).toEqual([false, 0.2]);
@@ -113,7 +105,7 @@ describe("Forza board", () => {
     expect(live.state.unreadable).toBe(false);
   });
 
-  test("takes the race length from the lap counter once two reads agree with each other and with the lap in telemetry", () => {
+  test("takes the race length from the lap counter once a read agrees with the lap in telemetry", () => {
     const { live, read, wait } = board("fm-2023", 9);
     const length = (laps: string | null) => {
       wait(250);
@@ -121,23 +113,23 @@ describe("Forza board", () => {
       return live.totalLaps;
     };
     // Telemetry reports lap 3, counted from 0, which the game shows as lap 4.
-    expect([length("4/13"), length("4/13")]).toEqual([null, 13]);
-    expect([length("4/18"), length(null), length("3/15"), length("3/15"), length("4/1"), length("413")]).toEqual([13, 13, 13, 13, 13, 13]);
-    expect([length("4/18"), length("4/18")]).toEqual([18, 18]);
+    expect(length("4/13")).toBe(13);
+    expect([length(null), length("3/15"), length("3/15"), length("4/1"), length("413")]).toEqual([13, 13, 13, 13, 13]);
+    expect(length("4/18")).toBe(18);
   });
 
-  test("practice gives the time left once two reads end at the same moment, and it runs on between checks", () => {
+  test("practice gives the time left, and it runs on between checks", () => {
     const { live, read, wait } = board("fm-2023", 9);
     const practice = (laps: string) => {
       wait(1_000);
       read([], { laps });
       return [live.state.isPractice, live.practiceTimeLeftS];
     };
-    expect([practice("12:20 7"), practice("12:20 4"), practice("12:19 4")]).toEqual([[false, null], [true, null], [true, 739]]);
+    expect([practice("12:20 7"), practice("12:20 4"), practice("12:19 4")]).toEqual([[false, null], [true, 740], [true, 739]]);
     wait(5_000);
     expect(live.practiceTimeLeftS).toBe(734);
-    expect([practice("2:13 4"), practice("4")]).toEqual([[true, 733], [true, 732]]);
-    expect([practice("1:02:20 4"), practice("1:02:19 4")]).toEqual([[true, 731], [true, 3_739]]);
+    expect([practice("2:13 4"), practice("4")]).toEqual([[true, 133], [true, 132]]);
+    expect([practice("1:02:20 4"), practice("1:02:19 4")]).toEqual([[true, 3_740], [true, 3_739]]);
     expect(practice("4/13")).toEqual([false, null]);
     practice("10:00 4");
     practice("9:59 4");
@@ -151,10 +143,8 @@ describe("Forza board", () => {
     drive({ CurrentRaceTime: 100 });
     const own = forza().map((entry, index) => index === 2 ? row({ position: "9", name: "Me", gap: "--", isPlayer: true, penalty: "0.500 MI" }) : entry);
     expect(live.recordedReading(frame)).toEqual({ totalLaps: null, tireCompound: null, penalty: null });
-    for (let reads = 0; reads < 2; reads++) {
-      wait(250, { CurrentRaceTime: 100 });
-      read(own, { laps: `${raceLap(frame)}/13`, tire: "S" });
-    }
+    wait(250, { CurrentRaceTime: 100 });
+    read(own, { laps: `${raceLap(frame)}/13`, tire: "S" });
     const penalty = { kind: "distance" as const, value: 0.5, unit: "mi" as const };
     expect(live.recordedReading(frame)).toEqual({ totalLaps: 13, tireCompound: "soft", penalty });
     expect(live.recordedReading({ ...frame, RacePosition: 8 })).toEqual({ totalLaps: 13, tireCompound: "soft", penalty: null });
@@ -165,15 +155,14 @@ describe("Forza board", () => {
     expect(live.recordedReading({ ...frame, LapNumber: 0 })).toEqual({ totalLaps: null, tireCompound: null, penalty: null });
   });
 
-  test("the tires change only after two reads show the same letter, and a pause forgets them", () => {
+  test("the tires change with one clear letter, and a pause forgets them", () => {
     const { live, read, wait, drive } = board("fm-2023", 9);
     const fitted = (tire: string | null) => {
       wait(250);
       read(forza(), { tire });
       return live.tireCompound;
     };
-    expect([fitted("M"), fitted("M"), fitted("H"), fitted("M"), fitted(null)]).toEqual([null, "medium", "medium", "medium", "medium"]);
-    expect([fitted("W"), fitted("W"), fitted("X"), fitted("S"), fitted("S")]).toEqual(["medium", "wet", "wet", "wet", "soft"]);
+    expect([fitted("M"), fitted(null), fitted("X"), fitted("W")]).toEqual(["medium", "medium", "medium", "wet"]);
     drive({ IsRaceOn: 0 });
     drive();
     expect(live.tireCompound).toBeNull();
@@ -181,18 +170,21 @@ describe("Forza board", () => {
 
   test("a race that starts over does not keep the old length, and a new position does", () => {
     const { live, read, wait, drive } = board("fm-2023", 9);
-    for (let count = 0; count < 2; count++) {
-      wait(250);
-      read(forza(), { laps: "4/13" });
-    }
+    wait(250);
+    read(forza(), { laps: "4/13" });
     drive({ RacePosition: 8 });
     expect(live.totalLaps).toBe(13);
     drive({ LapNumber: 0 });
     expect(live.totalLaps).toBeNull();
   });
 
-  test("E5: one read is not enough", () => {
-    expect(board("fm-2023", 9).feed(forza())).toBeNull();
+  test("E5: one read is enough, also for a gap far from the last one", () => {
+    const { feed, gap } = board("fm-2023", 9);
+    const gaps = ["+521.6", "+527.1", "+3.0"].map((value) => {
+      feed(forza({ gap: value }));
+      return gap(8);
+    });
+    expect(gaps).toEqual([521.6, 527.1, 3]);
   });
 
   test.each([["lost sign", "0.1"], ["lost decimal", "+01"], ["wrong side", "-0.1"], ["lapped car", "+1 LAP"], ["stray text", "+0.1s"]])("E3/E4: %s leaves only that side out", (_, gap) => {
@@ -223,45 +215,11 @@ describe("Forza board", () => {
     expect(board("fm-2023", 1).feed(rows, rows)!.cars.map(({ position, gapS }) => [position, gapS])).toEqual([[2, 1.4]]);
   });
 
-  test("E19: a misread is held and then dropped, and the last good gap stays", () => {
-    const { feed, gap } = board("fm-2023", 9);
-    feed(...["+3.0", "+3.0", "+3.0"].map((value) => forza({ gap: value })), forza({ gap: "+8.0" }));
-    expect(gap(8)).toBe(3);
-    feed(forza({ gap: "+3.1" }));
-    expect(gap(8)).toBe(3.1);
-  });
-
-  test("an outlier in either read of a pair is never shown, and good reads are used once two agree", () => {
-    const { feed, gap } = board("fm-2023", 9);
-    const shown = ["+3.0", "+3.0", "+8.0", "+3.1", "+3.1", "+8.0", "+3.2", "+3.2"].map((value) => {
-      feed(forza({ gap: value }));
-      return gap(8);
-    });
-    expect(shown).toEqual([null, 3, 3, 3, 3.1, 3.1, 3.1, 3.2]);
-  });
-
-  test("a gap closing fast is followed by every pair of reads", () => {
-    const { feed, gap } = board("fm-2023", 9);
-    for (let pair = 0; pair < 6; pair++) {
-      const value = 9 - pair;
-      feed(forza({ gap: `+${value.toFixed(1)}` }), forza({ gap: `+${(value - 0.1).toFixed(1)}` }));
-      expect(gap(8)).toBeCloseTo(value - 0.1, 5);
-    }
-  });
-
-  test("E20: a real jump is taken on the second agreeing read", () => {
-    const { feed, gap } = board("fm-2023", 9);
-    feed(...["+3.0", "+3.0", "+3.0", "+8.0"].map((value) => forza({ gap: value })));
-    expect(gap(8)).toBe(3);
-    feed(forza({ gap: "+8.2" }));
-    expect(gap(8)).toBe(8.2);
-  });
-
-  test("E21: a changed name replaces the old one after two reads", () => {
+  test("E21: a changed name replaces the old one at once", () => {
     const { feed } = board("fm-2023", 9);
-    feed(...Array.from({ length: 6 }, () => forza()), forza({ name: "New Newt" }));
+    feed(forza());
     expect(feed(forza({ name: null }))!.cars[0]!.name).toBe("Fast Fox");
-    expect(feed(forza({ name: "New Newt" }), forza({ name: "NewNewt" }))!.cars[0]!.name).toBe("New Newt");
+    expect(feed(forza({ name: "New Newt" }))!.cars[0]!.name).toBe("New Newt");
   });
 
   test("a distance penalty keeps its latest value and unit", () => {
@@ -382,18 +340,14 @@ describe("reading gate", () => {
     expect(live.standings).toBeNull();
   });
 
-  test("E10: late and repeated reads are ignored, and a restarted shell counts again", () => {
-    const { live, feed, read } = board("fm-2023", 9);
-    feed(forza());
-    read(forza(), { as: 0 });
-    expect(live.standings).not.toBeNull();
-    const other = board("fm-2023", 9);
-    other.read(forza(), { as: 7 });
-    other.read(forza(), { as: 7 });
-    other.read(forza(), { as: 6 });
-    expect(other.live.standings).toBeNull();
-    other.read(forza(), { as: 8 });
-    expect(other.live.standings).not.toBeNull();
+  test("E10: late and repeated reads are ignored", () => {
+    const { read, gap } = board("fm-2023", 9);
+    read(forza({ gap: "+1.0" }), { as: 7 });
+    read(forza({ gap: "+2.0" }), { as: 7 });
+    read(forza({ gap: "+3.0" }), { as: 6 });
+    expect(gap(8)).toBe(1);
+    read(forza({ gap: "+4.0" }), { as: 8 });
+    expect(gap(8)).toBe(4);
   });
 
   test("a gap in telemetry clears the cars even when nothing looked meanwhile", () => {
@@ -500,7 +454,7 @@ describe("a check at once", () => {
     return done;
   };
 
-  test("a question waits for a read captured after it, and for the second one when the first is held", async () => {
+  test("a question waits for a read captured after it", async () => {
     const { live, feed, read, wait, gap } = board("fm-2023", 9);
     feed(...["+3.0", "+3.0", "+3.0", "+3.0"].map((value) => forza({ gap: value })));
     live.questionAsked();
@@ -510,16 +464,6 @@ describe("a check at once", () => {
     expect(await isDone(steady)).toBe(false);
     read(forza({ gap: "+3.1" }));
     expect([await isDone(steady), gap(8)]).toEqual([true, 3.1]);
-
-    wait(4_000);
-    live.questionAsked();
-    const jumped = live.questionRead();
-    wait(100);
-    read(forza({ gap: "+8.0" }));
-    expect(await isDone(jumped)).toBe(false);
-    wait(500);
-    read(forza({ gap: "+8.1" }));
-    expect([await isDone(jumped), gap(8)]).toEqual([true, 8.1]);
   });
 
   test("a question waits one second at most, then uses what is still known", async () => {

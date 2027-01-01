@@ -994,9 +994,52 @@
       "group": "opponents",
       "games": {
         "fm-2023": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported"
+            },
+            "gap-ahead-growing": {
+              "status": "supported"
+            },
+            "gap-behind-closing": {
+              "status": "supported"
+            },
+            "gap-behind-growing": {
+              "status": "supported"
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported"
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported"
+            },
+            "gap-behind-still-closing": {
+              "status": "supported"
+            },
+            "gap-behind-still-growing": {
+              "status": "supported"
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported"
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported"
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported"
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported"
+            }
+          }
         },
         "f1-2025": {
           "status": "supported",
@@ -3867,9 +3910,21 @@
       "group": "race-control",
       "games": {
         "fm-2023": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "fm-2023 has no track-cut callout"
+          "status": "supported",
+          "source": "frame",
+          "method": "car centre stays outside the mapped track edges, once per lap",
+          "requires": [
+            "motion.position-x",
+            "motion.position-z",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "track-cut": {
+              "status": "supported"
+            }
+          }
         },
         "f1-2025": {
           "status": "not-built",

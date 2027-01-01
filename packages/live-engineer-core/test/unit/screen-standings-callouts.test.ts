@@ -101,15 +101,24 @@ test("a cleared, longer or different penalty is new, a shorter one is not", () =
 test("your time penalty is called with what was added, not with the total", () => {
   const step = race();
   const player = (seconds: number) => [car({ role: "player", position: 9, carKey: null, penalty: { kind: "time", seconds } })];
+  expect(step([car({ role: "player", position: 9, carKey: null, penalty: null })])).toEqual([]);
   expect(step(player(0.5))).toEqual([{ role: "player", kind: "time", seconds: 0.5 }]);
   expect(step(player(2.3))).toEqual([{ role: "player", kind: "time", seconds: 1.8 }]);
   expect(step(player(2.3))).toEqual([]);
   expect(step(player(1))).toEqual([]);
 });
 
+test("a penalty that you already had when reading starts is not called, and the next one is", () => {
+  const step = race();
+  const player = (seconds: number) => [car({ role: "player", position: 9, carKey: null, penalty: { kind: "time", seconds } })];
+  expect(step(player(2.5))).toEqual([]);
+  expect(step(player(4))).toEqual([{ role: "player", kind: "time", seconds: 1.5 }]);
+});
+
 test("a distance that counts down is called once, without its amount", () => {
   const step = race();
   const distance = (value: number) => [{ role: "player", position: 9, carKey: null, penalty: { kind: "distance", value, unit: "km" } }] as const;
+  step([{ ...distance(0.5)[0], penalty: null }]);
   expect(step([...distance(0.5)])).toEqual([{ role: "player", kind: "distance", seconds: null }]);
   expect(step([...distance(0.4)])).toEqual([]);
 });

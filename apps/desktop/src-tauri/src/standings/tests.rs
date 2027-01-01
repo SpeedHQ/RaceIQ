@@ -625,7 +625,6 @@ impl Reader for FakeReader {
 
 const QUICK: Timing = Timing {
     check: Duration::from_millis(40),
-    second_read: Duration::from_millis(5),
     live_test: Duration::from_millis(5),
     retry: Duration::from_millis(20),
 };
@@ -725,29 +724,19 @@ impl FakeBackend {
 }
 
 #[test]
-fn each_check_is_two_reads_and_then_a_pause() {
+fn each_check_is_one_read_and_then_a_pause() {
     let (backend, _) = open_backend();
     let screen = FakeScreen::default();
     let timing = Timing {
-        check: Duration::from_millis(400),
-        second_read: Duration::from_millis(50),
+        check: Duration::from_millis(200),
         ..QUICK
     };
     run_worker_with(timing, &backend, &screen, open_fake_reader, || {
-        backend.wait_for("POST reads", 4)
+        backend.wait_for("POST reads", 2)
     });
     let taken = screen.0.lock().unwrap().taken.clone();
     assert!(
-        taken[1] - taken[0] >= Duration::from_millis(45),
-        "{taken:?}"
-    );
-    assert!(
-        taken[2] - taken[0] >= Duration::from_millis(395),
-        "{taken:?}"
-    );
-    assert!(taken[2] - taken[1] > taken[1] - taken[0], "{taken:?}");
-    assert!(
-        taken[3] - taken[2] < Duration::from_millis(395),
+        taken[1] - taken[0] >= Duration::from_millis(195),
         "{taken:?}"
     );
 
@@ -757,7 +746,7 @@ fn each_check_is_two_reads_and_then_a_pause() {
             .iter()
             .map(|read| read["sequence"].as_u64().unwrap())
             .collect::<Vec<_>>(),
-        [0, 1, 2, 3]
+        [0, 1]
     );
     let captured_ago = reads[1]["capturedAgoMs"].clone();
     let text = |text: &str| json!({ "text": text, "confidence": 0.5 });
@@ -775,7 +764,7 @@ fn each_check_is_two_reads_and_then_a_pause() {
 }
 
 #[test]
-fn a_reply_that_closes_the_gate_cancels_the_second_read() {
+fn a_reply_that_closes_the_gate_stops_the_reads() {
     // The held config still says that the gate is open.
     let backend = FakeBackend::holding(Duration::from_secs(60), |request, _| match request {
         "POST reads" => json!({ "capture": false }),
@@ -790,7 +779,7 @@ fn a_reply_that_closes_the_gate_cancels_the_second_read() {
 }
 
 #[test]
-fn a_config_that_closes_the_gate_cancels_the_second_read() {
+fn a_config_that_closes_the_gate_stops_the_reads() {
     let backend = FakeBackend::start(|request, seen| {
         let was_read = seen.iter().any(|(name, _)| name == "POST reads");
         if request == "POST reads" {
@@ -801,8 +790,8 @@ fn a_config_that_closes_the_gate_cancels_the_second_read() {
     });
     let screen = FakeScreen::default();
     let timing = Timing {
-        second_read: Duration::from_millis(500),
-        ..ONE_CHECK
+        check: Duration::from_millis(500),
+        ..QUICK
     };
     run_worker_with(timing, &backend, &screen, open_fake_reader, || {
         backend.wait_for("POST reads", 1);
@@ -820,46 +809,20 @@ fn a_read_request_starts_a_check_at_once() {
         &FakeScreen::default(),
         open_fake_reader,
         || {
-            backend.wait_for("POST reads", 2);
+            backend.wait_for("POST reads", 1);
             backend.settle();
-            assert_eq!(backend.bodies("POST reads").len(), 2);
+            assert_eq!(backend.bodies("POST reads").len(), 1);
             read_request.store(8, Ordering::SeqCst);
-            backend.wait_for("POST reads", 4);
+            backend.wait_for("POST reads", 2);
             backend.settle();
         },
     );
-    assert_eq!(backend.bodies("POST reads").len(), 4);
+    assert_eq!(backend.bodies("POST reads").len(), 2);
     let configs = backend.bodies("GET config");
     assert_eq!(
         (&configs[0], &configs[1], configs.last()),
         (&Value::Null, &json!(7), Some(&json!(8)))
     );
-}
-
-#[test]
-fn requests_during_a_check_get_one_more_check() {
-    let (backend, read_request) = open_backend();
-    let timing = Timing {
-        second_read: Duration::from_millis(500),
-        ..ONE_CHECK
-    };
-    run_worker_with(
-        timing,
-        &backend,
-        &FakeScreen::default(),
-        open_fake_reader,
-        || {
-            backend.wait_for("POST reads", 1);
-            for request in [8, 9] {
-                read_request.store(request, Ordering::SeqCst);
-                backend.settle();
-            }
-            assert_eq!(backend.bodies("POST reads").len(), 1);
-            backend.wait_for("POST reads", 4);
-            backend.settle();
-        },
-    );
-    assert_eq!(backend.bodies("POST reads").len(), 4);
 }
 
 #[test]

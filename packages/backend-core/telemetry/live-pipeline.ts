@@ -923,6 +923,13 @@ export class LiveTelemetryPipeline {
     this._broadcastSessionLaps();
   }
 
+  private _setTrackEdges(gameId: GameId, trackIdentity: SessionState["trackId"]): void {
+    const boundary = gameId === "ac-evo" || gameId === "fm-2023" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
+    const corridor = boundary?.source === "track-data" ? boundary.corridor : null;
+    this._gapTrend.setTrackCorridor(gameId === "ac-evo" ? corridor : null);
+    this._raceEventDetector.setTrackCorridor(gameId === "fm-2023" ? corridor : null);
+  }
+
   /** Trackers keyed by track and car; rerun when the detector backfills an identity the session started without. */
   private async _resetTrackTrackers(session: SessionState): Promise<void> {
     const { gameId, trackId: trackIdentity, carId: carIdentity } = session;
@@ -936,8 +943,7 @@ export class LiveTelemetryPipeline {
     // A recording split restarts the trackers within the same session.
     if (!isSameRun) this._resetHistories();
     this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
-    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
-    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
+    this._setTrackEdges(gameId, trackIdentity);
     this.inputMarkerTracker.reset({ gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
   }
 

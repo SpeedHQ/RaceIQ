@@ -5,9 +5,9 @@ status: accepted
 
 RaceIQ reads the in-game standings board of Forza Motorsport and AC Evo from the screen ([ADR 0038](0038-read-standings-from-the-screen.md)). Reading twice a second kept the capture open and a processor core partly busy for the whole race, although gaps change little within a few seconds. Reading only on a slow timer makes callouts and answers late.
 
-While the reading conditions hold, the desktop app reads the board twice every 5 seconds, a quarter of a second apart, and closes the capture in between. RaceIQ also reads the board at once when the player's position changes, when a new lap starts, and when the driver asks the engineer a question.
+While the reading conditions hold, the desktop app reads the board once every 5 seconds and closes the capture in between. RaceIQ also reads the board at once when the player's position changes, when a new lap starts, and when the driver asks the engineer a question.
 
-- **Two reads for each check:** one read can confirm the other, so names, penalties and unusual gaps do not wait another 5 seconds.
+- **One read decides:** a confident text in the right format is used at once. Until 1 January 2027 a second read had to confirm the first, which dropped the gaps whenever they changed quickly, for example with the player's car off the track. A misread that passes the checks is now shown until the next read. Only the end of a penalty needs two empty reads, so that one missed text never repeats the callout.
 - **Backend decides when to read at once:** it has the telemetry and the driver's question. The desktop app holds a config request open, so the signal arrives without a delay and without fast polling.
 - **Callouts are decided when a read arrives.** A spoken gap comes from the read that caused the callout.
 

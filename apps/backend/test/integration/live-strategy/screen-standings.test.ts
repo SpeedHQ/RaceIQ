@@ -94,12 +94,10 @@ async function race(gameId: ScreenStandingsGame, position: number, isEnabled = t
     method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   }));
   const post = async (rows: ScreenRow[], laps?: string, tire?: string) => (await send("/reads", "POST", { version: 1, gameId, sequence: sequence++, capturedAgoMs: 0, rows, lapCount: laps ? { text: laps, confidence: 0.95 } : null, tire: tire ? { text: tire, confidence: 0.95 } : null })).json() as Promise<{ capture: boolean }>;
-  let watched = 0;
-  /** Two reads a quarter of a second apart every 5 seconds, as the shell posts them. */
+  /** One read every 5 seconds, as the shell posts them. */
   const watch = async (...boards: ScreenRow[][]) => {
     for (const rows of boards) {
-      const packets = watched++ % 2 === 0 ? 45 : 5;
-      for (let packet = 0; packet < packets; packet++) await drive();
+      for (let packet = 0; packet < 50; packet++) await drive();
       await post(rows);
     }
   };
@@ -132,7 +130,7 @@ test("A1: Forza answers both gaps with names once the board is read", async () =
 
 test("A4: a closing Forza gap is reported as closing by the live pipeline", async () => {
   const { watch, pipeline } = await race("fm-2023", 9);
-  await watch(...Array.from({ length: 32 }, (_, index) => forzaBoard(`+${(5 - Math.floor(index / 2) * 5 * 0.02).toFixed(1)}`)));
+  await watch(...Array.from({ length: 16 }, (_, index) => forzaBoard(`+${(5 - index * 5 * 0.02).toFixed(1)}`)));
   expect(pipeline.engineerSession!.history.latest!.gapTrend!.ahead).toMatchObject({ carId: "screen:8", direction: "closing" });
   expect(pipeline.engineerSession!.history.latest!.gapTrend!.behind).toMatchObject({ direction: "stable" });
 });

@@ -11,6 +11,8 @@
 - After an update, RaceIQ shows once what changed since your last version.
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are now available, and car classes show their in-game names.
 - The setup wizard asks which games you play, and RaceIQ downloads track maps and car images only for those games, so the installer is smaller. The first launch after each app update downloads them again; see the progress in **Settings → Updates**.
+- Race Engineer: in Forza Motorsport, with **Read the game screen (OCR)** on, he now tells you when the gap to the car ahead or behind shrinks or grows.
+- Race Engineer: in Forza Motorsport, he now tells you when you leave the track, once per lap, on tracks where RaceIQ knows the track edges.
 - Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.
 - On the **Tracks** page, your best lap time is now above the map, and **Review best lap** and **Open track** are at the top right of the card.
 - The **Tracks** page and each track's own page now show the track from above behind the map, for Assetto Corsa EVO, F1 25, Forza Motorsport and Le Mans Ultimate.

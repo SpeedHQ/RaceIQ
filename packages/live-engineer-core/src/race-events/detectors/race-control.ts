@@ -49,7 +49,8 @@ export const penaltyIssuedFromCount = defineHandler({
 });
 
 interface CalledPenalty { carKey: string | null; position: number; penalty: ScreenPenalty }
-interface StandingsPenaltyState { player: ScreenPenalty | null; cars: CalledPenalty[]; playerPosition?: number }
+/** `player` is undefined until the first reading: a penalty that is already there when reading starts is not news. */
+interface StandingsPenaltyState { player: ScreenPenalty | null | undefined; cars: CalledPenalty[]; playerPosition?: number }
 
 /** A distance counts down while it is served, so only its appearance is news. */
 const isNewPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): boolean =>
@@ -87,7 +88,7 @@ const rememberPenalty = (state: StandingsPenaltyState, reading: ScreenPenaltyRea
   if (role === "player") {
     const called = state.player;
     state.player = penalty;
-    return penalty !== null && isNewPenalty(called, penalty) ? addedPenalty(called, penalty) : null;
+    return called !== undefined && penalty !== null && isNewPenalty(called, penalty) ? addedPenalty(called, penalty) : null;
   }
   const called = calledCar(state.cars, reading);
   if (penalty === null) {
@@ -107,7 +108,7 @@ export const standingsPenaltyFromScreen = defineHandler({
   event: "standings-penalty", method: "new penalty on the in-game standings read from the screen",
   requires: ["race.race-position"], readiness: [], optional: [], source: "screen-standings",
   emits: ["standings-penalty"],
-  createState: (): StandingsPenaltyState => ({ player: null, cars: [] }),
+  createState: (): StandingsPenaltyState => ({ player: undefined, cars: [] }),
   run({ frame, context }, state, emit) {
     followOvertake(state, frame.ok("race.race-position"));
     for (const reading of context.screenPenalties ?? []) {
@@ -229,6 +230,39 @@ export const trackCutOnInvalidLap = defineHandler({
     if (sessionTimeMs - state.invalidSinceMs < TRACK_CUT_SETTLE_MS) return;
     state.clean = false;
     emit("track-cut", { lap }, ["timing.current-lap-valid", "timing.lap-number"]);
+  },
+});
+
+/** About half a car's width plus the error of the track data, so that a wide line over a kerb is not a cut. */
+const TRACK_EDGE_MARGIN_M = 1.5;
+/** The edges have single wrong points. */
+const TRACK_EDGE_SETTLE_MS = 300;
+
+interface TrackEdgeState { lap?: unknown; reported: boolean; wasOnTrack: boolean; outsideSinceMs?: number }
+
+const isOutsideTrack = ({ outsideTrackM = 0, pit, formation }: { outsideTrackM?: number; pit: boolean; formation: boolean }): boolean =>
+  outsideTrackM > TRACK_EDGE_MARGIN_M && !pit && !formation;
+
+export const trackCutFromTrackEdges = defineHandler({
+  event: "track-cut", method: "car centre stays outside the mapped track edges, once per lap",
+  requires: ["motion.position-x", "motion.position-z", "timing.lap-number"], readiness: [], optional: [], gate: "any",
+  emits: ["track-cut"],
+  createState: (): TrackEdgeState => ({ reported: false, wasOnTrack: false }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const lap = frame.ok("timing.lap-number");
+    const hasPosition = finite(frame.ok("motion.position-x")) && finite(frame.ok("motion.position-z"));
+    if (lap !== state.lap) Object.assign(state, { lap, reported: false });
+    if (context.outsideTrackM === 0) state.wasOnTrack = true;
+    if (!hasPosition || !isOutsideTrack(context)) {
+      state.outsideSinceMs = undefined;
+      return;
+    }
+    state.outsideSinceMs ??= sessionTimeMs;
+    const isSettled = sessionTimeMs - state.outsideSinceMs >= TRACK_EDGE_SETTLE_MS;
+    if (!isSettled || !state.wasOnTrack || state.reported || !finite(lap)) return;
+    state.reported = true;
+    state.wasOnTrack = false;
+    emit("track-cut", { lap }, ["motion.position-x", "motion.position-z", "timing.lap-number"]);
   },
 });
 
