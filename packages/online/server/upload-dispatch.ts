@@ -4,7 +4,7 @@ import type { OnlineError } from "../contracts/index";
 import { OnlineAdapterError, type OnlineFailureCode } from "./adapter-error";
 import { getOnlineRecordingError, isUploadOpen, MAX_ONLINE_UPLOAD_BYTES, type PreparedOnlineLapUpload } from "./payload";
 import type { SendLapInput, SendLapResult } from "./send-lap";
-import type { WorkerUpload } from "./worker-api";
+import type { Upload } from "@speedhq/live-client";
 
 export interface OnlineUploadContext { accountId: string; accountEpoch: string; revision: number }
 interface OnlineUploadDispatchPort {
@@ -29,7 +29,7 @@ export interface OnlineUploadRow {
   retryAfter: string | null;
 }
 type OnlineUploadOutcome =
-  | { result: "success"; remoteJobId: string; server: WorkerUpload; nextCheckAt: string | null }
+  | { result: "success"; remoteJobId: string; server: Upload; nextCheckAt: string | null }
   | { result: "not_ranked" | "recording_too_large" | "mode_not_allowed" };
 export interface OnlineUploadStorage {
   readOnlineLapUpload(lapId: number): Promise<OnlineUploadRow | null>;

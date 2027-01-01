@@ -248,13 +248,12 @@ function leaderboardServer() {
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const { pathname } = new URL(request.url);
     requests.push(`${request.method} ${pathname}`);
-    if (request.method === "PUT") return new Response(null, { status: failFile ? 503 : 200 });
     if (pathname === "/v1/uploads") {
       const { idempotencyKey } = await request.json() as { idempotencyKey: string };
       const upload = uploads.get(idempotencyKey) ?? { id: crypto.randomUUID(), status: "reserved", reason: null, rank: null };
       uploads.set(idempotencyKey, upload);
       return Response.json(upload.status !== "reserved" ? upload
-        : { id: upload.id, status: "reserved", uploadUrl: new URL(`/files/${upload.id}`, request.url).href, headers: {}, expiresAt: "2099-01-01T00:00:00Z" });
+        : { id: upload.id, status: "reserved", expiresAt: "2099-01-01T00:00:00Z" });
     }
     const upload = [...uploads.values()].find(({ id }) => pathname.includes(id));
     if (!upload) return Response.json({ error: "not_found", message: "There is no such lap." }, { status: 404 });
@@ -262,7 +261,10 @@ function leaderboardServer() {
       uploads.delete([...uploads].find(([, value]) => value === upload)![0]);
       return new Response(null, { status: 204 });
     }
-    if (pathname.endsWith("/complete")) upload.status = "waiting";
+    if (request.method === "PUT") {
+      if (failFile) return new Response(null, { status: 503 });
+      upload.status = "waiting";
+    }
     return Response.json(upload);
   } });
   return {
@@ -279,7 +281,7 @@ function uploadRuntime(server: ReturnType<typeof leaderboardServer>, accountId: 
   const dispatch = createOnlineUploadDispatcher({
     getContext: async () => context,
     isAuthorized: () => true,
-    sendLap: (input) => Effect.runPromise(sendLap(server.api, "token", input)),
+    sendLap: (input) => Effect.runPromise(sendLap(server.api, "token", input, accountId)),
     async prepareRecording(lapId) {
       const lap = (await readOnlineLapUpload(lapId))!;
       return { gameId: "ac-evo", trackId: lap.trackId, carId: lap.carId, lapId, lapTimeMs: lap.lapTimeMs, ownerUserId: accountId, lapGuid: lap.lapGuid,

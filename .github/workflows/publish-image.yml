@@ -80,3 +80,5 @@ jobs:
             type=manifest,org.opencontainers.image.description=RaceIQ Linux container for telemetry dashboards, lap analysis, catalogue, imports, and UDP telemetry.
           build-args: |
             RELEASE_VERSION=${{ inputs.release_tag }}
+          secrets: |
+            upload_signing_key=${{ secrets.RACEIQ_UPLOAD_SIGNING_KEY }}

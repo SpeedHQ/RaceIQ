@@ -15,7 +15,7 @@ import { dashboardAccessMarkerPath } from "@raceiq/runtime-config/dashboard-acce
 import { client as applicationDb } from "@raceiq/db";
 import { createRaceIqOnlineService } from "@raceiq/online/server/service";
 import { OnlineStateStorage } from "@raceiq/online/server/state-storage";
-import { startOnlineE2EPlatform } from "@raceiq/online/test-support/online-e2e-platform";
+import { startFakeOnlineServer } from "@raceiq/online/dev-server";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { installDatabaseWriteAuthority, installDatabaseWriteTestHooks, withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -321,7 +321,7 @@ describe("persistent dashboard authentication", () => {
       { ownerExists: true, accountCheckFails: false, local: true, refusal: "wrong_account" },
       { ownerExists: false, accountCheckFails: true, local: true, refusal: "wrong_account" },
     ]) {
-      const server = await startOnlineE2EPlatform();
+      const server = await startFakeOnlineServer();
       const secrets = new Map<string, string>();
       const readOwner = async () => (await f.db.execute("SELECT online_user_id FROM local_account_owner WHERE id = 1")).rows[0]?.online_user_id as string | null;
       const service = createRaceIqOnlineService({
