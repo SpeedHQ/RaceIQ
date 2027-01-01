@@ -6,7 +6,7 @@ import { EXPORT_SHEETS, type ExportResult, type ExportSheet } from "../contracts
 import { loadInstalledCarLivery, readCarLivery, type CarLiveryLoader } from "./car-livery";
 import { PaintFailure } from "./failure";
 import { readImage } from "./image";
-import { EXTERNAL_LIVERIES, LIVERY_FILE, listSavedCars, ownLiveryFolder } from "./saved-cars";
+import { EXTERNAL_LIVERIES, LIVERY_FILE, listSavedCars, ownLiveryFolder, namesIn } from "./saved-cars";
 import { readDesign, staleRevision } from "./store";
 
 const SHEETS = Object.keys(EXPORT_SHEETS) as ExportSheet[];
@@ -62,6 +62,23 @@ const folderExists = (path: string) => io(async () => {
   return !!found;
 });
 
+const WORK_FOLDER = /^\.(raceiq-[0-9a-f-]{36})\.(tmp|old)$/;
+
+/** Undoes an export that was cut off, when RaceIQ closed between its steps. Call it only while no export runs. */
+const recoverLiveries = (savedGames: string) => namesIn(savedGames).pipe(
+  Effect.flatMap(names => Effect.forEach(names, name => {
+    const [, folder, kind] = WORK_FOLDER.exec(name) ?? [];
+    if (!folder) return Effect.void;
+    const work = join(savedGames, name);
+    const target = join(savedGames, EXTERNAL_LIVERIES, folder);
+    return Effect.gen(function* () {
+      if (kind === "tmp" || (yield* folderExists(target))) return yield* remove(work);
+      yield* io(() => fs.mkdir(join(savedGames, EXTERNAL_LIVERIES), { recursive: true }));
+      yield* move(work, target);
+    }).pipe(Effect.ignore);
+  }, { discard: true })),
+);
+
 /** Replaces RaceIQ's livery for one saved car. The work folders sit beside `ExternalLiveries`, so the game never reads a half-written one. */
 function writeLivery(savedGames: string, savedCarId: string, slots: readonly string[], sheets: LiverySheets): Effect.Effect<ExportResult, PaintFailure> {
   const folder = ownLiveryFolder(savedCarId);
@@ -103,11 +120,13 @@ export function createLiveryExport(loadCarLivery: CarLiveryLoader = loadInstalle
   const oneAtATime = Semaphore.makeUnsafe(1);
 
   return {
-    savedCars: (designId: string) => Effect.gen(function* () {
+    savedCars: (designId: string) => oneAtATime.withPermits(1)(Effect.gen(function* () {
+      yield* recoverLiveries(savedGames);
       const { design } = yield* readDesign(designId);
       return yield* listSavedCars(savedGames, yield* readCarLivery(loadCarLivery, design.carId));
-    }),
+    })),
     exportDesign: (designId: string, { savedCarId, revision, sheets }: ExportRequest) => oneAtATime.withPermits(1)(Effect.gen(function* () {
+      yield* recoverLiveries(savedGames);
       const { design } = yield* readDesign(designId);
       if (design.revision !== revision) return yield* staleRevision(design);
       const livery = yield* readCarLivery(loadCarLivery, design.carId);

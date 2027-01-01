@@ -15,7 +15,7 @@ const ForeignLiverySchema = z.object({ car_guid: z.string().toLowerCase() });
 
 const isMissing = (cause: unknown) => cause instanceof Error && "code" in cause && (cause.code === "ENOENT" || cause.code === "ENOTDIR");
 
-const namesIn = (folder: string) => Effect.promise(async (): Promise<string[]> => {
+export const namesIn = (folder: string) => Effect.promise(async (): Promise<string[]> => {
   try {
     return await fs.readdir(folder);
   } catch (cause) {

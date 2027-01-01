@@ -188,9 +188,9 @@ export class LiveryPainter {
     const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true })!;
     const files = {} as Record<ExportSheet, Blob>;
     for (const [sheet, texture, channel] of EXPORT_SOURCES) {
-      await renderer.readRenderTargetPixelsAsync(this.sheet, 0, 0, size, size, pixels, undefined, texture);
-      // A lost context reads as black instead of failing.
-      if (renderer.getContext().isContextLost()) throw new Error("The graphics context was lost during the export.");
+      const read = await renderer.readRenderTargetPixelsAsync(this.sheet, 0, 0, size, size, pixels, undefined, texture).catch(() => undefined);
+      // A lost context reads as black, rejects with nothing, or leaves the last sheet in the buffer once it is back.
+      if (read !== pixels || renderer.getContext().isContextLost()) throw new Error("The graphics context was lost during the export.");
       if (channel !== undefined) showChannel(pixels, channel);
       context.putImageData(image, 0, 0);
       files[sheet] = await encodePng(canvas);

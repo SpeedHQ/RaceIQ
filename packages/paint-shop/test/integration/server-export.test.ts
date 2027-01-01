@@ -185,6 +185,17 @@ describe("livery export", () => {
     expect(workFolders()).toEqual([]);
   });
 
+  test("a livery that a cut off export moved away comes back, and its half-written files go", async () => {
+    saveCar();
+    const design = await newDesign(app);
+    await exportDesign(design, sheetsMarked(1));
+    await fs.rename(join(liveries, OWN), join(savedGames, `.${OWN}.old`));
+    mkdirSync(join(savedGames, `.${OWN}.tmp`));
+    await savedCars(design);
+    expectExported(1);
+    expect(workFolders()).toEqual([]);
+  });
+
   test("a file in the place of the livery folder is kept and nothing is left behind", async () => {
     saveCar();
     mkdirSync(liveries);
@@ -201,7 +212,7 @@ describe("livery export", () => {
 
   test("refuses a car that shows no livery, one of another model and an id that is a path", async () => {
     saveCar(ID, { preset: RACE });
-    saveCar(OTHER_ID, { model: "ks_other" });
+    saveCar(OTHER_ID, { model: "ks_bax" });
     const design = await newDesign(app);
     expect(await exportDesign(design)).toMatchObject({ status: 422, body: { code: "car_takes_no_livery" } });
     for (const id of [OTHER_ID, "../../escape", ""]) {
