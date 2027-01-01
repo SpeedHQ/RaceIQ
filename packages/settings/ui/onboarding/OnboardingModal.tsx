@@ -9,9 +9,10 @@ import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/sett
 import { useUiStore } from "@raceiq/client-platform/stores/ui";
 import { useDashboardAuth } from "@raceiq/client-platform/rpc/dashboard-auth";
 import { useLiveEngineerVoicePackOnboarding, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
-import { ExampleBoard, OnlineStep, onlineErrorMessage, useRaceIqOnline } from "@raceiq/online/ui";
+import { ExampleBoard, OnlineStep, isDesktopApp, onlineErrorMessage, useRaceIqOnline } from "@raceiq/online/ui";
 import type { ComponentType } from "react";
 import { useIsMutating } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { startDiscordSignIn } from "../rpc";
 import { accessErrorMessage } from "../security/AccessSetupForm";
@@ -118,6 +119,7 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
   useUiStore((state) => state.uiLocale);
   const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const offersOnline = useFeatureFlag("leaderboard");
+  const router = useRouter();
   const { status } = useDashboardAuth();
   const returning = status.onboardingComplete && status.setupDue;
   const [choice, setChoice] = useState<AccessChoice | null>(() => {
@@ -173,7 +175,10 @@ export function OnboardingModal({ onComplete, initialStep = 0, initialStepId, we
     setSignInError("");
     setSignInStarting(true);
     try {
-      window.location.assign(await startDiscordSignIn(getLocale()));
+      const authorizationUrl = await startDiscordSignIn(getLocale());
+      if (!isDesktopApp()) return window.location.assign(authorizationUrl);
+      window.open(authorizationUrl, "_blank");
+      await router.navigate({ href: "/login?discord=complete" });
     } catch (failure) {
       setSignInError(accessErrorMessage(failure, m.access_unavailable));
     } finally {

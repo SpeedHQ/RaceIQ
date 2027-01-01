@@ -1,3 +1,5 @@
+import type { Context } from "hono";
+
 const PAGES = {
   done: {
     tab: "Signed in", title: "You're signed in.",
@@ -12,7 +14,7 @@ const PAGES = {
   },
 };
 
-export function onlineAuthPage(completed: boolean, nonce: string): string {
+function onlineAuthPage(completed: boolean, nonce: string): string {
   const { tab, title, description, next, guidance } = PAGES[completed ? "done" : "failed"];
   return `<!doctype html>
 <html lang="en">
@@ -68,4 +70,13 @@ export function onlineAuthPage(completed: boolean, nonce: string): string {
   </script>
 </body>
 </html>`;
+}
+
+/** Answers a browser tab that came back from signing in, when the app itself is open somewhere else. */
+export function onlineAuthResponse(c: Context, completed: boolean): Response | Promise<Response> {
+  const nonce = crypto.randomUUID();
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+  c.header("X-Content-Type-Options", "nosniff");
+  return c.html(onlineAuthPage(completed, nonce), completed ? 200 : 400);
 }

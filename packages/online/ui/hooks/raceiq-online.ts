@@ -35,7 +35,7 @@ export function useOnlineHost(): OnlineUiHost {
   return useOnlineContext();
 }
 /** The desktop app has no tabs: its window hands every new page to the default browser. */
-const isDesktopApp = () => "isTauri" in window;
+export const isDesktopApp = () => "isTauri" in window;
 function openBlankTab(): Window | null {
   let tab: Window | null = null;
   try { tab = window.open("about:blank", "_blank"); } catch { /* blocked */ }

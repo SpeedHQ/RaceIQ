@@ -126,4 +126,5 @@
 - Documentation: `AGENTS.md` holds only the rules agents need, `docs/` has a new guide for writing tests, and an architecture decision record holds the rules for test tiers and CI jobs.
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script.
 - Removed the trademark note from the RaceRoom logo source file.
+- Online, still off in releases: signing in from the setup wizard or the login page of the desktop app opens your browser, and account actions such as signing out work in the development app.
 - Tests: the first-run and upgrade tests that run before a release match the setup steps and notices of release builds.

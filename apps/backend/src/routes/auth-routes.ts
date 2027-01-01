@@ -5,6 +5,7 @@ import { isSetupDue, loadSettings, saveSettings } from "@raceiq/runtime-config/s
 import { getOnboardingOverride, withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
+import { onlineAuthResponse } from "@raceiq/online/server/auth-page";
 import { isSupportedReturnAddress } from "@raceiq/online/server/worker-protocol";
 import { getHttpAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { resolveOnlinePlatform } from "../integrations/online-platform";
@@ -36,7 +37,7 @@ export const authRoutes = new Hono()
       throw error;
     }
   })
-  .post("/api/auth/discord/start", zValidator("json", z.object({ language: z.enum(LOCALE_CODES as [string, ...string[]]).optional() })), async (c) => {
+  .post("/api/auth/discord/start", zValidator("json", z.object({ desktop: z.boolean().optional(), language: z.enum(LOCALE_CODES as [string, ...string[]]).optional() })), async (c) => {
     const origin = c.req.header("origin");
     const body = c.req.valid("json");
     if (!origin || !getHttpAccess().allowsOrigin(origin, c.req.raw)) throw new AccessError("invalid_origin", 400);
@@ -52,7 +53,7 @@ export const authRoutes = new Hono()
     const previous = /(?:^|;\s*)raceiq_discord_flow=([a-f0-9-]{36,64})(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1];
     if (previous) await auth.cancelDiscordSignIn(previous);
     const flow = crypto.randomUUID();
-    const result = await auth.beginDiscordSignIn({ callbackUrl, flow, origin, request: c.req.raw, local: isTrustedLocalRequest(c.req.raw, true), language: body.language });
+    const result = await auth.beginDiscordSignIn({ callbackUrl, flow, origin, request: c.req.raw, local: isTrustedLocalRequest(c.req.raw, true), desktop: body.desktop, language: body.language });
     const secure = new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
     c.header("Set-Cookie", `raceiq_discord_flow=${flow}; Path=/api/auth/discord; HttpOnly; SameSite=Strict; Max-Age=600${secure ? "; Secure" : ""}`);
     return c.json({ authorizationUrl: result.authorizationUrl, expiresAt: result.expiresAt });
@@ -73,6 +74,7 @@ export const authRoutes = new Hono()
     target.protocol = `${new URL(browserOrigin).protocol}`;
     target.host = new URL(browserOrigin).host;
     const attempt = await getDashboardAuth().completeDiscordSignIn(callbackId, target.toString());
+    if (attempt.desktop) return onlineAuthResponse(c, true);
     return c.redirect(new URL("/login?discord=complete", attempt.origin).toString(), 302);
   })
   .post("/api/auth/discord/finish", zValidator("json", z.object({})), async (c) => {

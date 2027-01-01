@@ -388,9 +388,9 @@ describe("persistent dashboard authentication", () => {
       setDashboardAuth(f.auth);
       await configureHttpAccess(f.auth, 3117);
       const app = new Hono().route("/", authRoutes);
-      const start = async (host: string, peer: string) => {
+      const start = async (host: string, peer: string, body = {}) => {
         const origin = `http://${host}`;
-        const incoming = new Request(`${origin}/api/auth/discord/start`, { method: "POST", headers: { host, origin, "content-type": "application/json" }, body: "{}" });
+        const incoming = new Request(`${origin}/api/auth/discord/start`, { method: "POST", headers: { host, origin, "content-type": "application/json" }, body: JSON.stringify(body) });
         beginRequestAuthorization(incoming, { port: 3117, requestIP: () => ({ address: peer, family: "IPv4", port: 50_000 }) });
         return app.fetch(incoming);
       };
@@ -401,6 +401,12 @@ describe("persistent dashboard authentication", () => {
       await f.db.execute("UPDATE local_account_owner SET online_user_id = 'verified-user' WHERE id = 1");
       expect((await start("localhost:3117", "127.0.0.1")).status).toBe(200);
       expect(begun.map((url) => new URL(url).origin)).toEqual(["http://127.0.0.1:3117", "http://127.0.0.1:3117"]);
+      const inBrowser = await app.request(`${begun.at(-1)}&code=c&state=s`);
+      expect([inBrowser.status, inBrowser.headers.get("location")]).toEqual([302, "http://localhost:3117/login?discord=complete"]);
+      expect((await start("127.0.0.1:3117", "127.0.0.1", { desktop: true })).status).toBe(200);
+      const besideDesktopApp = await app.request(`${begun.at(-1)}&code=c&state=s`);
+      expect(besideDesktopApp.status).toBe(200);
+      expect(await besideDesktopApp.text()).toContain("Return to RaceIQ");
       const remote = await start("192.168.1.10:3117", "192.168.1.20");
       expect(remote.status).toBe(409);
       expect(await remote.json()).toEqual({ error: "discord_local_only" });

@@ -6,12 +6,28 @@ import { loadDashboardAuth, useDashboardAuth } from "@raceiq/client-platform/rpc
 import { m } from "@raceiq/client-platform/messages";
 import { Button } from "@raceiq/client-ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@raceiq/client-ui/card";
+import { isDesktopApp } from "@raceiq/online/ui";
 import { PasswordField, accessErrorMessage, accessFailure } from "@raceiq/settings/ui";
+
+/** How often the desktop app asks whether the browser has finished signing in. */
+const BROWSER_POLL_MS = 1000;
+
+async function waitForBrowserSignIn(isShown: () => boolean): Promise<boolean> {
+  for (;;) {
+    const response = await client.api.auth.discord.finish.$post({ json: {} });
+    if (!isShown()) return false;
+    if (!response.ok) throw await accessFailure(response);
+    if ((await response.json()).status !== "pending") return true;
+    if (!isDesktopApp()) throw new Error("request_failed");
+    await new Promise((resolve) => setTimeout(resolve, BROWSER_POLL_MS));
+    if (!isShown()) return false;
+  }
+}
 
 function DiscordNotice({ complete, pending, error }: { complete: boolean; pending: boolean; error: string }) {
   if (!complete) return error ? <p role="alert" className="text-sm text-status-danger">{error}</p> : null;
   if (!pending && !error) return null;
-  return <p role={error ? "alert" : "status"}>{pending ? m.common_loading() : error}</p>;
+  return <p role={error ? "alert" : "status"}>{pending ? isDesktopApp() ? m.online_sign_in_waiting() : m.common_loading() : error}</p>;
 }
 
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
@@ -24,16 +40,14 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
   const [discordCancelPending, setDiscordCancelPending] = useState(false);
   const [discordError, setDiscordError] = useState("");
   const discordFinishStarted = useRef(false);
+  const shown = useRef(true);
   async function finishDiscord() {
     if (discordFinishStarted.current) return;
     discordFinishStarted.current = true;
     setDiscordPending(true);
     setDiscordError("");
     try {
-      const response = await client.api.auth.discord.finish.$post({ json: {} });
-      if (!response.ok) throw await accessFailure(response);
-      const result = await response.json();
-      if (result.status === "pending") throw new Error("request_failed");
+      if (!(await waitForBrowserSignIn(() => shown.current))) return;
       const updated = await loadDashboardAuth();
       if (updated.pending || !updated.onboardingComplete) await router.navigate({ to: "/onboarding", search: { welcome: true, step: "online-permissions", redirect: returnPath } });
       else await router.navigate({ href: returnPath });
@@ -45,16 +59,21 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     }
   }
   useEffect(() => {
+    shown.current = true;
     if (discordComplete) void finishDiscord();
+    return () => { shown.current = false; };
   }, [discordComplete]);
   async function startDiscord() {
     setDiscordPending(true);
     setDiscordError("");
     try {
-      const response = await client.api.auth.discord.start.$post({ json: {} });
+      const response = await client.api.auth.discord.start.$post({ json: { desktop: isDesktopApp() } });
       if (!response.ok) throw await accessFailure(response);
       const { authorizationUrl } = await response.json();
-      window.location.assign(authorizationUrl);
+      if (!isDesktopApp()) return window.location.assign(authorizationUrl);
+      window.open(authorizationUrl, "_blank");
+      if (discordComplete) await finishDiscord();
+      else await router.navigate({ to: "/login", search: { discord: "complete", redirect: returnPath } });
     } catch (failure) {
       setDiscordError(accessErrorMessage(failure, m.access_unavailable));
       setDiscordPending(false);
@@ -72,7 +91,7 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
           {status.method === "discord" || discordComplete ? <div className="flex flex-col gap-5">
             <DiscordNotice complete={discordComplete} pending={discordPending} error={discordError} />
             {discordComplete && discordError && <Button variant="app-primary" className="w-full" disabled={discordPending} onClick={() => void startDiscord()}>{m.online_connect()}</Button>}
-            {discordComplete && <Button variant="outline" className="w-full" disabled={discordPending || discordCancelPending} onClick={async () => {
+            {discordComplete && <Button variant="outline" className="w-full" disabled={discordCancelPending} onClick={async () => {
               setDiscordCancelPending(true);
               try {
                 const response = await client.api.auth.discord.cancel.$post({ json: {} });
