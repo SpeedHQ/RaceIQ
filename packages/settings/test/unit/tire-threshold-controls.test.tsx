@@ -1,6 +1,7 @@
-import { answerRequests, screen, waitFor } from "@raceiq/test-dom";
+import { answerRequests, screen, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { getAllGames } from "@raceiq/shared/games/registry";
 import { TireThresholdControls } from "../../ui/settings/TireThresholdControls";
 import { renderSettings, savedSettings } from "../support/settings-page";
 
@@ -9,13 +10,18 @@ afterEach(() => { mock.restore(); });
 
 const seeded = { "fm-2023": { "unrelated-seed": { cliffPct: 51, deadPct: 19 } } };
 
+function AllGames() {
+  return getAllGames().map(({ id }) => <section key={id} aria-label={id}><TireThresholdControls gameId={id} /></section>);
+}
+
 function openThresholds() {
+  let shown = within(document.body);
   const server = savedSettings({ tireThresholdOverrides: seeded });
   const routes: Parameters<typeof answerRequests>[0] = { ...server.routes };
   const calls = answerRequests(routes);
-  const { user } = renderSettings(<TireThresholdControls />, { tireThresholdOverrides: seeded });
-  const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
-  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const { user } = renderSettings(<AllGames />, { tireThresholdOverrides: seeded });
+  const field = (name: string) => shown.getByLabelText<HTMLInputElement>(name);
+  const button = (name: string) => shown.getByRole<HTMLButtonElement>("button", { name });
   const fill = async (cliff: string, dead: string) => {
     for (const [name, value] of [["Cliff health (%)", cliff], ["Dead health (%)", dead]] as const) {
       await user.clear(field(name));
@@ -23,8 +29,8 @@ function openThresholds() {
     }
   };
   const choose = async (game: string, compound: string) => {
-    await user.selectOptions(screen.getByLabelText("Game"), game);
-    await user.selectOptions(screen.getByLabelText("Tire compound"), compound);
+    shown = within(screen.getByRole("region", { name: game }));
+    await user.selectOptions(shown.getByLabelText("Tire compound"), compound);
   };
   const values = () => [field("Cliff health (%)").value, field("Dead health (%)").value];
   const saved = () => server.settings.tireThresholdOverrides as Record<string, Record<string, unknown> | undefined>;

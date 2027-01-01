@@ -39,7 +39,8 @@ If the DeepWiki MCP is available, use it for orientation, then check the current
 ## Everyday commands
 
 ```bash
-bun run dev                 # server and client; --onboarding false skips the Setup Wizard
+bun run dev                 # desktop app; --onboarding false skips the Setup Wizard
+bun run dev:web             # same app in a browser, without Rust
 bun run typecheck           # always run before you hand work back as complete
 bun run lint
 bun run test:unit           # unit tests your changes affect

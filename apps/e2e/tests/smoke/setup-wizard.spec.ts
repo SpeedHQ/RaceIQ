@@ -156,6 +156,7 @@ test("a game unticked during its download stops, and downloads when it is shown 
     expect(release.requests).toHaveLength(1);
 
     await page.goto(`${server.baseURL}/settings/games`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "LMU" }).click();
     await page.getByRole("switch", { name: "Le Mans Ultimate", exact: true }).click();
     await expect.poll(async () => (await page.request.get(`${server.apiURL}${LMU_MAP_PATH}`)).ok(), { timeout: 30_000 }).toBe(true);
     expect(release.requests).toHaveLength(2);

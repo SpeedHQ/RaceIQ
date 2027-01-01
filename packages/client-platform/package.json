@@ -34,6 +34,7 @@
     "./hooks/useUnits": "./src/hooks/useUnits.ts",
     "./media/lap-export": "./src/media/lap-export.ts",
     "./media/sound": "./src/media/sound.ts",
+    "./media/game-marks": "./src/media/game-marks.ts",
     "./messages": "./src/paraglide/messages.js",
     "./models/car-models": "./src/models/car-models.ts",
     "./models/resolve-car-model": "./src/models/resolve-car-model.ts",

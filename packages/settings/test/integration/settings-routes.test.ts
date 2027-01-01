@@ -7,6 +7,7 @@ import { createSettingsRoutes } from "../../server";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
+import { applyDesktopWindowHostMessage, pickDesktopFolder } from "@raceiq/runtime-config/platform/desktop-window";
 import { disableLaunchOnLogin, enableLaunchOnLogin, isLaunchOnLoginEnabled, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
 
 const udpListener = {
@@ -193,6 +194,50 @@ describe("desktop startup ownership", () => {
     });
     expect(response.status).toBe(200);
     expect(loadSettings({ syncLaunchOnLogin: false }).launchOnLogin).toBe(true);
+  });
+
+  test("the desktop app switches start at login and picks folders in its own window", async () => {
+    const written: string[] = [];
+    const stdout = spyOn(process.stdout, "write").mockImplementation((text) => { written.push(String(text)); return true; });
+    try {
+      writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port }));
+      applyDesktopWindowHostMessage({ type: "raceiq-desktop-prefs", keepRunningWhenClosed: false, startAtLogin: false });
+      const put = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ launchOnLogin: true }),
+      });
+      expect(put.status).toBe(200);
+      expect(written.map((line) => line.trim())).toContain(JSON.stringify({ type: "raceiq-desktop-set", startAtLogin: true }));
+      expect(await (await settingsRoutes.request("/api/settings")).json()).toMatchObject({ launchOnLogin: true, launchOnLoginSupported: true });
+
+      applyDesktopWindowHostMessage({ type: "raceiq-desktop-prefs", keepRunningWhenClosed: false, startAtLogin: false });
+      expect((await (await settingsRoutes.request("/api/settings")).json()).launchOnLogin).toBe(false);
+
+      const folder = pickDesktopFolder("/laps");
+      applyDesktopWindowHostMessage({ type: "raceiq-folder-picked", directory: "/new laps" });
+      expect(await folder).toBe("/new laps");
+      const closed = pickDesktopFolder("/laps");
+      applyDesktopWindowHostMessage({ type: "raceiq-folder-picked", directory: null });
+      expect(await closed).toBeNull();
+    } finally {
+      stdout.mockRestore();
+    }
+  });
+
+  test("a failed switch to start at login saves none of the update", async () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, driverName: "Existing driver" }));
+    applyDesktopWindowHostMessage({ type: "raceiq-desktop-prefs", keepRunningWhenClosed: false, startAtLogin: false });
+    const stdout = spyOn(process.stdout, "write").mockImplementation(() => { throw new Error("The desktop app is gone"); });
+    try {
+      const response = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ launchOnLogin: true, driverName: "New driver" }),
+      });
+      expect(response.status).toBe(500);
+    } finally {
+      stdout.mockRestore();
+    }
+    expect(await (await settingsRoutes.request("/api/settings")).json()).toMatchObject({ launchOnLogin: false, driverName: "Existing driver" });
   });
 
   test("hides keep-running without the desktop host and rejects setting it", async () => {
