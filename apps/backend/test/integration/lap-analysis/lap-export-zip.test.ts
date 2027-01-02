@@ -11,7 +11,7 @@
  * laps-issues-route.test.ts — since getLapsRaw joins laps→sessions with no
  * mockable seam. Frames are synthetic: buildLapsZip never parses them.
  */
-import { describe, test, expect, afterEach } from "bun:test";
+import { describe, test, expect, afterEach, spyOn } from "bun:test";
 import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gunzipSync } from "node:zlib";
 import { mkdirSync, rmSync } from "node:fs";
@@ -21,7 +21,10 @@ import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_MAGIC, SEGMENT_BOUNDARY_MAGIC } from "@raceiq/capture-formats/session/framing";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { getOnlineService } from "../../../src/integrations/online";
 import { buildLapsZip, LAPS_ZIP_VERSION } from "../../../src/laps/archive";
+import { transferRoutes } from "../../../src/routes/laps/transfer-routes";
 import {
   createIRacingSourceDecoderState,
   decodeIRacingSourceFrame,
@@ -225,6 +228,47 @@ describe("buildLapsZip", () => {
     const slice = await readEntry(bytes, manifest.entries[0].file);
     expect(slice.readUInt32LE(0)).toBe(META_FRAME_MAGIC); // meta frame re-prepended
     expect(frameIndices(slice)).toEqual([0, 1, 2]); // lap 1's frames + 1 trigger
+  });
+
+  describe("driver name in the exported manifest", () => {
+    async function exportedNames(...lapIds: number[]): Promise<Array<string | undefined>> {
+      const response = await transferRoutes.request(`/api/laps/export-zip?ids=${lapIds.join(",")}`);
+      expect(response.status).toBe(200);
+      const files = await readZip(new Uint8Array(await response.arrayBuffer()));
+      const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"])) as { entries: Array<{ driverName?: string }> };
+      return manifest.entries.map((entry) => entry.driverName);
+    }
+
+    test("the saved name is on the driver's own sessions only", async () => {
+      const mine = await fixture();
+      const theirs = await fixture();
+      await db.update(sessions).set({ ownership: "others" }).where(eq(sessions.id, theirs.sid)).run();
+      const before = loadSettings();
+      try {
+        saveSettings({ ...before, driverName: "Ada" });
+        expect(await exportedNames(mine.lapIds[0]!)).toEqual(["Ada"]);
+        expect(await exportedNames(theirs.lapIds[0]!)).toEqual([undefined]);
+        saveSettings({ ...before, driverName: "" });
+        expect(await exportedNames(mine.lapIds[0]!)).toEqual([undefined]);
+      } finally {
+        saveSettings(before);
+      }
+    });
+
+    test("a signed-in driver exports with the account name", async () => {
+      const { lapIds } = await fixture();
+      const before = loadSettings();
+      const service = getOnlineService();
+      const state = { connection: { status: "connected", account: { userId: "1", displayName: "Account Ada", avatarUrl: null } } };
+      const getState = spyOn(service, "getState").mockResolvedValue(state as Awaited<ReturnType<typeof service.getState>>);
+      try {
+        saveSettings({ ...before, driverName: "Ada" });
+        expect(await exportedNames(lapIds[0]!)).toEqual(["Account Ada"]);
+      } finally {
+        getState.mockRestore();
+        saveSettings(before);
+      }
+    });
   });
 
   test("selected non-contiguous laps export as separated segments", async () => {

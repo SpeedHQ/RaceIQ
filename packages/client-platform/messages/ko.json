@@ -810,7 +810,6 @@
   "analyse_search_laps_placeholder": "랩 검색...",
   "analyse_car_setup_button": "자동차 설정",
   "analyse_guide_button": "가이드",
-  "analyse_export_csv_button": "CSV 내보내기",
   "analyse_export_import_button": "내보내기/가져오기",
   "analyse_import_result_title": "가져오기 완료",
   "analyse_import_packets_label": "패킷",

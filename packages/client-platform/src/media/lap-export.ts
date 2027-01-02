@@ -3,41 +3,9 @@
  * Lap Analyse. Exports go through the Hono RPC client; the response is a
  * binary body, so we hand it to the browser as a download.
  */
-import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentComparisonRequest } from "@raceiq/lap-replay-contracts";
-import { formatLapTime } from "../format/format";
 import { client } from "../rpc/platform-client";
 import { authenticatedFetch } from "../rpc/client";
-
-/** Build a CSV string from lap telemetry and hand it to the browser as a download. */
-export function buildExportCsv(
-  telemetry: ReadonlyArray<Record<string, unknown>>,
-  carName: string,
-  trackName: string,
-  selectedLap: LapMeta | undefined,
-  selectedLapId: number | null,
-  driverName?: string,
-): string {
-  const first = telemetry[0] ?? {};
-  const carId = selectedLap?.carId ?? first.CarId ?? "?";
-  const trackId = selectedLap?.trackId ?? first.TrackId ?? "?";
-  const header = [
-    `# Driver: ${driverName || "Unknown"}`,
-    `# Car: ${carName || `ID ${carId}`} | CarId: ${carId}`,
-    `# Track: ${trackName || `ID ${trackId}`} | TrackId: ${trackId}`,
-    `# Lap: ${selectedLap?.lapNumber ?? "?"} | LapId: ${selectedLapId} | Time: ${selectedLap ? formatLapTime(selectedLap.lapTime) : "?"} | Session: ${selectedLap?.sessionId ?? "?"} | Game: ${selectedLap?.gameId ?? "?"} | PI: ${selectedLap?.pi ?? "?"} | Valid: ${selectedLap?.isValid ?? "?"}`,
-  ].join("\n");
-  const csv = [header, Object.keys(first).join(","), ...telemetry.map((packet) => Object.values(packet).join(","))].join("\n");
-
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `lap-${selectedLapId}-telemetry.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-  return csv;
-}
 
 type DownloadResponse = Pick<Response, "headers" | "blob">;
 

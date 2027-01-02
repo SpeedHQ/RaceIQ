@@ -208,7 +208,7 @@ export async function semanticTelemetryBody(res: ReplayResponse): Promise<unknow
 }
 
 /** Every channel of every frame of a lap. */
-export async function fetchLapSemanticTelemetry(lapId: number, gameId: GameId): Promise<SemanticLapTelemetry> {
+async function fetchLapSemanticTelemetry(lapId: number, gameId: GameId): Promise<SemanticLapTelemetry> {
   const res = await client.api.laps[":id"]["semantic-telemetry"].$get({ param: { id: String(lapId) } }, { headers: { "X-Game-Id": gameId, Accept: SEMANTIC_REPLAY_MEDIA_TYPE } });
   return decodeBackgroundLapTelemetry(await semanticTelemetryBody(res));
 }
