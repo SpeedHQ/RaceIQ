@@ -304,6 +304,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
         }
+        if (page.name === "ac-evo-paint-shop") await expectBranchFeature(p.getByRole("heading", { name: "Paint Shop", exact: true }));
         if (page.readyText) {
           await expect(p.getByText(page.readyText, { exact: false }).first()).toBeVisible();
         }

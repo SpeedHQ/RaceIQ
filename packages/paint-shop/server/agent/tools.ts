@@ -1,7 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { Effect, type Semaphore } from "effect";
 import { z } from "zod";
-import { PaintChangeSchema, type PaintChange, type PaintLayer } from "../../contracts";
+import { NewLayerSchema, PaintChangeSchema, type PaintChange, type PaintLayer } from "../../contracts";
 import type { PaintFailure } from "../failure";
 import type { PaintShop } from "../paint-shop";
 import { readDesign } from "../store";
@@ -41,6 +41,24 @@ function withoutForeignFields(patch: LayerPatch, layer: PaintLayer | undefined):
 
 const [SetBasePaint, AddLayer, UpdateLayer, RemoveLayer, ReorderLayers] = PaintChangeSchema.options;
 
+const LAYER_KINDS: ReadonlySet<unknown> = new Set(NewLayerSchema.options.map(({ shape }) => shape.kind.value));
+
+/** Local models also send the fields a layer does not have: empty, or with the layer's kind as its `shape`. */
+function filledFields(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) return input;
+  return Object.fromEntries(Object.entries(input).filter(([field, value]) => value !== "" && !(field === "shape" && LAYER_KINDS.has(value))));
+}
+
+/** A layer's content tells its kind when the model leaves that out; content for two kinds stays unclear and is refused. */
+function completeLayer(input: unknown): unknown {
+  const layer = filledFields(input) as Record<string, unknown> | null | undefined;
+  if (typeof layer !== "object" || layer === null) return layer;
+  const contents = ([["text", layer.text], ["number", layer.number], ["image", layer.assetId]] as const).filter(([, content]) => content != null);
+  const [kind, content] = contents[0] ?? (layer.shape == null ? [] : ["shape", layer.shape] as const);
+  if (!kind || contents.length > 1) return layer;
+  return { ...layer, kind: layer.kind ?? kind, name: layer.name ?? content };
+}
+
 export const paintShopTools = {
   get_design: createTool({
     id: "get_design",
@@ -63,13 +81,13 @@ export const paintShopTools = {
   add_layer: createTool({
     id: "add_layer",
     description: "Add one stripe, shape, text, number or image on top of the other layers. Returns the new layer's id and how much of it lands on bodywork.",
-    inputSchema: AddLayer.omit({ type: true }),
+    inputSchema: z.object({ layer: z.preprocess(completeLayer, AddLayer.shape.layer) }),
     execute: (input, context) => applyChange(context, { type: "add_layer", ...input }),
   }),
   update_layer: createTool({
     id: "update_layer",
     description: "Change fields of one layer, such as its placement, colour or text. Send only the fields to change.",
-    inputSchema: UpdateLayer.omit({ type: true }),
+    inputSchema: z.object({ layerId: UpdateLayer.shape.layerId, patch: z.preprocess(filledFields, UpdateLayer.shape.patch) }),
     execute: ({ layerId, patch }, context) => runTool(context, ({ shop, designId }) => readDesign(designId).pipe(
       Effect.flatMap(({ design }) => shop.changeLatest(designId, {
         type: "update_layer", layerId, patch: withoutForeignFields(patch, design.document.layers.find(({ id }) => id === layerId)),

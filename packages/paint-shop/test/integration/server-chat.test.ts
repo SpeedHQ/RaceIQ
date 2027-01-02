@@ -92,6 +92,30 @@ test("fields a model leaves blank keep their value", async () => {
   expect(mirrored).toEqual({ ...layer!, placement: { ...layer!.placement, mirror: "readable" } } as typeof mirrored);
 });
 
+test("a model that puts the layer's kind in `shape` can still change its number", async () => {
+  const opened = await newDesign(app);
+  const placement = { side: "left", x: 0.5, y: 0.4, width: 0.5, height: 0.3 } as const;
+  const { design, layer } = (await sendChange(app, opened, { type: "add_layer", layer: { kind: "number", name: "Door number", number: "01", color: "#ffffff", plate: null, opacity: 1, finish: "gloss", placement: { ...placement, rotation: 0, mirror: "none" } } })).body;
+  const { outputs } = await ask(design.id, "Change the number to 7", [[
+    { name: "update_layer", args: { layerId: layer!.id, patch: { assetId: null, color: "#ffffff", name: "Door number", number: "7", outline: null, plate: null, shape: "number", text: "" } } },
+  ]]);
+  expect(outputs).toMatchObject([{ ok: true }]);
+  expect((await readDesign(app, design.id)).document.layers).toEqual([{ ...layer!, number: "7" } as never]);
+});
+
+test("a new layer without a kind or name gets them from its content, and an unclear one is refused", async () => {
+  const design = await newDesign(app);
+  const look = { color: "#ffffff", finish: "gloss", placement: { side: "left", x: 0.5, y: 0.4, width: 0.5, height: 0.3, rotation: 0, mirror: "none" } };
+  const add = (layer: Record<string, unknown>) => ({ name: "add_layer", args: { layer: { ...look, ...layer } } });
+  const { outputs } = await ask(design.id, "Paint a livery", [[
+    add({ shape: "rectangle", text: "" }), add({ shape: "rectangle", text: "VELOX" }), add({ shape: "number", number: "27", text: "" }), add({ shape: "star" }), add({ text: "VELOX", number: "27" }),
+  ]]);
+  expect(outputs.map(({ ok }) => ok === true)).toEqual([true, true, true, false, false]);
+  expect((await readDesign(app, design.id)).document.layers).toMatchObject([
+    { kind: "shape", shape: "rectangle", name: "rectangle" }, { kind: "text", text: "VELOX", name: "VELOX" }, { kind: "number", number: "27", name: "27" },
+  ]);
+});
+
 test("clearing the chat keeps the design, and deleting the design deletes its chat", async () => {
   const design = await newDesign(app);
   const path = `/api/paint-shop/designs/${design.id}`;

@@ -17,8 +17,9 @@ const PAINT_TOOL_LABELS: Record<string, () => string> = {
 
 interface PaintToolResult { ok?: boolean; error?: unknown; message?: unknown; feedback?: { warnings?: PaintWarning[] } }
 
-/** A refused tool explains itself in `error`; input the tool could not read comes back with a `message`. */
-const refusalText = ({ error, message }: PaintToolResult) => [error, message].find((text) => typeof text === "string") ?? m.paint_shop_error_failed();
+/** Input the tool could not read comes back with a `message` for the model, which then tries again. */
+const isUnreadableInput = ({ error, message }: PaintToolResult) => typeof error !== "string" && typeof message === "string";
+const refusalText = ({ error }: PaintToolResult) => typeof error === "string" ? error : m.paint_shop_error_failed();
 
 interface PaintToolCallProps {
   toolName: string;
@@ -36,6 +37,7 @@ export function PaintToolCall({ toolName, result, onPainted }: PaintToolCallProp
     if (painted) onPainted();
   }, [painted, onPainted]);
   if (!outcome) return <p className="my-1 text-app-compact text-app-text-muted">{m.paint_shop_tool_working()}</p>;
+  if (isUnreadableInput(outcome)) return null;
   if (outcome.ok !== true) return <p className="my-1 text-app-compact text-status-warning">{m.paint_shop_tool_failed({ message: refusalText(outcome) })}</p>;
   return (
     <div className="my-1 text-app-compact text-app-text-muted">
