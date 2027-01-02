@@ -207,6 +207,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@antithesishq/bombadil": "0.9.0",
         "@playwright/test": "1.66.1",
         "@raceiq/assistant": "workspace:*",
         "@raceiq/backend": "workspace:*",
@@ -1552,6 +1553,8 @@
     "@ai-sdk/provider-v7": ["@ai-sdk/provider@4.0.40", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA=="],
 
     "@ai-sdk/react": ["@ai-sdk/react@4.0.217", "", { "dependencies": { "@ai-sdk/mcp": "2.0.122", "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99", "ai": "7.1.21", "swr": "^2.4.1", "throttleit": "2.1.0" }, "peerDependencies": { "react": "^18 || ~19.0.1 || ~19.1.2 || ^19.2.1" } }, "sha512-dq4UwOP2O5Bo8DXtA4W5omexfhAj6Ly8sXSGk8Mpd394ezkTacARNVmIdIYOQn5Dm0lAgPxjiN8JiyybmOd39w=="],
+
+    "@antithesishq/bombadil": ["@antithesishq/bombadil@0.9.0", "", { "bin": { "bombadil": "bin/bombadil.js" } }, "sha512-y1AYo/0XdtvEsvRjrffNGDgFPc3+yr0RiAON7aoPkGLUa75bIZqkSYbMCGkvTUOZQlX2t1wXA5nLnFpaQl9X9w=="],
 
     "@assistant-ui/ai-sdk": ["@assistant-ui/ai-sdk@0.0.24", "", { "dependencies": { "@ai-sdk/mcp": "^2.0.117", "@ai-sdk/react": "^4.0.205", "@assistant-ui/core": "^0.3.45", "@assistant-ui/store": "^0.3.26", "@assistant-ui/tap": "^0.9.29", "assistant-cloud": "^0.3.4", "assistant-stream": "^0.3.65" }, "peerDependencies": { "@types/react": "*", "ai": "^7.0.101", "react": "^18 || ^19" }, "optionalPeers": ["@types/react", "react"] }, "sha512-DQlWFKh3KffVQvUns5xpOQdvxcoFkgjzM9r4IVcI4Lz5HIcXSl2x6JweLRyTVxBX0IQje28Qz4SPqAfH+I5OfQ=="],
 
