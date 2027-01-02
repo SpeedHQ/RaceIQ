@@ -202,7 +202,6 @@ export function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     deltaToBestS: -0.218,
     distanceDrivenM: 48_612,
     standings: SAMPLE_STANDINGS,
-    nearby: SAMPLE_STANDINGS.slice(1, 4),
     raceDataStatus: "available",
     damage: { variant: "closed-wheel", front: 109.7, rear: 49, left: 0, right: 12.9, centre: 171.7 },
     damageDataStatus: "available",

@@ -16,7 +16,6 @@ import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { projectFlags } from "@raceiq/overlays/flags";
-import { projectRelative } from "@raceiq/overlays/relative";
 import { StrategyRebuild } from "@raceiq/race-strategy-core/server/strategy-rebuild";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { isRaceEngineerFlagSegment } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -188,15 +187,6 @@ describe("LMU live chain", () => {
       .toEqual([[], [], ["yellow"], ["yellow"], ["green"]]);
   });
 
-  test("relative names the car at the native gap and signs it as ahead", () => {
-    const chain = new LiveChain();
-    const { schema, frame } = chain.step();
-    expect(projectRelative(schema, frame)).toMatchObject({ state: "live", rows: [
-      { key: "ahead", gapS: -2, name: "Controlled opponent", risk: "clean", trend: { carId: OPPONENT_ID } },
-      { key: "behind", gapS: undefined },
-    ] });
-  });
-
   for (const [cause, offset] of [["a track-limits step", LMU_TELEMETRY.trackLimitsSteps], ["an invalidated lap", LMU_TELEMETRY.lapInvalidated]] as const) {
     test(`${cause} calls out one player track cut`, () => {
       const chain = new LiveChain();
@@ -248,10 +238,9 @@ describe("LMU live chain", () => {
     for (let cut = 0; cut < 6; cut += 1) hold(3);
     expect(hold(-2).gapTrend!.riskyCars).toEqual([]);
     for (let cut = 0; cut < 6; cut += 1) { hold(3); hold(-2); }
-    const { schema, frame, gapTrend } = hold(-2);
+    const { gapTrend } = hold(-2);
     expect(gapTrend!.riskyCars).toMatchObject([{ carId: OPPONENT_ID, level: "high", trackCutCount: 6 }]);
     expect(called).toEqual(["risky-driver-ahead"]);
-    expect(projectRelative(schema, frame)).toMatchObject({ rows: [{ key: "ahead", risk: "high" }, { key: "behind", risk: null }] });
   });
 });
 

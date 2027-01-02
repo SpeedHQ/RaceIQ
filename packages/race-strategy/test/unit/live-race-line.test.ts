@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { AdaptivePitWindow } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { buildRaceLine, isRaceSession, placeTimelineLabels, type RaceLineInput } from "../../ui/live-race-line";
+import { buildRaceLine, isRaceSession, placeLabelsBelow, placeTimelineLabels, type RaceLineInput } from "../../ui/live-race-line";
 import { planStint, racePlan } from "../support/planner-ui";
 import { execution, pitStop } from "../support/strategy-ui";
 
@@ -111,4 +111,12 @@ test("crowded labels use the second row, then only the next stop keeps its label
   const label = (id: string, x: number) => ({ id, x, width: 100 });
   expect([...placeTimelineLabels([label("a", 0), label("b", 50), label("c", 200)], ["b"])]).toEqual([["a", 0], ["b", 1], ["c", 0]]);
   expect(Object.fromEntries(placeTimelineLabels([label("a", 0), label("b", 50), label("c", 90)], ["b"]))).toEqual({ a: null, b: 0, c: null });
+});
+
+test("labels below the line share a row unless a label or a line would run through another", () => {
+  const label = (id: string, x: number, opensLeft = false) => ({ id, x, width: 100, opensLeft });
+  const rowsOf = (...labels: Parameters<typeof placeLabelsBelow>[0]) => Object.fromEntries(placeLabelsBelow(labels));
+  expect(rowsOf(label("dead", 900, true), label("fuel", 400), label("cliff", 200), label("now", 50))).toEqual({ dead: 0, fuel: 0, cliff: 0, now: 0 });
+  expect(rowsOf(label("dead", 500, true), label("fuel", 300), label("cliff", 250))).toEqual({ dead: 0, fuel: 0, cliff: 1 });
+  expect(rowsOf(label("fuel", 300), label("cliff", 300), label("now", 260))).toEqual({ fuel: 0, cliff: 1, now: 2 });
 });

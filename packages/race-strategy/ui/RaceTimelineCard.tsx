@@ -3,7 +3,7 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
 import { liveMessages } from "./live-messages";
-import { placeTimelineLabels, type RaceLineStop, type TireLimitKind } from "./live-race-line";
+import { placeLabelsBelow, placeTimelineLabels, type RaceLineStop, type TireLimitKind } from "./live-race-line";
 import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
 import { limiterText, missingFuelText, serviceText } from "./PitCallCard";
 import { AutoPlanState } from "./PitEstimate";
@@ -13,6 +13,7 @@ import { useSupportsStrategy } from "./strategy-support";
 const MAX_LABEL_EM = 10;
 const FLUSH_LABEL_EM = 16;
 const LIMIT_LABEL_EM = 11;
+const FLUSH_LIMIT_LABEL_EM = 18;
 const LABEL_OFFSET_PX = 18;
 /** Average width of a character, which estimates a label without measuring it. */
 const FLUSH_CHAR_EM = 0.58;
@@ -25,6 +26,7 @@ const LABEL_ROW_EM = 3;
 /** A flush timeline writes each label on one line, so that a low overlay keeps large text. */
 const FLUSH_ROW_EM = 1.5;
 const LIMIT_ROW_EM = 1.35;
+const RACE_LINE_PX = 4;
 /** Room for the dots on the line when no label is above it. */
 const MARK_ROOM_EM = 0.4;
 const UNMEASURED = { width: 640, height: 160, em: 14 };
@@ -109,18 +111,18 @@ function limitMarks(state: LiveStrategyState): LimitMark[] {
   return marks.reverse().sort((left, right) => right.position - left.position);
 }
 
-function LimitMarkBelow({ mark, left, row, showLabel, opensLeft }: { mark: LimitMark; left: number; row: number; showLabel: boolean; opensLeft: boolean }) {
+function LimitMarkBelow({ mark, left, row, flush, opensLeft }: { mark: LimitMark; left: number; row: number; flush: boolean; opensLeft: boolean }) {
   return <div data-testid={`race-timeline-${mark.id}`} className={`absolute top-0 w-px bg-current ${mark.tone}`} style={{ left: `${left}%`, height: `${(row + 1) * LIMIT_ROW_EM}em` }}>
     <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
-    {showLabel && <p className={`absolute bottom-0 ${opensLeft ? "right-2.5" : "left-2.5"} flex w-max gap-[0.4em] leading-tight`} style={{ maxWidth: `${LIMIT_LABEL_EM}em` }}>
+    <p className={`absolute bottom-0 ${opensLeft ? "right-2.5" : "left-2.5"} flex w-max gap-[0.4em] leading-tight`} style={{ maxWidth: `${flush ? FLUSH_LIMIT_LABEL_EM : LIMIT_LABEL_EM}em` }}>
       <span className="truncate font-semibold text-app-text">{mark.title}</span>
       <span className="shrink-0 tabular-nums">{mark.detail}</span>
-    </p>}
+    </p>
   </div>;
 }
 
-function NowMark({ left, lap, flush }: { left: number; lap: number; flush: boolean }) {
-  return <div className="absolute inset-y-0 w-px bg-current text-app-accent" style={{ left: `${left}%` }}>
+function NowMark({ left, lap, row, flush }: { left: number; lap: number; row: number; flush: boolean }) {
+  return <div className={`absolute top-0 w-px bg-current text-app-accent ${flush ? "" : "bottom-0"}`} style={{ left: `${left}%`, height: flush ? `${(row + 1) * LIMIT_ROW_EM}em` : undefined }}>
     <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
     <div className={`absolute w-max leading-tight ${flush && left < NOW_LABEL_FLIP_PERCENT ? "left-2.5" : "right-2.5 text-end"} bottom-0 ${flush ? "flex gap-[0.4em]" : ""}`} style={{ maxWidth: `${MAX_LABEL_EM}em` }}>
       <p className="truncate font-semibold text-app-text">{m.pit_timeline_now()}</p>
@@ -135,7 +137,7 @@ function useTrackSize() {
   useEffect(() => {
     const node = root.current;
     if (!node) return;
-    const resize = new ResizeObserver(() => setSize({ width: node.clientWidth || UNMEASURED.width, height: node.clientHeight || UNMEASURED.height, em: Number.parseFloat(getComputedStyle(node).fontSize) || UNMEASURED.em }));
+    const resize = new ResizeObserver(() => setSize({ width: node.clientWidth || UNMEASURED.width, height: node.clientHeight || UNMEASURED.height, em: Number.parseFloat(getComputedStyle(node.parentElement!).fontSize) || UNMEASURED.em }));
     resize.observe(node);
     return () => resize.disconnect();
   }, []);
@@ -155,25 +157,40 @@ function placeMarks({ marks, size, share, firstRow, flush }: { marks: readonly S
     [...(next ? [next.id] : []), "finish"],
     firstRow,
   );
-  const heightEm = size.height / size.em;
-  const labelRows = flush ? Math.max(1, Math.floor((heightEm - LIMIT_ROW_EM) / FLUSH_ROW_EM)) : Number.POSITIVE_INFINITY;
-  const labelRow = (id: string) => {
-    const row = rows.get(id) ?? null;
-    return row != null && row < labelRows ? row : null;
-  };
+  const labelRow = (id: string) => rows.get(id) ?? null;
   const aboveEm = Math.max(MARK_ROOM_EM, ...marks.map((mark) => ((labelRow(mark.id) ?? -1) + 1) * FLUSH_ROW_EM));
-  const limitRows = flush ? Math.floor((heightEm - aboveEm) / LIMIT_ROW_EM) : Number.POSITIVE_INFINITY;
-  return { labelRow, opensLeft, aboveEm, limitRows };
+  return { labelRow, opensLeft, aboveEm };
+}
+
+const limitLabelWidth = ({ title, detail }: Pick<LimitMark, "title" | "detail">, em: number): number =>
+  Math.min(FLUSH_LIMIT_LABEL_EM, (title.length + detail.length + 1) * FLUSH_CHAR_EM) * em + LABEL_OFFSET_PX;
+
+/** The labels below a flush line share rows where they fit side by side. */
+function placeFlushLimits({ limits, now, lap, size, share }: { limits: readonly LimitMark[]; now: number | null; lap: number | null; size: typeof UNMEASURED; share: (position: number) => number }) {
+  const labels = limits.map((mark) => {
+    const x = share(mark.position) * size.width;
+    const width = limitLabelWidth(mark, size.em);
+    return { id: mark.id, x, width, opensLeft: x + width > size.width };
+  });
+  if (now != null && lap != null) labels.push({
+    id: "now", x: now / 100 * size.width, opensLeft: now >= NOW_LABEL_FLIP_PERCENT,
+    width: limitLabelWidth({ title: m.pit_timeline_now(), detail: m.pit_timeline_lap({ lap }) }, size.em),
+  });
+  const rows = placeLabelsBelow(labels);
+  return { rows, leftward: new Set(labels.filter(({ opensLeft }) => opensLeft).map(({ id }) => id)) };
 }
 
 function Track({ state, marks, firstRow, flush }: { state: LiveStrategyState; marks: readonly StopMark[]; firstRow: 0 | 1; flush: boolean }) {
   const { root, size } = useTrackSize();
   const { line } = state;
   const share = (position: number) => Math.max(0, Math.min(1, (position - 1) / (line.end - 1)));
-  const { labelRow, opensLeft, aboveEm, limitRows } = placeMarks({ marks, size, share, firstRow, flush });
+  const { labelRow, opensLeft, aboveEm } = placeMarks({ marks, size, share, firstRow, flush });
   const now = line.position == null ? null : share(line.position) * 100;
   const limits = limitMarks(state);
-  return <div ref={root} aria-hidden="true" className={`hidden h-full @min-[768px]/workspace:grid ${flush ? "mx-2" : "ml-[4.5em] mr-[10em] min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(4.2em,42fr)]"}`} style={flush ? { gridTemplateRows: `${aboveEm}em 0.25rem minmax(0, 1fr)` } : undefined}>
+  const below = flush ? placeFlushLimits({ limits, now, lap: line.lap, size, share }) : null;
+  const neededEm = aboveEm + RACE_LINE_PX / size.em + (Math.max(-1, ...(below?.rows.values() ?? [])) + 1) * LIMIT_ROW_EM;
+  const fontScale = Math.min(1, size.height / size.em / neededEm);
+  return <div ref={root} aria-hidden="true" className={`hidden h-full @min-[768px]/workspace:grid ${flush ? "mx-2" : "ml-[4.5em] mr-[10em] min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(4.2em,42fr)]"}`} style={flush ? { fontSize: `${fontScale}em`, gridTemplateRows: `${aboveEm}em 0.25rem minmax(0, 1fr)` } : undefined}>
     <div className="relative">
       {marks.map((mark) => <MarkAbove key={mark.id} mark={mark} left={share(mark.position) * 100} row={labelRow(mark.id)} due={line.call.phase === "due"} flush={flush} opensLeft={opensLeft(mark)} />)}
     </div>
@@ -182,8 +199,8 @@ function Track({ state, marks, firstRow, flush }: { state: LiveStrategyState; ma
       {line.windows.map((shown) => <span key={shown.from} data-testid="race-timeline-window" className="absolute -inset-y-1 rounded-xs bg-status-info/55" style={{ left: `${share(shown.from) * 100}%`, right: `${100 - share(shown.to + 1) * 100}%` }} />)}
     </div>
     <div className="relative">
-      {limits.map((mark, row) => <LimitMarkBelow key={mark.id} mark={mark} left={share(mark.position) * 100} row={row} showLabel={row < limitRows} opensLeft={flush && (1 - share(mark.position)) * size.width < LIMIT_LABEL_EM * size.em} />)}
-      {now != null && line.lap != null && <NowMark left={now} lap={line.lap} flush={flush} />}
+      {limits.map((mark, row) => <LimitMarkBelow key={mark.id} mark={mark} left={share(mark.position) * 100} row={below?.rows.get(mark.id) ?? row} flush={flush} opensLeft={below?.leftward.has(mark.id) ?? false} />)}
+      {now != null && line.lap != null && <NowMark left={now} lap={line.lap} row={below?.rows.get("now") ?? 0} flush={flush} />}
     </div>
   </div>;
 }

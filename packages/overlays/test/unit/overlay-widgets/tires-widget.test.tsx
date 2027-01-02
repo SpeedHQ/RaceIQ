@@ -6,7 +6,7 @@ import type { OverlayData } from "../../../ui/lib/streaming-data";
 const wheel = { tempC: 92, coreTempC: 88, brakeTempC: 400, healthPct: 96, pressure: { value: 27.6, unit: "psi" as const } };
 const probed = { ...wheel, surfaceProfileC: { inner: 80, middle: 90, outer: 100 } };
 const data: OverlayData = {
-  status: "live", simulator: "ac-evo", speedUnit: "mph", standings: [], nearby: [], weather: {},
+  status: "live", simulator: "ac-evo", speedUnit: "mph", standings: [], weather: {},
   raceDataStatus: "waiting", damageDataStatus: "waiting", sectorsDataStatus: "waiting", fuelDataStatus: "waiting", tiresDataStatus: "available",
   tires: { wheels: { fl: probed, fr: probed, rl: probed, rr: probed } },
 };

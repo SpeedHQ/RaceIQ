@@ -86,6 +86,7 @@
 
 ### Fixes
 
+- Race Engineer: in practice and qualifying he now tells you the gaps to the cars around you on track in Le Mans Ultimate, iRacing and F1 25.
 - Going back to a **Driver**, **Tracks** or **Cars** page from Home, Overlays or Settings no longer replaces the app with "Something went wrong!".
 - **Settings → Storage → Compress now** compresses every older recording, including sessions split into laps and recordings compressed by earlier versions, and says why when it cannot run. The page no longer lists compressed recordings as uncompressed.
 - RaceIQ uses less CPU while you race: processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0 in our tests. It also uses less while idle with a large session library.
@@ -154,7 +155,7 @@
 - RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
 - Integration tests run on two CI runners, and a failed upload of their times no longer fails the job.
 - Code quality checks now run the same Fallow version on a developer's machine and in CI.
-- Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset, larger widgets, an Experiment widget, and Standings and Nearby in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
+- Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset with a new arrangement for Assetto Corsa EVO and Le Mans Ultimate, larger widgets, a battery and energy widget with bars that shows whether the battery charges or drains and replaces the battery in the electronics widget for Le Mans Ultimate, a race timeline that shows every label at a low height, an Experiment widget, and Standings in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - The live telemetry and recording path of every game runs on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679). Lap analysis and 3D scene decoding share one pool of up to four workers (`bun run bench:worker-pool`).

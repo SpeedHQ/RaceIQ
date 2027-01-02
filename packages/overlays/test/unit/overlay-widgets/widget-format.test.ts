@@ -4,7 +4,6 @@ import { formatOverlayFixed, formatOverlayLapTime } from "../../../ui/components
 import {
   formatPressureValue,
   fuelForDisplay,
-  relativeGapText,
   sessionLapText,
   temperatureReadings,
 } from "../../../ui/components/widgets/widget-format";
@@ -74,20 +73,13 @@ describe("tire readings", () => {
   });
 });
 
-describe("session and relative text", () => {
+describe("session text", () => {
   it("lap text covers lap with and without a total, and total only", () => {
     expect(sessionLapText(5, 5)).toBe("5 / 5");
     expect(sessionLapText(5, undefined)).toBe("5");
     expect(sessionLapText(undefined, 12)).toBe("— / 12");
     expect(sessionLapText(undefined, undefined)).toBe("—");
     expect(sessionLapText(0, 10)).toBe("0 / 10");
-  });
-
-  it("gap text signs gaps, leaves the player blank and dashes a missing gap", () => {
-    expect(relativeGapText(false, -0.8)).toBe("-0.800s");
-    expect(relativeGapText(false, 2.5)).toBe("+2.500s");
-    expect(relativeGapText(false, undefined)).toBe("—");
-    expect(relativeGapText(true, 1.2)).toBe("");
   });
 });
 

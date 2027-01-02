@@ -6,7 +6,7 @@ const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const RECORDING = RECORDING_BY_GAME["f1-2025"];
 
 /** Live packets reach the overlay widgets: the real backend replays a recording into the pages OBS and the game overlay show. */
-test("a replayed F1 25 session is live in the relative, fuel and track map widgets on a transparent page", async ({ browser, request }) => {
+test("a replayed F1 25 session is live in the fuel and track map widgets on a transparent page", async ({ browser, request }) => {
   test.setTimeout(180_000);
   const contexts: BrowserContext[] = [];
   const openWidget = async (widget: string) => {
@@ -20,17 +20,15 @@ test("a replayed F1 25 session is live in the relative, fuel and track map widge
     return page;
   };
   try {
-    const relative = await openWidget("relative");
     const fuel = await openWidget("fuel");
     const trackMap = await openWidget("trackmap");
     const replay = request.post(`/api/dev/replay/${RECORDING}?packets=600&intervalMs=20`, { timeout: 60_000 });
     const live = { timeout: 20_000, useInnerText: true };
     await Promise.all([
-      expect(relative.locator("#root")).toContainText(/Relative\s+\d+\s+Player\s+[+-]\d+\.\d{3}s/i, live),
       expect(fuel.locator("#root")).toContainText(/Fuel\s+\d+%[\s\S]*Per lap[\s\S]*Laps left/i, live),
       expect(trackMap.locator("canvas")).toBeVisible(live),
     ]);
-    for (const page of [relative, fuel, trackMap]) {
+    for (const page of [fuel, trackMap]) {
       expect(await page.evaluate(() => [document.documentElement, document.body].map((element) => getComputedStyle(element).backgroundColor))).toEqual([TRANSPARENT, TRANSPARENT]);
     }
     expect((await replay).ok()).toBe(true);

@@ -159,11 +159,9 @@ describe("pit and race cards", () => {
 
 test("timing widgets show the values, trends and flags the game sends", () => {
   const { frame } = getSampleOverlayTelemetry();
-  const opened = (["relative", "session", "flags", "delta", "sectors"] as const).map(openWidget);
+  const opened = (["session", "flags", "delta", "sectors"] as const).map(openWidget);
   receiveSample(frame!.context);
-  const [relative, session, flags, delta, sectors] = opened.map(({ text }) => text());
-  expect(relative).toMatch(/B\. Racer-0\.842s.*D\. Pace\+1\.517s/);
-  expect(screen.getAllByLabelText(/^Gaining \d+\.\d s\/lap$/)).toHaveLength(2);
+  const [session, flags, delta, sectors] = opened.map(({ text }) => text());
   expect(session).toContain("Lap5 / 12");
   expect(flags).toContain("Yellow flag");
   expect(delta).toBe("+0.345");
@@ -174,7 +172,7 @@ test("a widget whose frames stop says the telemetry is stale instead of its last
   const now = performance.now.bind(performance);
   const clock = spyOn(performance, "now");
   try {
-    const { text } = openWidget("relative");
+    const { text } = openWidget("flags");
     receive({});
     expect(text()).toBe(UNSUPPORTED);
     clock.mockImplementation(() => now() + 3_000);

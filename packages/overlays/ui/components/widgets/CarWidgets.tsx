@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
+import { ChevronsDown, ChevronsUp } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import { formatClock } from "../../lib/overlay-widgets/timing-common";
 import { formatPressureValue, fuelForDisplay, temperatureReadings } from "./widget-format";
 import type { OverlayConfig } from "../../lib/streaming-config";
-import { OVERLAY_CORNERS, type OverlayCorner, type OverlayData } from "../../lib/streaming-data";
-import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
+import { OVERLAY_CORNERS, type EnergyFlow, type OverlayCorner, type OverlayData } from "../../lib/streaming-data";
+import { DASH, formatOverlayFixed, OverlayNotice, OverlayPanel } from "../overlay-ui";
 import { m } from "@raceiq/client-platform/messages";
 import { CarDamageDiagram } from "@raceiq/client-ui/car-damage-diagram";
 import { FitToViewport } from "@raceiq/client-ui/FitToViewport";
@@ -116,62 +117,110 @@ function drsClassName(ers: DrsState): string {
   return ers.drsAvailable ? "border-app-accent text-app-accent" : "border-app-border text-app-text-dim";
 }
 
+const ERS_PILL = "border px-[0.5em] py-[0.25em] text-[0.7em] font-bold uppercase leading-none whitespace-nowrap";
+
 function ErsModeBadge({ mode }: { mode: OverlayErsData["mode"] }) {
   const style = mode ? ERS_MODE_STYLE[mode] : undefined;
   return (
-    <span className="border px-2.5 py-1 text-app-label font-bold uppercase" style={{ color: style?.color ?? "var(--app-text-dim)", borderColor: style?.color ?? "var(--app-border)" }}>
+    <span className={ERS_PILL} style={{ color: style?.color ?? "var(--app-text-dim)", borderColor: style?.color ?? "var(--app-border)" }}>
       {style?.label() ?? DASH}
     </span>
   );
-}
-
-function ErsBattery({ ers, chargeColor }: { ers: OverlayErsData; chargeColor: string }) {
-  if (ers.format2026) return <OverlayStat label={m.streaming_battery()} value={kj(ers.storeJ)} unit="kJ" valueClassName="text-5xl" />;
-  const value = ers.storePct === undefined ? DASH : Math.round(ers.storePct);
-  return <OverlayStat label={m.streaming_battery()} value={value} unit="%" color={chargeColor} valueClassName="text-5xl" />;
 }
 
 function chargeSeverityColor(percent: number | undefined): string {
   return percent === undefined ? "var(--app-text-dim)" : severityRangeColor(100 - percent, [50, 80, 90]);
 }
 
-function HybridPanel({ hybrid }: { hybrid: NonNullable<OverlayData["hybrid"]> }) {
-  const percent = (value: number | undefined) => value === undefined ? DASH : Math.round(value);
-  const batteryColor = chargeSeverityColor(hybrid.batteryPct);
+const ENERGY_FLOW = {
+  deploying: { label: m.spectate_live_deploying, color: "var(--status-warning)", icon: ChevronsDown, direction: "[animation-direction:reverse]" },
+  harvesting: { label: m.spectate_live_harvesting, color: "var(--status-success)", icon: ChevronsUp, direction: "" },
+} as const;
+const FLOW_STRIPES = "repeating-linear-gradient(115deg, transparent 0 0.5em, rgb(0 0 0 / 0.45) 0.5em 1em)";
+
+/** F1 25 sends the charge less often than frames arrive, so a direction holds until the next change is overdue. */
+const FLOW_HOLD_MS = 500;
+
+function useStoreFlow(storeJ: number | undefined): EnergyFlow | undefined {
+  const [flow, setFlow] = useState<EnergyFlow>();
+  const last = useRef(storeJ);
+  useEffect(() => {
+    const before = last.current;
+    last.current = storeJ;
+    if (before !== undefined && storeJ !== undefined && before !== storeJ) setFlow(storeJ > before ? "harvesting" : "deploying");
+    const timer = setTimeout(() => setFlow(undefined), FLOW_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [storeJ]);
+  return flow;
+}
+
+function EnergyBar({ label, percent, value, unit, flow }: { label: string; percent: number | undefined; value: string; unit: string; flow?: EnergyFlow }) {
+  const moving = flow && ENERGY_FLOW[flow];
+  const share = percent === undefined ? 0 : Math.max(0, Math.min(100, percent));
   return (
-    <OverlayPanel title={m.streaming_ers_title()} bodyClassName="flex flex-col justify-between gap-2 p-3">
-      <OverlayStat label={m.streaming_battery()} value={percent(hybrid.batteryPct)} unit="%" color={batteryColor} valueClassName="text-4xl" />
-      <OverlayMeter label={m.streaming_battery()} value={hybrid.batteryPct} color={batteryColor} className="h-2.5 shrink-0" />
-      <div className="grid grid-cols-2 gap-3 border-t border-app-border pt-2">
-        <OverlayStat label={m.streaming_virtual_energy()} value={percent(hybrid.virtualEnergyPct)} unit="%" valueClassName="text-app-heading" />
-        <OverlayStat label={m.lmu_channel_diagnostics_regen_kw()} value={formatOverlayFixed(hybrid.regenKw, 0)} unit="kW" valueClassName="text-app-heading" />
+    <div role="img" aria-label={`${label}: ${value} ${unit}${moving ? `, ${moving.label()}` : ""}`} data-flow={flow} className="col-span-3 grid grid-cols-subgrid items-center">
+      <span className="whitespace-nowrap text-[0.8em] text-app-text-secondary">{label}</span>
+      <div className="h-[0.9em] overflow-hidden rounded-full bg-app-progress-track">
+        <div className="h-full overflow-hidden rounded-full transition-[width] duration-100 ease-linear" style={{ width: `${share}%`, backgroundColor: chargeSeverityColor(percent) }}>
+          {moving && <div className={cn("-ml-[2em] h-full w-[calc(100%+2em)] animate-[energy-flow_0.8s_linear_infinite] motion-reduce:animate-none", moving.direction)} style={{ backgroundImage: FLOW_STRIPES }} />}
+        </div>
       </div>
-    </OverlayPanel>
+      <span className="flex items-center justify-end gap-[0.15em] font-bold leading-none tabular-nums">
+        {moving && <moving.icon aria-hidden="true" className="size-[0.9em]" style={{ color: moving.color }} />}
+        {value} <span className="text-[0.7em] font-normal text-app-text-muted">{unit}</span>
+      </span>
+    </div>
   );
 }
 
-export function ErsWidget({ data }: { data: OverlayData }) {
-  const ers = data.ers;
-  if (data.hybrid) return <HybridPanel hybrid={data.hybrid} />;
-  if (!ers) return <OverlayPanel title={m.streaming_ers_title()}><OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice></OverlayPanel>;
-  const chargeColor = chargeSeverityColor(ers.storePct);
+const ENERGY_GRID = "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] gap-x-[0.6em] gap-y-[0.7em]";
+
+const roundedPercent = (percent: number | undefined): string => percent === undefined ? DASH : String(Math.round(percent));
+
+function EnergyFigure({ term, value, unit }: { term: string; value: string; unit: string }) {
   return (
-    <OverlayPanel title={m.streaming_ers_title()} bodyClassName="flex flex-col justify-between gap-3 p-3">
-      <div className="flex items-end justify-between gap-3">
-        <ErsBattery ers={ers} chargeColor={chargeColor} />
-        <div className="flex shrink-0 items-center gap-2">
-          <ErsModeBadge mode={ers.mode} />
-          <span className={cn("border px-2.5 py-1 text-app-label font-bold uppercase", drsClassName(ers))}>
-            {m.streaming_drs()} {drsLabel(ers)}
-          </span>
-        </div>
+    <div className="flex min-w-0 items-baseline justify-between gap-[0.6em]">
+      <dt className="min-w-0 truncate text-[0.8em] text-app-text-secondary">{term}</dt>
+      <dd className="shrink-0 font-semibold tabular-nums">{value} <span className="text-[0.7em] text-app-text-muted">{unit}</span></dd>
+    </div>
+  );
+}
+
+function HybridEnergy({ hybrid }: { hybrid: NonNullable<OverlayData["hybrid"]> }) {
+  return (
+    <div className="flex h-full items-center px-[0.8em] text-[length:min(28cqh,5.8cqw)]">
+      <div className={ENERGY_GRID}>
+        <EnergyBar label={m.streaming_battery()} percent={hybrid.batteryPct} value={roundedPercent(hybrid.batteryPct)} unit="%" flow={hybrid.flow} />
+        <EnergyBar label={m.streaming_energy()} percent={hybrid.virtualEnergyPct} value={roundedPercent(hybrid.virtualEnergyPct)} unit="%" />
       </div>
-      {!ers.format2026 && <OverlayMeter label={m.streaming_battery()} value={ers.storePct} color={chargeColor} className="h-2.5" />}
-      <div className="grid grid-cols-2 gap-3 border-t border-app-border pt-3">
-        <OverlayStat label={m.streaming_deployed()} value={kj(ers.deployedJ)} unit="kJ" valueClassName="text-app-heading" />
-        <OverlayStat label={m.streaming_harvested()} value={kj(ers.harvestedJ)} unit="kJ" valueClassName="text-app-heading" />
+    </div>
+  );
+}
+
+function ErsEnergy({ ers }: { ers: OverlayErsData }) {
+  const flow = useStoreFlow(ers.storeJ);
+  return (
+    <div className="flex h-full flex-col justify-center gap-[0.6em] px-[0.8em] text-[length:min(19cqh,5.8cqw)]">
+      <div className={ENERGY_GRID}>
+        <EnergyBar label={m.streaming_battery()} percent={ers.storePct} value={ers.format2026 ? kj(ers.storeJ) : roundedPercent(ers.storePct)} unit={ers.format2026 ? "kJ" : "%"} flow={flow} />
       </div>
-    </OverlayPanel>
+      <dl className="grid grid-cols-2 gap-[1em]">
+        <EnergyFigure term={m.streaming_deployed()} value={kj(ers.deployedJ)} unit="kJ" />
+        <EnergyFigure term={m.streaming_harvested()} value={kj(ers.harvestedJ)} unit="kJ" />
+      </dl>
+      <div className="flex items-center gap-[0.5em]">
+        <ErsModeBadge mode={ers.mode} />
+        <span className={cn(ERS_PILL, drsClassName(ers))}>{m.streaming_drs()} {drsLabel(ers)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function ErsWidget({ data: { ers, hybrid } }: { data: OverlayData }) {
+  return (
+    <BarePanel label={m.streaming_ers_title()} bodyClassName="[container-type:size]">
+      {hybrid ? <HybridEnergy hybrid={hybrid} /> : ers ? <ErsEnergy ers={ers} /> : <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>}
+    </BarePanel>
   );
 }
 

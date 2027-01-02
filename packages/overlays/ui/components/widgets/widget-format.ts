@@ -1,7 +1,6 @@
 import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData, OverlayPressure } from "../../lib/streaming-data";
-import { formatSignedSeconds } from "../../lib/overlay-widgets/timing-common";
 
 const LITRES_PER_US_GALLON = 3.785411784;
 
@@ -42,6 +41,3 @@ export function sessionLapText(lapNumber: number | undefined, totalLaps: number 
   return totalLaps !== undefined ? `— / ${totalLaps}` : "—";
 }
 
-export function relativeGapText(isPlayer: boolean, gapS: number | undefined): string {
-  return isPlayer ? "" : `${formatSignedSeconds(gapS)}${gapS === undefined ? "" : "s"}`;
-}

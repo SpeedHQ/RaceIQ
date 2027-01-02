@@ -1,1 +1,6 @@
 @source "./ui";
+
+/* One stripe period, measured along the bar: 1em / sin(115deg). */
+@keyframes energy-flow {
+  to { transform: translateX(1.1034em); }
+}

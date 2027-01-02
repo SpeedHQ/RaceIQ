@@ -10,7 +10,6 @@
     "./timing-common": "./ui/lib/overlay-widgets/timing-common.ts",
     "./track-map": "./ui/lib/overlay-widgets/track-map.ts",
     "./flags": "./ui/lib/overlay-widgets/flags.ts",
-    "./relative": "./ui/lib/overlay-widgets/relative.ts",
     "./race-info": "./ui/race-info/RaceInfo.tsx",
     "./lap-pace-panel": "./ui/race-info/LapPacePanel.tsx",
     "./live-track-map": "./ui/live-track/LiveTrackMap.tsx",

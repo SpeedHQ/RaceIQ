@@ -82,12 +82,12 @@ describe("setPlacementMapZoom", () => {
   const layout: OverlayLayoutV1 = {
     version: 1,
     unit: "metric",
-    placements: [{ ...base, id: "map", widget: "trackmap" }, { ...base, id: "rel", widget: "relative" }],
+    placements: [{ ...base, id: "map", widget: "trackmap" }, { ...base, id: "pace", widget: "pace" }],
   };
 
   test("sets zoom on the track map only", () => {
     expect(setPlacementMapZoom(layout, "map", "proximity").placements[0]?.mapZoom).toBe("proximity");
-    expect(setPlacementMapZoom(layout, "rel", "proximity")).toEqual(layout);
+    expect(setPlacementMapZoom(layout, "pace", "proximity")).toEqual(layout);
   });
 
   test("zoom and audible countdown changes count as unsaved", () => {

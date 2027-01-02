@@ -50,12 +50,12 @@ function CompetitorRow({ row, ahead, showGaps }: { row: OverlayCompetitor; ahead
   );
 }
 
-export function RaceOrderWidget({ data, nearby }: { data: OverlayData; nearby: boolean }) {
-  const rows = nearby ? data.nearby : data.standings;
-  const showGaps = data.standings.some((row) => row.gapToLeaderS !== undefined);
-  const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}${data.standings.length ? `/${data.standings.length}` : ""}`;
+export function RaceOrderWidget({ data }: { data: OverlayData }) {
+  const rows = data.standings;
+  const showGaps = rows.some((row) => row.gapToLeaderS !== undefined);
+  const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}${rows.length ? `/${rows.length}` : ""}`;
   return (
-    <OverlayPanel title={nearby ? m.streaming_nearby_title() : m.streaming_standings_title()} meta={meta} bodyClassName="flex flex-col">
+    <OverlayPanel title={m.streaming_standings_title()} meta={meta} bodyClassName="flex flex-col">
       {data.raceDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
         : data.raceDataStatus === "waiting" || rows.length === 0 ? <OverlayNotice>{m.streaming_waiting_race()}</OverlayNotice>
           : <>

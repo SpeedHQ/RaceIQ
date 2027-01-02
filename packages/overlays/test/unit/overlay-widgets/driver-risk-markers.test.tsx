@@ -1,13 +1,11 @@
 import { act, renderWithQueries, screen, testQueryClient } from "@raceiq/test-dom";
 import { afterEach, expect, test } from "bun:test";
-import { m } from "@raceiq/client-platform/messages";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import type { LiveGapTrendData, LiveGapTrendNeighbour, LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { ReactElement } from "react";
 import { RadarWidget } from "../../../ui/components/widgets/RadarWidget";
-import { RelativeWidget } from "../../../ui/components/widgets/RelativeWidget";
 import { makeFrame, makeSchema } from "../../support/overlay-widgets";
 
 const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
@@ -32,18 +30,6 @@ afterEach(() => act(() => {
   telemetryStore.actions.clearTelemetry();
   telemetryStore.actions.setConnected(false);
 }));
-
-test("each graded neighbour carries its risk level, and an untracked game shows none", () => {
-  const receive = show(<RelativeWidget unit="metric" />);
-  const levels = () => screen.queryAllByRole("img").map((marker) => [marker.getAttribute("data-risk"), marker.getAttribute("title")]);
-  receive(trend(true, risky("1", "high")));
-  expect(levels()).toEqual([["high", m.overlays_relative_risk_high()], ["clean", m.overlays_relative_risk_clean()]]);
-  receive(trend(true, risky("1", "medium"), risky("2", "low")));
-  expect(levels()).toEqual([["medium", m.overlays_relative_risk_medium()], ["low", m.overlays_relative_risk_low()]]);
-  receive(trend(false));
-  expect(levels()).toEqual([]);
-  expect(screen.getByText(m.overlays_timing_relative_ahead())).toBeDefined();
-});
 
 test("the radar rings only cars with a raised risk, and its outer circle follows the range", () => {
   const receive = show(<RadarWidget unit="metric" />);

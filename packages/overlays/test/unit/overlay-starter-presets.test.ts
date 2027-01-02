@@ -101,9 +101,9 @@ describe("Race starter layout", () => {
         expect(zooms.sort()).toEqual(["full", "proximity"]);
       });
 
-      test("keeps everything except the radar, track maps and race timeline in the bottom third", () => {
+      test("keeps everything except the radar, track maps, race timeline and menu button in the bottom third", () => {
         const { placements } = starterPresetLayout("race", gameId, "metric", { width: 3840, height: 2160 });
-        expect(placements.filter(({ widget, y }) => y < 1440 && widget !== "radar" && widget !== "trackmap" && widget !== "racetimeline")).toEqual([]);
+        expect(placements.filter(({ widget, y }) => y < 1440 && widget !== "radar" && widget !== "trackmap" && widget !== "racetimeline" && widget !== "menu")).toEqual([]);
       });
 
       test("puts the radar at the centre of the screen and always has brake points", () => {
@@ -123,6 +123,11 @@ describe("Race starter layout", () => {
       expect(placements.filter((placement) => overlaps(placement, leaderboard)).map(({ widget }) => widget)).toEqual([]);
     });
   }
+
+  test("leaves the bottom left of the screen to the LMU multi-function display", () => {
+    const { placements } = starterPresetLayout("race", "lmu", "metric", { width: 3840, height: 2160 });
+    expect(placements.filter(({ x, y, height }) => x < 1040 && y + height > 1440).map(({ widget }) => widget)).toEqual([]);
+  });
 
   test("leaves the AC Evo room chat free", () => {
     const { placements } = starterPresetLayout("race", "ac-evo", "metric", { width: 3840, height: 2160 });

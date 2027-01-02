@@ -316,3 +316,28 @@ export function placeTimelineLabels(labels: readonly TimelineLabel[], keepIds: r
   }
   return rows;
 }
+
+interface LabelBelow {
+  id: string;
+  /** Position of the mark, whose line runs down from the race line to its label, in pixels. */
+  x: number;
+  width: number;
+  opensLeft: boolean;
+}
+
+/** The highest free row for each label below the race line, so that no line runs through a label. */
+export function placeLabelsBelow(labels: readonly LabelBelow[]): Map<string, number> {
+  const placed: { x: number; from: number; to: number; row: number }[] = [];
+  return new Map(labels.map(({ id, x, width, opensLeft }) => {
+    const from = opensLeft ? x - width : x;
+    const to = from + width;
+    const isFree = (row: number) => !placed.some((other) =>
+      (other.row === row && from < other.to && other.from < to)
+      || (other.row >= row && from < other.x && other.x < to)
+      || (other.row <= row && other.from < x && x < other.to));
+    let row = 0;
+    while (row < placed.length && !isFree(row)) row++;
+    placed.push({ x, from, to, row });
+    return [id, row];
+  }));
+}
