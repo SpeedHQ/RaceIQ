@@ -92,6 +92,24 @@ test("reprocessed laps and a reconnect both refresh the laps of an open track", 
   queryClient.removeQueries({ queryKey: trackLaps });
 });
 
+test("a busy window shows only the newest telemetry frame instead of working through a queue", () => {
+  renderHook(() => useWebSocket());
+  const [socket] = ServerSocket.opened;
+  socket.accept();
+  const shown: (number | undefined)[] = [];
+  const subscription = telemetryStore.subscribe((state) => {
+    if (state.telemetryFrame?.sequence !== shown.at(-1)) shown.push(state.telemetryFrame?.sequence);
+  });
+  const frame = (sequence: number) => ({
+    type: "telemetry-frame", protocolVersion: 1, schemaId: "s", streamId: "burst", sessionId: null, sequence,
+    observedAt: { domain: "session", milliseconds: sequence }, receivedAtMs: sequence, values: [], context: {},
+  });
+  for (let sequence = 1; sequence <= 20; sequence++) socket.push(frame(sequence));
+  act(() => { jest.advanceTimersByTime(20); });
+  subscription.unsubscribe();
+  expect(shown).toEqual([20]);
+});
+
 function openReprocessCard() {
   function Shell() {
     useWebSocket();

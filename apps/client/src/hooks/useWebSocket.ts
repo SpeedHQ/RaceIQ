@@ -316,7 +316,10 @@ function fetchVersionInfo(signal: AbortSignal) {
 }
 
 
-export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: boolean } = {}) {
+/** The screen cannot show more; the time between frames is left to painting. */
+const MIN_FRAME_INTERVAL_MS = 16;
+
+export function useWebSocket({ reportsSound = true }: { reportsSound?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -327,6 +330,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
     let pendingFrame: Record<string, unknown> | null = null;
     let liveSocket: LiveSocketClient | null = null;
     let frameRequest: number | undefined;
+    let shownAt = Number.NEGATIVE_INFINITY;
     const dropPendingFrame = () => {
       window.clearTimeout(frameRequest);
       frameRequest = undefined;
@@ -336,6 +340,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       const frame = pendingFrame;
       dropPendingFrame();
       if (!frame) return;
+      shownAt = performance.now();
       const current = telemetryStore.get().telemetryFrame;
       if (current && current.sequence === frame.sequence && current.streamId === frame.streamId && current.sessionId === frame.sessionId) return;
       handleWebSocketMessage(frame);
@@ -379,7 +384,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       let reportedSoundOutput: SectorSoundOutput | null = null;
       // The status arrives every second, which is soon enough to notice a first click or a changed sound setting.
       const reportSoundOutput = (messageType: unknown) => {
-        if (latestFrameOnly || messageType !== "status") return;
+        if (!reportsSound || messageType !== "status") return;
         const output = sectorSoundOutput();
         if (output === reportedSoundOutput || ws.readyState !== WebSocket.OPEN) return;
         reportedSoundOutput = output;
@@ -427,18 +432,16 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
             return;
           }
           if (data.type === "telemetry-frame" && isSupersededFrame(pendingFrame ?? telemetryStore.get().telemetryFrame, data)) return;
-          if (latestFrameOnly) {
-            // Overlays only show the newest frame; applying every queued frame makes them fall behind.
-            // A timer task runs after messages already queued, and keeps running when the overlay window
-            // stops animation frames, which would otherwise mark the overlay stale and clear its history.
-            if (data.type === "telemetry-frame") {
-              packetCountRef.current++;
-              pendingFrame = data;
-              frameRequest ??= window.setTimeout(flushPendingFrame, 0);
-              return;
-            }
-            flushPendingFrame();
+          // Only the newest frame is shown; applying every queued frame makes a busy window fall behind.
+          // A timer task runs after messages already queued, and keeps running when the overlay window
+          // stops animation frames, which would otherwise mark the overlay stale and clear its history.
+          if (data.type === "telemetry-frame") {
+            packetCountRef.current++;
+            pendingFrame = data;
+            frameRequest ??= window.setTimeout(flushPendingFrame, Math.max(0, MIN_FRAME_INTERVAL_MS - (performance.now() - shownAt)));
+            return;
           }
+          flushPendingFrame();
           if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
           if (applyTelemetryStatusMessage(data) || applyDownloadMessage(data)) return;
           if (data.type === "update-available") {
@@ -561,5 +564,5 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         wsRef.current = null;
       }
     };
-  }, [latestFrameOnly]);
+  }, [reportsSound]);
 }

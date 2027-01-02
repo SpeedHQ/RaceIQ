@@ -46,7 +46,7 @@ function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string
 }
 
 function OverlayShell() {
-  useWebSocket({ latestFrameOnly: true });
+  useWebSocket({ reportsSound: false });
   const { displaySettings, settingsLoaded } = useSettings();
   useLocaleFromSettings(settingsLoaded, displaySettings.language);
 
