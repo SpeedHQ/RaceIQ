@@ -33,6 +33,7 @@
 - Experiments: search and filter past laps by lap time, tune, date or validity in **Add laps from history**.
 - Race Engineer: ask about your live race by voice or text, including gaps, corner pace and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
 - Race Engineer in Le Mans Ultimate can tell you how much virtual energy each of the other cars has left.
+- **Settings → Race Engineer** is easier to read: callouts, the voice you hear, voice packs, talking to him and his AI model each have their own card, and **Talk by voice** is a switch.
 - Race Engineer in iRacing now calls faster and slower classes, rain, debris, your pace-car row, time remaining, fuel to the finish, the incident limit, and whether the cars ahead and behind are closing.
 - AI chats: talk hands-free or play replies aloud in English, German, Spanish, French, Italian, Dutch or Portuguese, with speech processed on your computer.
 - AI chats: replies show small charts, tables and cards for lap comparisons, setup changes, brake points and drills, with clearer text and starter questions.

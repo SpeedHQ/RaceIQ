@@ -79,16 +79,6 @@ Turn off **Share my best AC EVO and F1 25 laps**. New laps stay on your PC. This
 
 To take one lap off the board, select **Remove my lap** next to it and confirm. The lap stays on your PC.
 
-## Download your data
+## Your account
 
-Open **Settings** → **Online** and select **Download my data**. RaceIQ saves everything the server stores about you as `raceiq-my-data.json`.
-
-## Delete your online account
-
-1. Open **Settings** → **Online**.
-2. Select **Delete my online account**.
-3. Read what is deleted, then select **Delete my online account** again.
-
-This deletes your account and everything in it from the server, including your profile, your shared laps and their recordings. The laps on your PC stay.
-
-If your account is blocked, you can still download your data and delete the account.
+Your account is at the top of **Settings** → **Online**. Select **Manage account** to open your account page on the web.

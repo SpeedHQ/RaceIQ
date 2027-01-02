@@ -311,11 +311,3 @@ export const PickAName: Story = { args: { state: withIdentity({ signedInWithDisc
 export const AccountBlocked: Story = {
   args: { state: { ...signedOutFixture, accountBlocked: true, connection: { status: "error", error: { code: "account_unavailable", retryable: false, retryAfter: null } } } },
 };
-export const DownloadFailed: Story = {
-  args: { state: publicFixture, commandError: "offline" },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: m.online_download_data() }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent(m.online_download_data_failed({ reason: m.online_error_offline() }));
-  },
-};

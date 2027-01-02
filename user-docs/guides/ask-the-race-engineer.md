@@ -18,7 +18,7 @@ Choose a model that supports tool calling, from a provider with low latency and 
 ## Ask a question
 
 1. Open the live dashboard and select the radio.
-2. Type a question and select **Ask**, or select **Start voice** and speak.
+2. Type a question and select **Ask**, or turn on **Talk by voice** and speak.
 
 He says he is checking, then answers in a few sentences. You can ask a follow-up, such as "how many laps to catch him?"
 
@@ -28,7 +28,7 @@ Voice has three modes. **Hands-free** and **Push to talk** share their setting w
 - **Wake word**: he answers only when you start with "Engineer", such as "Engineer, what's the gap ahead?" You can also say "Engineer", then ask within 6 seconds. In other callout languages, the panel shows the word to use. AI voice chat stays in **Hands-free**.
 - **Push to talk**: hold **Hold to talk**, or your talk key.
 
-After you start voice once, choose **Wake word** or set a talk key, voice starts by itself while your game runs, on every page. Select **Stop voice** to keep it off. In **Wake word** mode you hear a short chime when he hears the word.
+After you turn on **Talk by voice** once, choose **Wake word** or set a talk key, voice starts by itself while your game runs, on every page. Turn **Talk by voice** off to stop that. In **Wake word** mode you hear a short chime when he hears the word.
 
 ## Choose and test your microphone
 

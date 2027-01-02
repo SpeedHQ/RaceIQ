@@ -98,6 +98,7 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "radio-flags", section: "live-engineer", label: m.settings_radio_flags, help: m.settings_radio_flag_sectors_desc, available: "liveEngineer", within: "radio-game" },
   { id: "race-engineer-provider", section: "live-engineer", label: inGroup(m.race_engineer_settings_model_title, m.ai_provider_label), help: m.race_engineer_settings_model_desc, available: "liveEngineer" },
   { id: "race-engineer-model", section: "live-engineer", label: inGroup(m.race_engineer_settings_model_title, m.ai_model_label), help: m.race_engineer_fast_model_hint, available: "liveEngineer", within: "race-engineer-provider" },
+  { id: "talk-by-voice", section: "live-engineer", label: m.race_engineer_settings_voice_title, help: m.race_engineer_settings_talk_desc, available: "liveEngineer" },
   { id: "voice-mode", section: "live-engineer", label: m.ai_voice_mode, help: m.race_engineer_voice_mode_hint, available: "liveEngineer" },
   { id: "microphone", section: "live-engineer", label: m.race_engineer_mic, help: m.race_engineer_mic_hint, available: "liveEngineer" },
   { id: "talk-key", section: "live-engineer", label: m.race_engineer_talk_key, help: m.race_engineer_talk_key_hint, available: "liveEngineer" },

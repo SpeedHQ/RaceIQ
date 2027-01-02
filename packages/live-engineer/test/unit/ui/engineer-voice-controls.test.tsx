@@ -55,6 +55,7 @@ const driving = (isGameRunning: boolean) => telemetryStore.setState((state) => (
 type Page = ReturnType<typeof open>;
 
 const button = (name: string) => screen.getByRole("button", { name });
+const voiceSwitch = () => screen.getByRole("switch", { name: m.race_engineer_settings_voice_title() });
 const pressed = (name: string) => button(name).getAttribute("aria-pressed");
 const status = () => screen.getByRole("status").textContent;
 
@@ -65,7 +66,7 @@ async function choose({ user }: Page, name: string) {
 
 async function start({ user }: Page) {
   const before = microphone.sockets.length;
-  await user.click(button(m.race_engineer_voice_start()));
+  await user.click(voiceSwitch());
   await waitFor(() => expect(microphone.sockets).toHaveLength(before + 1));
   act(() => microphone.ready());
 }
@@ -73,7 +74,9 @@ async function start({ user }: Page) {
 test("starting voice listens hands-free and sends what the driver says to the Race Engineer", async () => {
   const page = open();
   expect(pressed(m.ai_voice_mode_auto())).toBe("true");
+  expect(voiceSwitch().getAttribute("aria-checked")).toBe("false");
   await start(page);
+  expect(voiceSwitch().getAttribute("aria-checked")).toBe("true");
   expect(status()).toBe(m.ai_voice_state_listening());
   expect(microphone.sockets[0]!.sent[0]).toMatchObject({ mode: "auto", purpose: "race-engineer" });
   act(() => microphone.speak());
@@ -154,7 +157,7 @@ test("voice he started listens again when he comes back to a running game, and s
   expect(status()).toBe(m.ai_voice_state_listening());
   const save = Promise.withResolvers<void>();
   saveHold = save.promise;
-  await second.user.click(button(m.race_engineer_voice_stop()));
+  await second.user.click(voiceSwitch());
   await act(() => sleep(50));
   expect(settings).toMatchObject({ raceEngineerVoice: "on" });
   expect(microphone.sockets).toHaveLength(2);

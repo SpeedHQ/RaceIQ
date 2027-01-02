@@ -42,7 +42,7 @@ const acceptedLap: UploadItem = { ...lap, delivery: "accepted", validation: "val
 
 const refuse = (state: OnlineState, code: OnlineErrorCode): OnlineCommandResult => ({ ok: false, state, error: { code, retryable: true, retryAfter: null } });
 
-type Answers = Partial<Record<"exportAccount" | "acceptConsent" | "setPreferences" | "setDisplayName" | "deleteAccount" | "removeSharedLap", (state: OnlineState) => Promise<OnlineCommandResult>>>;
+type Answers = Partial<Record<"acceptConsent" | "setPreferences" | "setDisplayName" | "removeSharedLap", (state: OnlineState) => Promise<OnlineCommandResult>>>;
 
 /** Each command answers with the next state, like the local server; `answers` replaces one of them. */
 function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: UploadItem[]; history?: UploadItem[] } = {}, answers: Answers = {}) {
@@ -72,11 +72,6 @@ function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: Up
         connection: { status: "connected", account: { userId: "driver", displayName: displayName ?? "Discord Driver", avatarUrl: null } },
         identity: { ...state.identity!, nameChosen: displayName !== null, nextNameChangeAt: "2099-03-05T12:00:00Z" },
       })),
-      exportAccount: async (input: unknown) => {
-        calls.push(["exportAccount", input]);
-        return answers.exportAccount ? answers.exportAccount(state) : { ok: true, data: "{}" };
-      },
-      deleteAccount: command("deleteAccount", () => ({ ...signedOut, accountEpoch: "account-2" })),
     },
     removeSharedLap: command("removeSharedLap", () => ({})),
     getUploads: async (view: "queue" | "history") => ({ schemaVersion: 2, accountEpoch: state.accountEpoch, items: laps[view] ?? [], nextCursor: null, observedAt: "2026-01-01T00:00:00Z", stale: false }),
@@ -210,9 +205,10 @@ test.each<[string, Partial<UploadItem>]>([
   expect(within(row).getByText(text)).toBeDefined();
 });
 
-test("a signed-in driver can sign out or open the account page", async () => {
+test("a signed-in driver finds the account first and can sign out or open the account page", async () => {
   renderOnline(<OnlineSection />, connected);
-  expect(await screen.findByRole("button", { name: "Sign out" })).toBeDefined();
+  const signOut = await screen.findByRole("button", { name: "Sign out" });
+  expect(signOut.compareDocumentPosition(screen.getAllByRole("switch")[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(screen.getByRole("link", { name: /manage account/i }).getAttribute("href")).toBe("https://online.getraceiq.com/account");
 });
 
@@ -244,29 +240,6 @@ test("a lap that could not be removed keeps the question open with the reason", 
   await user.click(screen.getByRole("button", { name: "Remove my lap" }));
   const question = within(screen.getByRole("group", { name: "Remove this lap from the leaderboard?" }));
   expect((await question.findByRole("alert")).textContent).toBe("Your lap was not removed. RaceIQ Online can't be reached right now. Try again later.");
-});
-
-test("deleting the online account asks first and says so when it is done", async () => {
-  const { user, calls } = renderOnline(<OnlineSection />, sharing);
-  await user.click(await screen.findByRole("button", { name: "Delete my online account" }));
-  expect(screen.getByRole("group", { name: "Delete your online account?", description: /The laps on this PC stay/ })).toBeDefined();
-  expect(calls).toEqual([]);
-  await user.click(screen.getByRole("button", { name: "Delete my online account" }));
-  expect(await screen.findByText("Your online account is being deleted. The laps on this PC stay.")).toBeDefined();
-  expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined();
-});
-
-test.each<[string, NonNullable<Answers["deleteAccount"]>, RegExp]>([
-  ["refused", async (state) => refuse(state, "service_unavailable"), /^Your account was not deleted\./],
-  ["not answered", async () => { throw new Error("offline"); }, /^We could not confirm that your account was deleted\./],
-])("a deletion that was %s does not look finished", async (_case, answer, text) => {
-  const { user } = renderOnline(<OnlineSection />, sharing, {}, { deleteAccount: answer });
-  await user.click(await screen.findByRole("button", { name: "Delete my online account" }));
-  await user.click(screen.getByRole("button", { name: "Delete my online account" }));
-  const question = within(screen.getByRole("group", { name: "Delete your online account?" }));
-  expect((await question.findByRole("alert")).textContent).toMatch(text);
-  expect(screen.queryByText(/is being deleted/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
 });
 
 test("a driver changes the display name and reads when it can change again", async () => {
@@ -319,36 +292,11 @@ test("a driver without a name of their own is asked to pick one", async () => {
   expect(await screen.findByText("Pick a name so other drivers recognize you.")).toBeDefined();
 });
 
-test("a driver downloads their data as a file", async () => {
-  const { user, calls } = renderOnline(<OnlineSection />, sharing);
-  const files: Blob[] = [];
-  const names: string[] = [];
-  const address = spyOn(URL, "createObjectURL").mockImplementation((file) => { files.push(file as Blob); return "blob:data"; });
-  const click = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
-  try {
-    await user.click(await screen.findByRole("button", { name: "Download my data" }));
-    expect(await screen.findByText("The download of raceiq-my-data.json has started.")).toBeDefined();
-  } finally { address.mockRestore(); click.mockRestore(); }
-  expect(names).toEqual(["raceiq-my-data.json"]);
-  expect(await files[0]?.text()).toBe("{}");
-  expect(calls).toMatchObject([["exportAccount", { accountEpoch: "account-1" }]]);
-});
-
-test("a download without a connection says so", async () => {
-  const { user } = renderOnline(<OnlineSection />, sharing, {}, { exportAccount: async (state) => refuse(state, "offline") });
-  await user.click(await screen.findByRole("button", { name: "Download my data" }));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/^Your data was not downloaded\./);
-});
-
-test("a blocked driver can still download the data and delete the account", async () => {
-  const blocked: OnlineState = { ...signedOut, accountBlocked: true, connection: { status: "error", error: { code: "account_unavailable", retryable: false, retryAfter: null } } };
-  const { user, calls } = renderOnline(<OnlineSection />, blocked);
-  expect(await screen.findByRole("button", { name: "Download my data" })).toBeDefined();
+test("a blocked driver can sign out or open the account page", async () => {
+  renderOnline(<OnlineSection />, { ...signedOut, accountBlocked: true, connection: { status: "error", error: { code: "account_unavailable", retryable: false, retryAfter: null } } });
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeDefined();
+  expect(screen.getByRole("link", { name: /manage account/i })).toBeDefined();
   expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Delete my online account" }));
-  expect(screen.getByRole("group", { name: "Delete your online account?", description: /We delete your account and everything in it/ })).toBeDefined();
-  await user.click(screen.getByRole("button", { name: "Delete my online account" }));
-  await waitFor(() => expect(calls.map(([name]) => name)).toEqual(["deleteAccount"]));
 });
 
 test("the driver sees their own email only when there is one", async () => {
