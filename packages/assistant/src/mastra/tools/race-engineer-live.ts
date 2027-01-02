@@ -117,7 +117,7 @@ export const raceEngineerLiveTools = {
   }),
   get_lap_records: createTool({
     id: "get_lap_records",
-    description: "The driver's own lap times with this car on this track over every session: all-time best valid lap, fastest lap, and each session's best and laps.",
+    description: "The driver's own lap times with this car on this track over every session: all-time best valid lap, fastest lap, each session's best and laps, and their best lap on this track in every other car.",
     inputSchema: z.object({}),
     execute: async (_input, context) => askEngineer("get_lap_records", {}, context?.requestContext),
   }),

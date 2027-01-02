@@ -8,8 +8,13 @@ import { lapRecords } from "@raceiq/backend-core/live-strategy/lap-records";
 import { getLapById, getLapMetaForProfileScope, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { isDrivenPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { bindCornerCoaching } from "../ai/corner-coaching";
 import { resolveLapSegments } from "../tracks/corner-resolution";
+
+const LIVE_LAPS_KEY = "raceiq.live-session-laps";
+/** The saved laps of the live session, newest first. */
+export const liveSessionLaps = (context: { get(key: string): unknown } | undefined): LapMeta[] => context?.get(LIVE_LAPS_KEY) as LapMeta[] | undefined ?? [];
 
 /** Keeps the prompt short in long races; older laps stay reachable through list_session_laps. */
 const LISTED_LAPS = 30;
@@ -22,6 +27,7 @@ export async function bindSessionLaps(context: RequestContext, session: { gameId
     .sort((a, b) => a.lapNumber - b.lapNumber);
   const current = laps.findLast((lap) => lap.lapTime > 0 && isDrivenPaceLap(lap)) ?? laps.at(-1);
   context.set("gameId", session.gameId);
+  context.set(LIVE_LAPS_KEY, laps.toReversed());
   if (!current) {
     bindLapScope(context, [], session.gameId, session.trackId);
     return [];

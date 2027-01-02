@@ -90,7 +90,10 @@ type EngineerToolResult<T> =
 | `get_pace` | none | recent laps, best, average, sector times |
 | `get_section_time` | optional `section`, `reference` | one section's times, delta, braking and throttle difference; without a section, the 3 biggest losses |
 | `get_fuel_strategy` | none | fuel, laps of fuel left, laps and fuel to the finish, active plan's next stop |
-| `get_lap_records` | none | own full laps with this car on this track over every session: all-time best, fastest, best and laps of each session |
+| `get_lap_records` | none | own full laps with this car on this track over every session: all-time best, fastest, best and laps of each session, and the best in every other car |
+| `get_race_strategy`, `simulate_plan`, `list_stint_history` | what-if inputs | active pit strategy and alternatives, whole-race simulations, measured stints |
+| `get_setup_issues`, `compare_lap_consistency`, `compare_laps` | lap ids | setup symptoms, corner consistency and a comparison of two saved laps |
+| `save_note` | `note` | adds one line to the session notes; the only tool that writes |
 | `get_rivals` | none | every other car, nearest first: number, name, position, side, gap, last and best lap, pit state, incidents and track cuts |
 | `get_car_dynamics` | optional `section`, `laps` | balance, grip use, slip, lockups, G-forces and suspension by corner phase |
 | `get_lap_trace` | `lap`, optional `section`, `channels` | samples and statistics from a lap recording, including the unfinished lap |

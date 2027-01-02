@@ -52,11 +52,14 @@ test("the session log reaches the model and cannot leave its block", () => {
   expect(instructions.match(/<\/session_log>/g)).toHaveLength(1);
 });
 
-test("two tool rounds are followed by an answer without tools", () => {
+test("three tool rounds are followed by an answer without tools", () => {
   const step = liveRaceEngineerPrepareStep();
   expect(step({ stepNumber: 0 })).toEqual({});
-  expect(step({ stepNumber: 1 })).toEqual({});
-  expect(step({ stepNumber: 2 })).toMatchObject({ toolChoice: "none", activeTools: [], modelSettings: { maxOutputTokens: 150 } });
+  expect(step({ stepNumber: 2 })).toEqual({});
+  const rules = { role: "system" as const, content: "Rules" };
+  const last = step({ stepNumber: 3, systemMessages: [rules] });
+  expect(last).toMatchObject({ toolChoice: "none", activeTools: [], modelSettings: { maxOutputTokens: 150 } });
+  expect(last).toHaveProperty("systemMessages", [rules, { role: "system", content: expect.stringContaining("No tool is left") }]);
 });
 
 test("models that cannot stop reasoning get a larger limit", () => {

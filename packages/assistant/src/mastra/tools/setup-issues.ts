@@ -62,6 +62,7 @@ export function createSetupIssuesTool(resolveLaps: (context: { get(key: string):
           const issues = await issuesForLap(meta);
           if (issues != null) laps.push({ lapId: meta.id, lapNumber: meta.lapNumber, issues });
         }
+        if (laps.length === 0) return { ok: false, error: "No valid lap with telemetry to check, so nothing is known about the setup yet.", laps: [] };
         return { ok: true, truncated, laps };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error), laps: [] };

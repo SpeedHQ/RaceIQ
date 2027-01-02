@@ -10,8 +10,21 @@ const fastestOf = (laps: readonly LapMeta[]): LapMeta | null =>
 
 const isRecordLap = ({ isValid, classification }: LapMeta): boolean => isValid && isPaceLap(classification);
 
+const MAX_OTHER_CARS = 15;
+
+/** The driver's best laps on the track with every other car, fastest first. */
+export function otherCarRecords(laps: readonly LapMeta[], carId: string): { carId: string; bestValidS: number | null; fastestS: number; date: string }[] {
+  const byCar = new Map<string, LapMeta[]>();
+  for (const lap of laps) if (lap.carId !== carId && lap.lapTime > 0 && isWholeLap(lap)) byCar.set(lap.carId, [...byCar.get(lap.carId) ?? [], lap]);
+  return [...byCar].map(([otherId, driven]) => {
+    const valid = fastestOf(driven.filter(isRecordLap));
+    const fastest = fastestOf(driven)!;
+    return { carId: otherId, bestValidS: valid?.lapTime ?? null, fastestS: fastest.lapTime, date: (valid ?? fastest).createdAt };
+  }).sort((a, b) => (a.bestValidS ?? a.fastestS) - (b.bestValidS ?? b.fastestS)).slice(0, MAX_OTHER_CARS);
+}
+
 /** The driver's lap times with one car on one track, over every session. */
-export function lapRecords(laps: readonly LapMeta[], liveSessionId: number): EngineerLapRecords {
+export function lapRecords(laps: readonly LapMeta[], liveSessionId: number): Omit<EngineerLapRecords, "otherCars"> {
   const full = laps.filter((lap) => lap.lapTime > 0 && isWholeLap(lap));
   const record = (lap: LapMeta | null): EngineerLapRecord | null => lap && {
     lapId: lap.id, timeS: lap.lapTime, valid: lap.isValid, classification: lap.classification, date: lap.createdAt, thisSession: lap.sessionId === liveSessionId,

@@ -142,6 +142,7 @@
 - Race Engineer: ask how many incidents or track cuts any car has in Assetto Corsa EVO, not only the cars next to you.
 - Race Engineer: in Assetto Corsa EVO, knows the car number, gap, lap times and incidents of every car, not only the nearest two, and no longer loses them when Windows corrects its clock.
 - Race Engineer: knows your all-time best and your laps from earlier sessions with the same car and track, also on the first lap of a session.
+- Race Engineer: answers pit strategy and what-if questions, finds setup problems and inconsistent corners, compares two laps, knows your best laps here in other cars, and saves a note when you ask.
 - Live page: values no longer fall behind the game while your computer is busy.
 
 ### Internal

@@ -56,6 +56,9 @@ export interface EngineerLapInfo {
   /** Saved lap number minus the lap number the driver sees. */
   lapNumberOffset: number;
   recordingStart: RecordingStart | null;
+  /** For planning stops; null while the game has not reported it. */
+  totalLaps: number | null;
+  fuelCapacity: number | null;
   snapshots: LiveLapSnapshots;
 }
 
@@ -167,11 +170,15 @@ function fasterBestLapOf(playerS: number | null, rivalS: number | null): Enginee
   return playerS < rivalS ? "player" : "rival";
 }
 
-function gapTo(view: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
-  const { live, packet, field } = view;
+/** Estimated from the time left in a timed race. */
+function totalLapsOf({ live, packet }: LiveView): number | null {
   const remaining = live.pit?.raceLapsRemaining ?? null;
-  const totalLaps = raceTotalLaps(packet) ?? (remaining === null ? null : raceLap(packet) + remaining - 1);
-  const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps, plan: planFor(live, plan) });
+  return raceTotalLaps(packet) ?? (remaining === null ? null : raceLap(packet) + remaining - 1);
+}
+
+function gapTo(view: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
+  const { live, field } = view;
+  const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps: totalLapsOf(view), plan: planFor(live, plan) });
   const { id, name, number, trackGapS, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
   return {
     gap: { carId: id, name, number, position, classPosition, relation, gapS, onTrackGapS: trackGapS === null ? null : Math.abs(trackGapS), ...incidentsOf(view, car), bestLapDeltaS, fasterBestLap: fasterBestLapOf(field.player?.bestLapS ?? null, bestLapS), catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, ...boardGapOf(field, car, relation, gapS) },
@@ -529,6 +536,8 @@ export function readEngineerLapInfo(live: LiveEngineerSession | null): EngineerL
     currentLap: { lap: view.packet.LapNumber, timeS: view.packet.CurrentLap, valid: lapIsValid },
     lapNumberOffset: view.live.lapNumberOffset ?? 0,
     recordingStart: history.race.recordingStart,
+    totalLaps: totalLapsOf(view),
+    fuelCapacity: positive(view.packet.FuelCapacity),
     snapshots: lapSnapshots,
   };
 }

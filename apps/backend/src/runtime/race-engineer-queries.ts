@@ -7,9 +7,11 @@ import {
   TRACK_LIMITS_NOTE,
   isCurrentRunLap,
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
-import { lapRecords } from "@raceiq/backend-core/live-strategy/lap-records";
+import { lapRecords, otherCarRecords } from "@raceiq/backend-core/live-strategy/lap-records";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
+import { tryGetGame } from "@raceiq/shared/games/registry";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getRacePlanExecution, getStrategyStints } from "@raceiq/race-strategy-core/server";
@@ -27,6 +29,8 @@ let worker: EngineerCalls | null = null;
 export function setEngineerWorker(calls: EngineerCalls | null): void { worker = calls; }
 
 const liveCalls = (): EngineerCalls => worker && getRemoteLivePipeline()?.state.session ? worker : engineerCalls;
+
+export const currentLapInfo = (): Promise<EngineerLapInfo | null> => liveCalls().engineerLapInfo();
 
 /** The lap the driver sees, or null without a live session. */
 export async function engineerCurrentLap(calls: Pick<EngineerCalls, "engineerLapInfo"> = liveCalls()): Promise<number | null> {
@@ -160,10 +164,12 @@ async function savedHistory(info: EngineerLapInfo, args: EngineerToolArgs["get_s
 }
 
 async function savedRecords({ gameId, carId, trackId, sessionId, currentLap }: EngineerLapInfo): Promise<EngineerToolResult<EngineerLapRecords>> {
-  const records = lapRecords(await getLapMetaForProfileScope(gameId, carId, trackId), sessionId);
-  if (records.fullLaps === 0) return unavailable("No full lap with this car on this track is recorded in any session.");
-  const limitations = records.bestValid ? [] : ["No valid lap with this car on this track is recorded, so there is only an invalid or slow-start lap to compare with."];
-  return { status: "ok", asOfLap: currentLap.lap, limitations, data: records };
+  const onTrack = await getLapMetaForProfileScope(gameId, undefined, trackId);
+  const records = lapRecords(onTrack.filter((lap) => lap.carId === carId), sessionId);
+  const otherCars = otherCarRecords(onTrack, carId).map(({ carId: id, ...best }) => ({ car: tryGetGame(gameId)?.getCarName(id) ?? resolveCarName(id, gameId) ?? id, ...best }));
+  if (records.fullLaps === 0 && otherCars.length === 0) return unavailable("No full lap on this track is recorded in any session.");
+  const limitations = records.bestValid ? [] : ["No valid lap with this car on this track is recorded."];
+  return { status: "ok", asOfLap: currentLap.lap, limitations, data: { ...records, otherCars } };
 }
 
 /** Reads the tools answered from recorded laps; null when the live session answers. */

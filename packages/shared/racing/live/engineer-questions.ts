@@ -194,6 +194,8 @@ export interface EngineerLapRecords {
   sessionCount: number;
   /** Newest first. */
   sessions: { date: string; thisSession: boolean; bestValidS: number | null; laps: { lapId: number; timeS: number; valid: boolean }[] }[];
+  /** The driver's best laps on this track with other cars, fastest first. */
+  otherCars: { car: string; bestValidS: number | null; fastestS: number; date: string }[];
 }
 
 export interface EngineerRival {
