@@ -14,7 +14,7 @@ test("a driver connects RaceIQ Online, shares laps, sees a lap on the board and 
 
   await page.goto("/settings/online", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("Online E2E Driver", { exact: true })).toBeVisible();
-  const share = page.getByRole("switch", { name: "Share my best AC EVO and F1 25 laps", exact: true });
+  const share = page.getByRole("switch", { name: "Share my best laps", exact: true });
   await expect(share).not.toBeChecked();
   await share.click();
   await expect(share).toBeChecked();

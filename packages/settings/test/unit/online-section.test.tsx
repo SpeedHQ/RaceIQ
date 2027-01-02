@@ -79,7 +79,7 @@ function renderOnline(ui: ReactElement, initial: OnlineState, laps: { queue?: Up
   const view = renderWithQueries(<ControlLabelsProvider labels={controlLabels}><RaceIqOnlineProvider host={host}>{ui}</RaceIqOnlineProvider></ControlLabelsProvider>);
   return { ...view, calls };
 }
-const shareSwitch = () => screen.findByRole("switch", { name: "Share my best AC EVO and F1 25 laps" });
+const shareSwitch = () => screen.findByRole("switch", { name: "Share my best laps" });
 
 test("a signed-out driver can start signing in", async () => {
   const { user, calls } = renderOnline(<OnlineSection />, signedOut);

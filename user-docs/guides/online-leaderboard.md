@@ -8,9 +8,9 @@ You can look at the boards without an account. Open **Leaderboard** in Assetto C
 
 1. On the PC that runs RaceIQ, open **Settings** → **Online**.
 2. Select **Sign in** and finish in your browser. The sign-in page shows the terms you agree to.
-3. Turn on **Share my best AC EVO and F1 25 laps**.
+3. Turn on **Share my best laps**.
 
-RaceIQ then sends your best lap for each car and track, 6 hours after you set it.
+RaceIQ then sends your best AC EVO and F1 25 lap for each car and track, 6 hours after you set it.
 
 If RaceIQ says **Update RaceIQ to share laps**, install the latest version. Your laps are then sent.
 
@@ -75,7 +75,7 @@ If you signed in with Discord, **Use my Discord name** brings that name back. Yo
 
 ## Stop sharing
 
-Turn off **Share my best AC EVO and F1 25 laps**. New laps stay on your PC. This also works without a connection: RaceIQ then tells our server as soon as it can reach it.
+Turn off **Share my best laps**. New laps stay on your PC. This also works without a connection: RaceIQ then tells our server as soon as it can reach it.
 
 To take one lap off the board, select **Remove my lap** next to it and confirm. The lap stays on your PC.
 
