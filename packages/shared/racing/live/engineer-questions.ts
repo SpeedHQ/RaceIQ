@@ -176,6 +176,26 @@ export interface EngineerFuelStrategy {
   enoughFuelToFinish: boolean | null;
 }
 
+export interface EngineerLapRecord {
+  lapId: number;
+  timeS: number;
+  valid: boolean;
+  classification: string | null;
+  date: string;
+  thisSession: boolean;
+}
+
+/** The driver's full laps with the live car on the live track, over every session. */
+export interface EngineerLapRecords {
+  bestValid: EngineerLapRecord | null;
+  /** Also counts laps that were invalid for track limits. */
+  fastest: EngineerLapRecord | null;
+  fullLaps: number;
+  sessionCount: number;
+  /** Newest first. */
+  sessions: { date: string; thisSession: boolean; bestValidS: number | null; laps: { lapId: number; timeS: number; valid: boolean }[] }[];
+}
+
 export interface EngineerRival {
   number: string | null;
   name: string | null;
@@ -285,6 +305,7 @@ export interface EngineerToolArgs {
   compare_section: { target: string; section?: string; lap: "last" | "best" };
   get_fuel_strategy: Record<string, never>;
   get_rivals: Record<string, never>;
+  get_lap_records: Record<string, never>;
   get_car_dynamics: { section?: string; laps: "current" | "last" | "recent" };
   get_lap_trace: { lap: "current" | number; section?: string; channels: string[] };
   get_session_data: { topics?: string[]; channels?: string[]; search?: string; target?: string };
@@ -299,6 +320,7 @@ export interface EngineerToolData {
   compare_section: EngineerSectionComparison;
   get_fuel_strategy: EngineerFuelStrategy;
   get_rivals: EngineerRivals;
+  get_lap_records: EngineerLapRecords;
   get_car_dynamics: EngineerDynamics;
   get_lap_trace: EngineerLapTrace;
   get_session_data: EngineerSessionData;

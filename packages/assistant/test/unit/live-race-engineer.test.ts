@@ -14,17 +14,17 @@ function turnContext(turn: Partial<EngineerTurn>) {
 
 test("the engineer can only use the reading tools", () => {
   expect(Object.keys(raceEngineerLiveTools).sort()).toEqual([
-    "compare_section", "get_car_dynamics", "get_fuel_strategy", "get_gaps", "get_lap_trace", "get_pace",
+    "compare_section", "get_car_dynamics", "get_fuel_strategy", "get_gaps", "get_lap_records", "get_lap_trace", "get_pace",
     "get_race_status", "get_rivals", "get_section_time", "get_session_data", "get_session_history",
   ]);
 });
 
-test("the lap chat tools join once a lap of the session is saved", () => {
+test("the lap chat tools join as soon as the live session is known", () => {
   const tools = agentToolRegistry.liveRaceEngineer((async () => []) as never);
   const live = Object.keys(raceEngineerLiveTools);
   expect(Object.keys(tools({ requestContext: new RequestContext() }))).toEqual(live);
 
-  const names = Object.keys(tools({ requestContext: bindLapScope(undefined, [1], "ac-evo", "monza") }));
+  const names = Object.keys(tools({ requestContext: bindLapScope(undefined, [], "ac-evo", "monza") }));
   const chat = Object.keys(agentToolRegistry.lapChat((async () => []) as never)({}));
   expect(names.toSorted()).toEqual([...live, ...chat.filter((name) => name !== "select_corner_action")].toSorted());
 });

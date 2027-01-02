@@ -44,10 +44,11 @@ export function lapScopeTrackId(context?: { get(key: string): unknown }) {
 
 export function resolveScopedLap(context: object | undefined, requested?: number) {
   const ids = context && scopes.get(context);
+  if (requested !== undefined && referenceLaps.get(context!)?.has(requested)) return requested;
   if (!ids?.length) throw new Error("No laps available in this request.");
   if (requested === undefined && ids.length !== 1) throw new Error(`Specify lapId from this request: ${ids.join(", ")}.`);
   const id = requested ?? ids[0];
-  if (!ids.includes(id) && !referenceLaps.get(context!)?.has(id)) throw new Error("Lap outside this request.");
+  if (!ids.includes(id)) throw new Error("Lap outside this request.");
   return id;
 }
 

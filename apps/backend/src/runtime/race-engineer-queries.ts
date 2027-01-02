@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapMetaForProfileScope, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import type { AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import {
   historyResult, isLapAsked, joinedLateNote,
@@ -7,6 +7,7 @@ import {
   TRACK_LIMITS_NOTE,
   isCurrentRunLap,
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import { lapRecords } from "@raceiq/backend-core/live-strategy/lap-records";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
@@ -14,7 +15,7 @@ import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strat
 import { getRacePlanExecution, getStrategyStints } from "@raceiq/race-strategy-core/server";
 import { isDrivenPaceLap, isWholeLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { EngineerDynamics, EngineerLapTrace, EngineerQueryPort, EngineerSessionHistory, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
+import type { EngineerDynamics, EngineerLapRecords, EngineerLapTrace, EngineerQueryPort, EngineerSessionHistory, EngineerToolArgs, EngineerToolData, EngineerToolName, EngineerToolResult } from "@raceiq/shared/racing/live/engineer-questions";
 import { isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
 import { engineerCalls, type EngineerCalls } from "../live-worker/engineer-calls";
 import { queryAllTimeBestLap, queryCarDynamics, queryLapTrace, type EngineerLapSource } from "../worker-pool/jobs/engineer-lap-runner";
@@ -158,10 +159,18 @@ async function savedHistory(info: EngineerLapInfo, args: EngineerToolArgs["get_s
   return historyResult(args.kind, rows, info.currentLap.lap, joinedLateNote(info.recordingStart));
 }
 
+async function savedRecords({ gameId, carId, trackId, sessionId, currentLap }: EngineerLapInfo): Promise<EngineerToolResult<EngineerLapRecords>> {
+  const records = lapRecords(await getLapMetaForProfileScope(gameId, carId, trackId), sessionId);
+  if (records.fullLaps === 0) return unavailable("No full lap with this car on this track is recorded in any session.");
+  const limitations = records.bestValid ? [] : ["No valid lap with this car on this track is recorded, so there is only an invalid or slow-start lap to compare with."];
+  return { status: "ok", asOfLap: currentLap.lap, limitations, data: records };
+}
+
 /** Reads the tools answered from recorded laps; null when the live session answers. */
 function recordedReader(tool: EngineerToolName, args: EngineerToolArgs[EngineerToolName]): ((info: EngineerLapInfo) => Promise<EngineerToolResult<unknown>>) | null {
   if (tool === "get_lap_trace") return (info) => lapTrace(info, args as EngineerToolArgs["get_lap_trace"]);
   if (tool === "get_car_dynamics") return (info) => carDynamics(info, args as EngineerToolArgs["get_car_dynamics"]);
+  if (tool === "get_lap_records") return savedRecords;
   if (tool !== "get_session_history") return null;
   const history = args as EngineerToolArgs["get_session_history"];
   return history.kind === "laps" || history.kind === "stints" ? (info) => savedHistory(info, history) : null;

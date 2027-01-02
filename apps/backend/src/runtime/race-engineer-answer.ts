@@ -11,7 +11,7 @@ import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 import { liveRaceEngineerRuntimeAgent } from "../ai/agents";
-import { bindSessionLaps } from "./race-engineer-laps";
+import { bindEarlierLaps, bindSessionLaps } from "./race-engineer-laps";
 
 export interface EngineerExchange {
   question: string;
@@ -64,6 +64,21 @@ export function withoutToolMarkup(): (text: string) => string {
   };
 }
 
+/** The live tools still answer when the recorded laps cannot be read. */
+function savedOr<Value>(what: string, read: () => Promise<Value>, fallback: Value): Promise<Value> {
+  return Effect.runPromise(Effect.tryPromise(read).pipe(
+    Effect.catch((error) => Effect.sync(() => { console.warn(`[RaceEngineer] The ${what} are not available:`, error); return fallback; })),
+  ));
+}
+
+async function bindSavedLaps(context: RequestContext, question: string, lapNumberOffset: number): Promise<Pick<EngineerTurn, "sessionLaps" | "allTimeBest">> {
+  const { session } = lapDetector;
+  if (!session?.gameId) return {};
+  const live = { gameId: session.gameId, sessionId: session.sessionId, carId: session.carId, trackId: session.trackId };
+  const sessionLaps = await savedOr("saved laps", () => bindSessionLaps(context, live, question, lapNumberOffset), []);
+  return { sessionLaps, allTimeBest: await savedOr("earlier laps", () => bindEarlierLaps(context, live), null) };
+}
+
 /** The model call starts after the stream opens: 1 ms later, or 75 ms for the first question. */
 const REQUEST_LEAVES_MS = 100;
 
@@ -76,12 +91,9 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
   signal.throwIfAborted();
   const requestContext = new RequestContext();
   createModelContext(ai, requestContext, signal);
-  const { session } = lapDetector;
-  const sessionLaps = session?.gameId ? await Effect.runPromise(Effect.tryPromise(() => bindSessionLaps(requestContext, { gameId: session.gameId!, sessionId: session.sessionId }, text, turn.brief.lapNumberOffset)).pipe(
-    Effect.catch((error) => Effect.sync(() => { console.warn("[RaceEngineer] The saved laps are not available:", error); return []; })),
-  )) : [];
+  const saved = await bindSavedLaps(requestContext, text, turn.brief.lapNumberOffset);
   signal.throwIfAborted();
-  requestContext.set(ENGINEER_TURN_KEY, { ...turn, sessionLaps } satisfies EngineerTurn);
+  requestContext.set(ENGINEER_TURN_KEY, { ...turn, ...saved } satisfies EngineerTurn);
   const { reasons, modelSettings, providerOptions } = buildEngineerStreamOptions(ai.provider, ai.model);
   const messages = [
     ...exchanges.flatMap(({ question, answer }) => [

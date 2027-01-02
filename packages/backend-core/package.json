@@ -55,6 +55,7 @@
     "./lap-analysis/lmu-opponent-summary": "./lap-analysis/lmu-opponent-summary.ts",
     "./live-strategy/catch-estimate": "./live-strategy/catch-estimate.ts",
     "./live-strategy/engineer-all-time-best": "./live-strategy/engineer-all-time-best.ts",
+    "./live-strategy/lap-records": "./live-strategy/lap-records.ts",
     "./live-strategy/engineer-queries": "./live-strategy/engineer-queries.ts",
     "./live-strategy/engineer-session-data": "./live-strategy/engineer-session-data.ts",
     "./live-strategy/gap-lap-history": "./live-strategy/gap-lap-history.ts",

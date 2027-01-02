@@ -1,4 +1,4 @@
-import { bindSessionLaps } from "../../../../src/runtime/race-engineer-laps";
+import { bindEarlierLaps, bindSessionLaps } from "../../../../src/runtime/race-engineer-laps";
 import { resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
@@ -190,6 +190,22 @@ test("after a restart every lap tool of the live engineer counts as the game doe
     expect(listed.laps.map(({ lapNumber }) => lapNumber)).toEqual([1, 2, 3, 4]);
   } finally {
     await cleanup();
+  }
+});
+
+test("on the first lap of a session the live engineer knows the laps of earlier sessions with the same car and track", async () => {
+  const earlier = await recordedLaps([1, 2], "4", [85, 84]);
+  const elsewhere = await recordedLaps([1], "5", [70]);
+  try {
+    const context = new RequestContext();
+    const live = { gameId: "acc" as const, sessionId: -1, carId: earlier.laps[0].carId, trackId: "4" };
+    expect(await bindSessionLaps(context, live, "What is my fastest lap of all time?", 0)).toEqual([]);
+    expect(await bindEarlierLaps(context, live)).toMatchObject({ bestValid: { lapId: earlier.laps[1].id, timeS: 84, thisSession: false }, fastest: { timeS: 84 } });
+    expect(resolveScopedLap(context, earlier.laps[0].id)).toBe(earlier.laps[0].id);
+    expect(() => resolveScopedLap(context, elsewhere.laps[0].id)).toThrow();
+  } finally {
+    await earlier.cleanup();
+    await elsewhere.cleanup();
   }
 });
 

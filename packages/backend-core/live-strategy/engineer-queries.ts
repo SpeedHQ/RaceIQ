@@ -59,7 +59,7 @@ export interface EngineerLapInfo {
   snapshots: LiveLapSnapshots;
 }
 
-export type EngineerLiveTool = Exclude<EngineerToolName, "get_car_dynamics" | "get_lap_trace">;
+export type EngineerLiveTool = Exclude<EngineerToolName, "get_car_dynamics" | "get_lap_trace" | "get_lap_records">;
 
 interface LiveView {
   live: LiveEngineerSession;

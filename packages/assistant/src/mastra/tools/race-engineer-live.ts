@@ -4,6 +4,7 @@ import {
   ENGINEER_DATA_MAX_VALUES,
   ENGINEER_TRACE_MAX_CHANNELS,
   type EngineerBrief,
+  type EngineerLapRecords,
   type EngineerQueryPort,
   type EngineerToolArgs,
   type EngineerToolData,
@@ -20,6 +21,8 @@ export interface EngineerSavedLap {
   valid: boolean;
 }
 
+export type EngineerBestLaps = Pick<EngineerLapRecords, "bestValid" | "fastest">;
+
 export interface EngineerTurn {
   port: EngineerQueryPort;
   brief: EngineerBrief;
@@ -27,6 +30,8 @@ export interface EngineerTurn {
   sessionLog: readonly string[];
   /** Saved laps of this session that the lap tools may read, oldest first. */
   sessionLaps?: readonly EngineerSavedLap[];
+  /** Best laps with this car on this track over every session; null when they could not be read. */
+  allTimeBest?: EngineerBestLaps | null;
   lastDiscussedCarId: string | null;
   /** Locale code the answer is written in. */
   language: string;
@@ -109,6 +114,12 @@ export const raceEngineerLiveTools = {
     description: "Fuel left, use per lap, laps of fuel left, whether the fuel lasts to the finish, estimated laps to the finish in a timed race, and the next planned stop.",
     inputSchema: z.object({}),
     execute: async (_input, context) => askEngineer("get_fuel_strategy", {}, context?.requestContext),
+  }),
+  get_lap_records: createTool({
+    id: "get_lap_records",
+    description: "The driver's own lap times with this car on this track over every session: all-time best valid lap, fastest lap, and each session's best and laps.",
+    inputSchema: z.object({}),
+    execute: async (_input, context) => askEngineer("get_lap_records", {}, context?.requestContext),
   }),
   get_rivals: createTool({
     id: "get_rivals",
