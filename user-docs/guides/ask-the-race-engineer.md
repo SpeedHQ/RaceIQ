@@ -28,7 +28,7 @@ Voice has three modes. **Hands-free** and **Push to talk** share their setting w
 - **Wake word**: he answers only when you start with "Engineer", such as "Engineer, what's the gap ahead?" You can also say "Engineer", then ask within 6 seconds. In other callout languages, the panel shows the word to use. AI voice chat stays in **Hands-free**.
 - **Push to talk**: hold **Hold to talk**, or your talk key.
 
-Voice stops when you leave the live dashboard.
+Voice stops when you leave the live dashboard and starts again when you come back, until you select **Stop voice**. In **Wake word** mode you hear a short chime when he hears the word.
 
 ## Use a talk key in your game
 

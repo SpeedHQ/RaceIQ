@@ -1,6 +1,7 @@
 import { act, answerRequests, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
+import { setTimeout as sleep } from "node:timers/promises";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
 import { EngineerVoiceControls } from "../../../ui/radio/EngineerVoiceControls";
@@ -13,6 +14,7 @@ let microphone: FakeMicrophone;
 let settings: Record<string, unknown>;
 
 beforeEach(() => {
+  localStorage.clear();
   microphone = installFakeMicrophone();
   settings = { ...DEFAULT_DISPLAY_SETTINGS, raceEngineerTalkKey: "F9" };
   answerRequests({
@@ -123,4 +125,30 @@ test("the chosen mode is still there after a reload, and leaving the page releas
   page.unmount();
   expect(microphone.tracks.map(({ stopped }) => stopped)).toEqual([true]);
   expect(microphone.sockets[0]!.readyState).toBe(3);
+});
+
+test("voice he started listens again when he comes back, and stays off once he stops it", async () => {
+  const first = open();
+  await start(first);
+  first.unmount();
+
+  const second = open();
+  await waitFor(() => expect(microphone.sockets).toHaveLength(2));
+  act(() => microphone.ready());
+  expect(status()).toBe(m.ai_voice_state_listening());
+  await second.user.click(button(m.race_engineer_voice_stop()));
+  second.unmount();
+
+  open();
+  await act(() => sleep(50));
+  expect(microphone.sockets).toHaveLength(2);
+});
+
+test("voice listens again after the connection to RaceIQ drops", async () => {
+  const page = open();
+  await start(page);
+  act(() => microphone.sockets[0]!.close());
+  await waitFor(() => expect(microphone.sockets).toHaveLength(2), { timeout: 4_000 });
+  act(() => microphone.ready());
+  expect(status()).toBe(m.ai_voice_state_listening());
 });

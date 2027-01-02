@@ -5,6 +5,15 @@ import { useOverlayTalkKeyStatus } from "../overlay-host";
 import { EngineerMic, type EngineerMicSnapshot } from "./engineer-mic";
 import { listenForTalkKey } from "./talk-key";
 
+const WANTED_KEY = "raceiq-engineer-voice";
+const RECONNECT_MS = 3_000;
+
+const isWanted = () => localStorage.getItem(WANTED_KEY) === "on";
+const setWanted = (wanted: boolean) => {
+  if (wanted) localStorage.setItem(WANTED_KEY, "on");
+  else localStorage.removeItem(WANTED_KEY);
+};
+
 export interface EngineerVoice {
   mic: EngineerMic;
   snapshot: EngineerMicSnapshot;
@@ -15,7 +24,7 @@ export interface EngineerVoice {
   stop(): void;
 }
 
-/** Owns the microphone for as long as the calling component is mounted. */
+/** Owns the microphone for as long as the calling component is mounted. Voice the driver started comes back on the next mount and after a lost connection, until he stops it. */
 export function useEngineerVoice(): EngineerVoice {
   const { displaySettings: { aiChatVoiceMode: mode, raceEngineerTalkKey } } = useSettings();
   const [mic] = useState(() => new EngineerMic(voiceCaptureSource));
@@ -26,6 +35,23 @@ export function useEngineerVoice(): EngineerVoice {
   const desktopHost = typeof useOverlayTalkKeyStatus()?.talkKeyRegistered === "boolean";
 
   useEffect(() => mic.setMode(mode), [mic, mode]);
+
+  const checkModel = useRef(model.check);
+  checkModel.current = model.check;
+  useEffect(() => {
+    if (!isWanted() || !microphoneSupported()) return;
+    const current = ++attempt.current;
+    void checkModel.current().then((status) => {
+      if (current === attempt.current && status.state === "installed") mic.start();
+    }, () => {});
+  }, [mic]);
+
+  const isDisconnected = snapshot.phase === "off" && snapshot.error === "connection";
+  useEffect(() => {
+    if (!isDisconnected || !isWanted()) return;
+    const retry = setTimeout(() => mic.start(), RECONNECT_MS);
+    return () => clearTimeout(retry);
+  }, [mic, isDisconnected]);
 
   useEffect(() => {
     const stop = () => {
@@ -47,6 +73,7 @@ export function useEngineerVoice(): EngineerVoice {
 
   const begin = () => {
     setSetupOpen(false);
+    setWanted(true);
     mic.start();
   };
 
@@ -65,6 +92,7 @@ export function useEngineerVoice(): EngineerVoice {
     },
     stop: () => {
       attempt.current += 1;
+      setWanted(false);
       setSetupOpen(false);
       mic.stop();
     },

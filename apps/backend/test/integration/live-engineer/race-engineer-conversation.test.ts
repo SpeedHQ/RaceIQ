@@ -6,6 +6,9 @@ import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/c
 import { Effect } from "effect";
 import type { EngineerAnswerEvent, EngineerAnswerRequest } from "../../../src/runtime/race-engineer-answer";
 import { RaceEngineerConversation, type SynthesizedSpeech } from "../../../src/runtime/race-engineer-conversation";
+import { WAKE_CHIME } from "../../../src/runtime/wake-chime";
+
+const CHIME = "(chime)";
 
 const wavOf = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -96,7 +99,7 @@ function setup(...scripts: Script[]) {
     synthesizeAnswer: synthesize,
     radio: {
       listening: () => state.connected,
-      play: (id, wav) => { sent.push({ action: "play", id, line: new TextDecoder().decode(wav) }); },
+      play: (id, wav) => { sent.push({ action: "play", id, line: wav === WAKE_CHIME ? CHIME : new TextDecoder().decode(wav) }); },
       stop: (id) => { sent.push({ action: "stop", id }); },
     },
     publish: (value) => published.push(value),
@@ -564,4 +567,114 @@ test("the wake phrase alone waits six seconds for the question, once", async () 
   await hear("how is my pace", 2_000);
   await hear("the weather looks bad", 500);
   expect(engineer.requests.map(({ text }) => text)).toEqual(["how is my pace"]);
+});
+
+function wakeable(...scripts: Script[]) {
+  const engineer = setup(...scripts);
+  engineer.state.wakePhrase = true;
+  const hear = async (text: string, mode: "auto" | "push-to-talk" = "auto") => {
+    engineer.conversation.hear({ text, startedAgoMs: 500, mode });
+    await engineer.clock.settle();
+  };
+  return { ...engineer, hear };
+}
+
+test("the wake phrase alone chimes once and asks nothing, and the follow-up does not chime", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("Hey engineer.");
+  expect(await engineer.drain()).toEqual([CHIME]);
+  expect(engineer.requests).toEqual([]);
+  expect(engineer.published).toEqual([]);
+  await engineer.hear("how is my pace");
+  await engineer.finish();
+  await engineer.finish();
+  expect(engineer.plays().map(({ line }) => line)).toEqual([CHIME, checking[0]!, "Two seconds."]);
+});
+
+test("the wake phrase with a question chimes before the acknowledgement without holding the question", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("Engineer, how is my pace?");
+  expect(engineer.plays().map(({ line }) => line)).toEqual([CHIME]);
+  expect(engineer.requests).toHaveLength(1);
+  expect(await engineer.drain()).toEqual([CHIME, checking[0]!, "Two seconds."]);
+  expect(engineer.sent.filter(({ action }) => action === "stop")).toEqual([]);
+  expect(engineer.last()).toMatchObject({ phase: "idle", question: "how is my pace?", answer: "Two seconds." });
+});
+
+test("only a wake phrase chimes", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("what is the gap ahead");
+  expect(engineer.plays()).toEqual([]);
+  await engineer.hear("Engineer, how is my pace?", "push-to-talk");
+  expect(await engineer.drain()).not.toContain(CHIME);
+  engineer.state.wakePhrase = false;
+  await engineer.hear("Engineer, how is my fuel?");
+  expect(await engineer.drain()).not.toContain(CHIME);
+  expect(engineer.requests).toHaveLength(2);
+});
+
+test("the chime waits for a callout, starts again after one, and is dropped when it is late", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  engineer.conversation.calloutChanged("Box, box.");
+  await engineer.hear("Engineer.");
+  expect(engineer.sent).toEqual([]);
+  engineer.conversation.calloutChanged(null);
+  expect(engineer.speaking()).toBe(CHIME);
+  engineer.conversation.calloutChanged("Car left.");
+  expect(engineer.plays()).toHaveLength(1);
+  engineer.conversation.calloutChanged(null);
+  expect(await engineer.drain()).toEqual([CHIME]);
+
+  engineer.conversation.calloutChanged("Box, box.");
+  await engineer.hear("Engineer.");
+  await engineer.clock.advance(3_001);
+  const count = engineer.plays().length;
+  engineer.conversation.calloutChanged(null);
+  expect(engineer.plays()).toHaveLength(count);
+});
+
+test("the chime waits for the sentence being spoken", async () => {
+  const engineer = wakeable(say("One. Two. "));
+  await engineer.ask();
+  await engineer.finish();
+  await engineer.hear("Engineer.");
+  expect(engineer.speaking()).toBe("One.");
+  expect(await engineer.drain()).toEqual(["One.", CHIME, "Two."]);
+  expect(engineer.last().phase).toBe("idle");
+});
+
+test("a failed question lets its chime finish, and cancelling stops it", async () => {
+  const engineer = wakeable(slow(5_000, "Never."));
+  engineer.state.sessionKey = null;
+  await engineer.hear("Engineer, how is my pace?");
+  expect(engineer.last()).toMatchObject({ phase: "failed", error: "no-live-session" });
+  expect(await engineer.drain()).toEqual([CHIME, failures["no-live-session"]]);
+
+  engineer.state.sessionKey = "session-1";
+  await engineer.hear("Engineer, how is my pace?");
+  const { id } = engineer.plays().at(-1)!;
+  engineer.conversation.cancel();
+  expect(engineer.sent).toContainEqual({ action: "stop", id });
+});
+
+test("there is no chime without a listener, and a chime that cannot play does not silence the answer", async () => {
+  const absent = wakeable(say("Two seconds."));
+  absent.state.connected = false;
+  await absent.hear("Engineer.");
+  await absent.hear("Engineer, how is my pace?");
+  expect(absent.plays()).toEqual([]);
+  expect(absent.last()).toMatchObject({ phase: "idle", answer: "Two seconds." });
+
+  const muted = wakeable(say("Two seconds."));
+  await muted.hear("Engineer, how is my pace?");
+  muted.status("muted");
+  await muted.clock.settle();
+  expect(muted.plays()).toHaveLength(1);
+  expect(muted.last()).toMatchObject({ phase: "idle", answer: "Two seconds." });
+
+  const broken = wakeable(say("Two seconds."));
+  await broken.hear("Engineer, how is my pace?");
+  broken.status("failed");
+  await broken.clock.settle();
+  expect(await broken.drain()).toEqual([checking[0]!, "Two seconds."]);
 });

@@ -31,6 +31,7 @@ import {
 import { engineerAnswerFailure, type EngineerAnswerEvent, type EngineerAnswerFailure, type EngineerAnswerRequest, type EngineerExchange } from "./race-engineer-answer";
 import { SpokenLog, type SpokenLine } from "./race-engineer-echo";
 import { AnswerSentences } from "./race-engineer-sentences";
+import { WAKE_CHIME } from "./wake-chime";
 
 const SESSION_CHECK_MS = 1_000;
 const MODEL_RETRY_DELAY_MS = 500;
@@ -39,6 +40,8 @@ const SYNTHESIS_RETRY_MS = 500;
 const PLAYBACK_ATTEMPTS = 2;
 const REMEMBERED_EXCHANGES = 4;
 const WAKE_WINDOW_MS = 6_000;
+/** Later than this, too little of the wake window is left for the chime to invite a question. */
+const CHIME_TTL_MS = WAKE_WINDOW_MS / 2;
 /** These read lap files or saved laps, so a slow answer does not mean the live worker is gone. */
 const RECORDING_TOOLS: readonly EngineerToolName[] = ["get_lap_trace", "get_car_dynamics", "get_session_history"];
 
@@ -84,7 +87,7 @@ interface Question {
 }
 
 interface Line {
-  kind: "checking" | "answer" | "failure";
+  kind: "chime" | "checking" | "answer" | "failure";
   text: string;
   arrivedAt: number;
   audio: ArrayBuffer | null;
@@ -184,17 +187,28 @@ export class RaceEngineerConversation {
     const words = spokenWords(text);
     if (words.length === 0) return;
     if (mode === "auto" && this.spoken.isEcho(words, startedAgoMs)) return;
-    const question = mode === "auto" && this.deps.needsWakePhrase() ? this.addressed(text, startedAgoMs) : mode === "auto" && words.length < 2 ? null : text;
-    if (question) this.ask(question.trim().slice(0, ENGINEER_QUESTION_MAX_CHARS), this.deps.liveGameId());
+    if (mode === "auto" && this.deps.needsWakePhrase()) return this.hearAddressed(text, startedAgoMs);
+    if (mode === "auto" && words.length < 2) return;
+    this.askHeard(text);
   }
 
-  /** The question in speech that is meant for him, or null. */
-  private addressed(text: string, startedAgoMs: number): string | null {
+  private askHeard(question: string): void {
+    this.ask(question.trim().slice(0, ENGINEER_QUESTION_MAX_CHARS), this.deps.liveGameId());
+  }
+
+  /** Hands-free speech that counts only after the wake phrase. */
+  private hearAddressed(text: string, startedAgoMs: number): void {
     const isAwake = this.awakeUntil !== null && this.now() - startedAgoMs <= this.awakeUntil;
     this.awakeUntil = null;
     const question = afterWakePhrase(text, this.deps.language());
+    if (question === null) {
+      if (isAwake) this.askHeard(text);
+      return;
+    }
     if (question === "") this.awakeUntil = this.now() + WAKE_WINDOW_MS;
-    return question ?? (isAwake ? text : null);
+    else this.askHeard(question);
+    // Asking clears everything queued, so the chime comes after it and goes to the front.
+    this.chime();
   }
 
   cancel(): void {
@@ -220,7 +234,7 @@ export class RaceEngineerConversation {
     const { line, spoken } = this.playing;
     this.playing = null;
     this.spoken.end(spoken);
-    if (status === "finished") return this.playNext();
+    if (status === "finished" || (status === "failed" && line.kind === "chime")) return this.playNext();
     if (status === "muted" || ++line.failures >= PLAYBACK_ATTEMPTS) return this.showOnly();
     this.requeue(line);
     this.playNext();
@@ -344,12 +358,17 @@ export class RaceEngineerConversation {
     this.interrupt(question);
     this.queue = [];
     if (code === "no-live-session" || code === "session-changed") this.memory = EMPTY_MEMORY;
-    // What is being said is still true when only the model failed.
-    if (code !== "provider-failed" && code !== "timeout" && code !== "missing-provider") this.stopPlaying();
+    if (!this.keepsPlayingAfter(code)) this.stopPlaying();
     this.error = code;
     this.setPhase("failed");
     this.log(question, code);
     this.speak("failure", this.lines().failures[code]);
+  }
+
+  private keepsPlayingAfter(code: EngineerAskError): boolean {
+    // What is being said is still true when only the model failed.
+    if (code === "provider-failed" || code === "timeout" || code === "missing-provider") return true;
+    return code !== "cancelled" && this.playing?.line.kind === "chime";
   }
 
   private reset(outcome: string): void {
@@ -437,10 +456,17 @@ export class RaceEngineerConversation {
     this.playNext();
   }
 
+  private chime(): void {
+    if (!this.deps.radio.listening()) return;
+    const line: Line = { kind: "chime", text: "", arrivedAt: this.now(), audio: WAKE_CHIME, cut: false, failures: 0, withdrawn: false };
+    this.queue = [line, ...this.queue.filter(({ kind }) => kind !== "chime")];
+    this.playNext();
+  }
+
   private playNext(): void {
     if (this.calloutActive || this.playing) return this.prepareNext();
-    const oldest = this.now() - ENGINEER_SENTENCE_TTL_MS;
-    this.queue = this.queue.filter((line) => line.arrivedAt >= oldest);
+    const now = this.now();
+    this.queue = this.queue.filter((line) => now - line.arrivedAt <= (line.kind === "chime" ? CHIME_TTL_MS : ENGINEER_SENTENCE_TTL_MS));
     if (this.queue[0]?.kind === "checking" && this.queue[0].cut && this.queue.length > 1) this.queue.shift();
     const [line] = this.queue;
     if (!line) return this.settle();
