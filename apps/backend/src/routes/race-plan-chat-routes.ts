@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
 import {
@@ -108,6 +109,7 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
     const settings = settingsLoader();
     const chatProvider = settings.chatProvider;
     if (!chatProvider) return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
     const chatModelLabel = settings.chatModel || defaultModelFor(chatProvider);
     const draft = body.draft as RacePlanInput;
     try {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { useSettings } from "@raceiq/client-platform/hooks/settings";
-import type { LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
+import { isSameSelection, type LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 type DisplaySettings = ReturnType<typeof useSettings>["displaySettings"];
@@ -115,14 +115,71 @@ export function useAnalysisDraft(settings: DisplaySettings, settingsLoaded: bool
   return draft;
 }
 
+function differingFields(a: SavedChat, b: SavedChat): Set<keyof SavedChat> {
+  const fields = Object.keys(a) as (keyof SavedChat)[];
+  return new Set(fields.filter((field) => field === "localReasoning" ? !isSameSelection(a.localReasoning, b.localReasoning) : a[field] !== b[field]));
+}
+
+function withFields(target: SavedChat, source: SavedChat, fields: Set<keyof SavedChat>): SavedChat {
+  return { ...target, ...Object.fromEntries([...fields].map((field) => [field, source[field]])) };
+}
+
+/** The chat model can also be changed in the chat itself, so this draft takes over later changes to everything the driver is not editing. */
 export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean) {
   const saved = savedChat(settings);
   const draft = useThinkingDraft(saved, settings.chatThinkingBudget);
   const [subscriptionReasoningLevel, setSubscriptionReasoningLevel] = useState(saved.subscriptionReasoningLevel);
+  const lastLoaded = useRef(saved);
+  /** What counts as unedited. Includes a save in flight, so its own result never replaces a newer edit. */
+  const submitted = useRef(saved);
+  const submit = (values: SavedChat) => {
+    const previous = submitted.current;
+    submitted.current = values;
+    return () => {
+      submitted.current = withFields(previous, submitted.current, differingFields(submitted.current, values));
+    };
+  };
+  const followModelChoice = (loaded: SavedChat, edited: Set<keyof SavedChat>, adopted: Set<keyof SavedChat>) => {
+    if (edited.has("provider") || edited.has("model")) return;
+    const choiceChanged = adopted.has("provider") || adopted.has("model");
+    if (choiceChanged) {
+      draft.setProvider(loaded.provider);
+      draft.setModel(loaded.model);
+    }
+    if (adopted.has("thinkingBudget")) draft.setThinkingBudget(loaded.thinkingBudget);
+    if (choiceChanged || adopted.has("localReasoning")) draft.setLocalReasoning(loaded.localReasoning);
+  };
+  const follow = (loaded: SavedChat) => {
+    const changed = differingFields(loaded, lastLoaded.current);
+    lastLoaded.current = loaded;
+    if (changed.size === 0) return;
+    const current: SavedChat = {
+      provider: draft.provider,
+      model: draft.model,
+      thinkingBudget: geminiBudget(draft.provider, draft.thinkingBudget),
+      reasoningLevel: draft.reasoningLevel,
+      localReasoning: draft.localReasoning,
+      subscriptionReasoningLevel,
+    };
+    const edited = differingFields(current, submitted.current);
+    const adopted = new Set([...changed].filter((field) => !edited.has(field)));
+    followModelChoice(loaded, edited, adopted);
+    if (adopted.has("reasoningLevel")) draft.setReasoningLevel(loaded.reasoningLevel);
+    if (adopted.has("subscriptionReasoningLevel")) setSubscriptionReasoningLevel(loaded.subscriptionReasoningLevel);
+    submitted.current = withFields(submitted.current, loaded, changed);
+    draft.setBaseline((previous) => withFields(previous, loaded, changed));
+  };
   useEffect(() => {
-    if (settingsLoaded && draft.restoreOnce(saved)) setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
+    if (!settingsLoaded) return;
+    if (!draft.restoreOnce(saved)) {
+      follow(saved);
+      return;
+    }
+    setSubscriptionReasoningLevel(saved.subscriptionReasoningLevel);
+    lastLoaded.current = saved;
+    submitted.current = saved;
   }, [settingsLoaded, settings.chatProvider, settings.chatModel, settings.chatThinkingBudget, settings.chatReasoningLevel, settings.chatSubscriptionReasoningLevel, settings.chatLocalReasoning]);
-  return { ...draft, subscriptionReasoningLevel, setSubscriptionReasoningLevel };
+  return { ...draft, subscriptionReasoningLevel, setSubscriptionReasoningLevel, submit };
 }
 
 export function useAutoTuneDraft(settings: DisplaySettings, settingsLoaded: boolean) {

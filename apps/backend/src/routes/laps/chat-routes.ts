@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
@@ -140,6 +141,9 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     const chatProvider = settings.chatProvider;
     if (!chatProvider) {
       return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    }
+    if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) {
+      return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
     }
     const chatModelLabel = settings.chatModel
       || (defaultModelFor(chatProvider));

@@ -2,6 +2,7 @@ import { cornerInputSummary } from "@raceiq/assistant/ai/driver-inputs";
 import { lapEvidenceTools } from "@raceiq/assistant/mastra/tools/lap-evidence";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { MessageList } from "@mastra/core/agent";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
@@ -256,6 +257,9 @@ export const comparisonRoutes = new Hono()
     const chatProvider = settings.chatProvider;
     if (!chatProvider) {
       return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    }
+    if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) {
+      return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
     }
 
     const chatModelLabel = settings.chatModel

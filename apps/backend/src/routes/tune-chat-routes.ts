@@ -4,6 +4,7 @@ import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindCornerCoaching } from "../ai/corner-coaching";
 import { loadLapCauses } from "../ai/lap-causes";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { getActiveRun, reserveChatRun, buildReplayStream, finishRun } from "@raceiq/assistant/ai/chat-run-registry";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
@@ -310,6 +311,10 @@ export const tuneChatRoutes = new Hono()
       if (!chatProvider) {
         finishRun(run);
         return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+      }
+      if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) {
+        finishRun(run);
+        return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
       }
       await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
 

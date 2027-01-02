@@ -1,5 +1,7 @@
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { SettingGroup } from "@raceiq/client-ui/setting-row";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { AiModelRow, AiProviderNotices, AiProviderRow, AiThinkingRow } from "./AiPickers";
 import { type AiAnalysisState, refreshAfterModelChange } from "./ai-state";
 import { LocalReasoningField } from "./LocalReasoningLevel";
@@ -7,6 +9,7 @@ import { OpenAiReasoningLevel } from "./OpenAiReasoningLevel";
 import { defaultModelForProvider } from "./recommended-model";
 
 export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
+  const { displaySettings } = useSettings();
   const {
     provider,
     setProvider,
@@ -53,7 +56,7 @@ export function AiAnalysisSection({ state }: { state: AiAnalysisState }) {
             refreshAfterModelChange(provider, refreshModels);
           }}
           models={models}
-          explicit={provider === "chatgpt-subscription"}
+          explicit={provider === "chatgpt-subscription" || endpointRequiresModel(provider, displaySettings.localEndpoint)}
         />
       )}
       <LocalReasoningField id="ai-analysis-reasoning" state={state.localReasoning} />
