@@ -266,7 +266,7 @@ export const fr: CalloutLocale = {
   },
   flags: {
     black: ["Drapeau noir. Drapeau noir."],
-    blue: ["Drapeau bleu.", "Drapeau bleu, voiture plus rapide derrière."],
+    blue: ["Drapeau bleu."],
     green: ["Drapeau vert.", "On est au vert."],
     yellow: ["Drapeau jaune."],
     red: ["Drapeau rouge."],

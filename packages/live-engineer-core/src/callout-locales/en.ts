@@ -273,7 +273,7 @@ export const en: CalloutLocale = {
   },
   flags: {
     black: ["Black flag. Black flag."],
-    blue: ["Blue flag.", "Blue flag, faster car behind."],
+    blue: ["Blue flag."],
     green: ["Green flag.", "We're green."],
     yellow: ["Yellow flag."],
     red: ["Red flag."],

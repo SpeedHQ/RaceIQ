@@ -262,7 +262,7 @@ export const es: CalloutLocale = {
   },
   flags: {
     black: ["Bandera negra. Bandera negra."],
-    blue: ["Bandera azul.", "Bandera azul, coche más rápido detrás."],
+    blue: ["Bandera azul."],
     green: ["Bandera verde.", "Estamos en verde."],
     yellow: ["Bandera amarilla."],
     red: ["Bandera roja."],

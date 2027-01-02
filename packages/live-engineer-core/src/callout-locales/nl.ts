@@ -265,7 +265,7 @@ export const nl: CalloutLocale = {
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],
-    blue: ["Blauwe vlag.", "Blauwe vlag, snellere auto achter je."],
+    blue: ["Blauwe vlag."],
     green: ["Groene vlag.", "We zijn groen."],
     yellow: ["Gele vlag."],
     red: ["Rode vlag."],

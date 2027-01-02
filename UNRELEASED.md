@@ -100,6 +100,7 @@
 - **Settings > Games** has a tab per game, with its install folder, tire health limits and, for iRacing, the recording switch.
 - Desktop app: **Launch on Login** and **Keep running when window closes** are switches in setup and in **Settings > General**, not only in the tray menu.
 - Desktop app: links to other websites open in your browser, and **Change folder** opens the system's own folder window.
+- Race Engineer: the blue flag call is shorter and now only says "Blue flag."
 
 ### Internal
 
