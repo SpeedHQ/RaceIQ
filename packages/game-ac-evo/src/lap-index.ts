@@ -9,14 +9,10 @@ import {
   type AcEvoParserCache,
 } from "./parser";
 import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString, resolveAcEvoSessionType } from "./utils";
+import { readAcEvoLaps, readCString, resolveAcEvoSessionType } from "./utils";
 import { calibratePlayerSlot } from "./player-slot";
 import { integrateDistance } from "./distance";
 import { readAcEvoSessionPhase } from "./time-attack";
-
-function positiveSeconds(milliseconds: number): number {
-  return milliseconds > 0 ? milliseconds / 1000 : 0;
-}
 
 export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buffer, cache: AcEvoParserCache, timestampMs = 0): LapIndexPacket | null {
   if (!hasRequiredBufferSizes(physics, graphics, stat)) return null;
@@ -37,6 +33,7 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
   const pitStatus = resolveAcEvoPitStatus(isInPitBox, isInPitLane, graphics.readInt32LE(GRAPHICS_EVO.car_location.offset));
   const flagStatus = ACEVO_FLAG_NAMES[graphics.readInt32LE(GRAPHICS_EVO.flag.offset)] ?? "none";
   const sessionName = readCString(stat, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
+  const laps = readAcEvoLaps(graphics);
   const sessionType = resolveAcEvoSessionType(stat, graphics);
   const isValidLap = resolveAcEvoValidLap(graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset), isInPitLane, isInPitBox);
   const suspFL = physics.readFloatLE(EVO_PHYSICS.suspTravelFL.offset);
@@ -53,10 +50,10 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     CarPerformanceIndex: 0,
     CarClass: 0,
     TimestampMS: timestampMs,
-    LapNumber: graphics.readInt32LE(GRAPHICS_EVO.total_lap_count.offset) + 1,
-    CurrentLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset)),
-    LastLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset)),
-    BestLap: positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset)),
+    LapNumber: laps.completedLaps + 1,
+    CurrentLap: laps.currentLapS,
+    LastLap: laps.lastLapS,
+    BestLap: laps.bestLapS,
     DistanceTraveled: distance,
     PositionX: graphics.readFloatLE(coordinateBase),
     PositionY: graphics.readFloatLE(coordinateBase + 4),

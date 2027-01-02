@@ -70,6 +70,7 @@
 - Overlays: the tires widget no longer shows the tire compound, and the lap pace panel is gone.
 - Sector blips and brake countdown beeps come back by themselves when sound output stops or the sound device changes, without a restart.
 - **AI chat** uses the model you chose: a choice made just before leaving Settings is kept, a change in the chat shows in Settings, and with a remote OpenAI-compatible server RaceIQ asks you to pick a model instead of using "local-model".
+- In Assetto Corsa EVO, joining a new session no longer shows or saves a lap from the session before it.
 - The live lap time chart shows the last 7 laps, including invalid laps and laps through the pits, and uses its full width.
 - Race Engineer: in Forza Motorsport, he now tells you when you leave the track, once per lap, on tracks where RaceIQ knows the track edges.
 - Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.

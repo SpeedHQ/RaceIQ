@@ -40,3 +40,18 @@ export function readCString(buf: Buffer, offset: number, maxBytes: number): stri
   }
   return slice.slice(0, end).toString("utf8");
 }
+
+const NO_LAP_TIME_MS = 0x7fffffff;
+const lapSeconds = (rawMs: number): number => rawMs > 0 && rawMs !== NO_LAP_TIME_MS ? rawMs / 1000 : 0;
+
+/** While a session loads, the page still holds the laps of the one before it, but the distance already starts again at zero. */
+export function readAcEvoLaps(graphics: Buffer): { completedLaps: number; currentLapS: number; lastLapS: number; bestLapS: number } {
+  const completedLaps = graphics.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
+  if (completedLaps > 0 && graphics.readFloatLE(GRAPHICS_EVO.current_km.offset) === 0) return { completedLaps: 0, currentLapS: 0, lastLapS: 0, bestLapS: 0 };
+  return {
+    completedLaps,
+    currentLapS: lapSeconds(graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset)),
+    lastLapS: lapSeconds(graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset)),
+    bestLapS: lapSeconds(graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset)),
+  };
+}
