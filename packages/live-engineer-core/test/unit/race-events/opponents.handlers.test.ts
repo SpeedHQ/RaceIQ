@@ -565,19 +565,19 @@ const lapPaceScenarios = (game: GameId): Scenario[] => {
   return [{
     name: "a transient missing or below-threshold reading does not repeat the same pace",
     steps: [
-      gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
+      gapStep(game, 1_000, paced(90, -0.4, 0.4)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.04, null)), gapStep(game, 102_000, paced(91, -0.4, 0.5)),
     ],
     emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], [], []],
     drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [], []],
   }, {
-    name: "fires for both cars when the player's last lap changes and again when either neighbour's pace changes",
+    name: "fires once per side when the player finishes a lap, for the car behind when it finishes the lap too",
     steps: [
       gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.4, 0.6)), gapStep(game, 102_000, paced(91, -0.4, 0.7)),
     ],
-    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], ["lap-pace-neighbour"], ["lap-pace-neighbour"]],
-    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [draft("behind", 0.6)], [draft("behind", 0.7)]],
+    emits: [[], ["lap-pace-neighbour"], ["lap-pace-neighbour"], []],
+    drafts: [[], [draft("ahead", -0.4)], [draft("behind", 0.6)], []],
   }, {
     name: "silent below 0.05 s, for unknown deltas, on the first observation and without a gap trend",
     steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.04, null)), gapStep(game, 200_000, null)],

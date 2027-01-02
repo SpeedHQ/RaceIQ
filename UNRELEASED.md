@@ -136,6 +136,10 @@
 - Overlays: the fuel, electronics, car damage and full track map widgets have no header, and segment and electronics text is larger.
 - Overlays: the overlay menu has an **Edit layout** button, so you can move widgets without leaving your game.
 - Overlays: each segment shows its name and the time you gain or lose, and your car is a cyan dot on the track map.
+- Assetto Corsa EVO: when qualifying ends and the race starts on the same server, the Live page, overlays and Race Engineer now switch to the race, and the race is saved as its own session.
+- Race Engineer: says how much faster or slower the car ahead or behind was only as you finish a lap, once per car, and no longer during the lap.
+- Race Engineer: ask whether you have enough fuel for the race; in a timed race he works out the laps left from the time and your lap times.
+- Race Engineer: ask how many incidents or track cuts any car has in Assetto Corsa EVO, not only the cars next to you.
 
 ### Internal
 

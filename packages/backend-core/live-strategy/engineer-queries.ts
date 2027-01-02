@@ -4,7 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
 import {
   ENGINEER_HISTORY_MAX_ROWS,
-  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
+  type EngineerBrief, type EngineerDriverIncidents, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
 import { raceLap, raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
@@ -366,7 +366,20 @@ function compareSection(view: LiveView, { target, section: wanted, lap: kind }: 
   };
 }
 
-function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
+/** The fuel balance at the finish, in the unit of `fuel`. */
+function fuelAtFinish({ live, field }: LiveView, fuel: number | null, scale: number) {
+  const { raceLapsRemaining = null, raceLapsRemainingSource, fuelToFinish: needed = null } = live.pit ?? {};
+  const limitations: string[] = [];
+  if (raceLapsRemaining === null) limitations.push("The laps to the finish are not known yet: a timed race needs one clean lap first.");
+  else if (raceLapsRemainingSource === "time") limitations.push("The laps to the finish are an estimate from the time left and your lap times.");
+  if (field.isRace === false) limitations.push("The game reports that this is not a race, so the finish is the end of this session.");
+  const fuelToFinish = needed === null ? null : needed * scale;
+  const spareFuel = fuel === null || fuelToFinish === null ? null : fuel - fuelToFinish;
+  return { limitations, finish: { lapsToFinish: raceLapsRemaining, fuelToFinish, spareFuel, enoughFuelToFinish: spareFuel === null ? null : spareFuel >= 0 } };
+}
+
+function fuelStrategy(view: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
+  const { live, packet } = view;
   const plan = planFor(live, context.plan);
   // Games that report a share of the tank store it as 0..1.
   const isShare = getServerGame(packet.gameId).telemetry.fuel.packetUnit === "fraction";
@@ -375,15 +388,34 @@ function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: Engin
   const limitations = perLap === null ? ["Fuel use per lap is not known yet."] : [];
   if (!plan) limitations.push("No race plan is active.");
   else if (plan.nextStopLap === null) limitations.push("The race plan has no stop left.");
+  const fuel = Number.isFinite(packet.Fuel) ? packet.Fuel * scale : null;
+  const { finish, limitations: finishLimitations } = fuelAtFinish(view, fuel, scale);
   return {
-    status: "ok", asOfLap: packet.LapNumber, limitations,
+    status: "ok", asOfLap: packet.LapNumber, limitations: [...limitations, ...finishLimitations],
     data: {
-      fuel: Number.isFinite(packet.Fuel) ? packet.Fuel * scale : null,
+      fuel,
       fuelUnit: isShare ? "%" : "L",
       fuelPerLap: perLap === null ? null : perLap * scale,
       lapsOfFuelLeft: perLap === null ? null : live.pit?.fuelLapsRemaining ?? null,
       nextStopLap: plan?.nextStopLap ?? null,
+      timeLeftS: raceTimeLeftSeconds(packet),
+      ...finish,
     },
+  };
+}
+
+function driverIncidents({ live, packet, field }: LiveView): EngineerToolResult<EngineerDriverIncidents> {
+  const gapTrend = live.history.latest?.gapTrend;
+  if (!gapTrend?.riskTracked) return unavailable("Incidents of other cars are not tracked in this game.");
+  const relationOf = (carId: string) => gapTrend.ahead?.carId === carId ? "ahead" : gapTrend.behind?.carId === carId ? "behind" : null;
+  const cars = gapTrend.riskyCars.map(({ carId, carNumber, driverName, incidentCount, trackCutCount }) => {
+    const car = field.cars.find(({ id }) => id === carId);
+    return { number: carNumber, name: driverName ?? car?.name ?? null, position: car?.position ?? null, relation: relationOf(carId), incidents: incidentCount, trackCuts: trackCutCount } as const;
+  });
+  return {
+    status: "ok", asOfLap: packet.LapNumber,
+    limitations: ["RaceIQ counted these itself this session; the game's own penalty count is not known.", "A car that is not listed has none."],
+    data: { cars: cars.sort((a, b) => b.incidents - a.incidents || b.trackCuts - a.trackCuts) },
   };
 }
 
@@ -442,6 +474,7 @@ const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToo
   get_section_time: sectionTimes,
   compare_section: compareSection,
   get_fuel_strategy: fuelStrategy,
+  get_driver_incidents: driverIncidents,
   get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend, standings: live.history.latest!.standings }, args, lastDiscussedCarId),
   get_session_history: sessionHistory,
 };

@@ -11,6 +11,8 @@ import type { LiveEngineerSession } from "@raceiq/backend-core/telemetry/live-pi
 import { NO_LAP_SNAPSHOTS } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
+import { applyRaceFinish, raceLapsRemaining } from "@raceiq/shared/racing/live/race-finish";
+import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -189,8 +191,35 @@ test("the all-time best is compared only once it has loaded for this session", (
 test("fuel of a game that reports a share of the tank is given in percent", () => {
   const pit = { fuelPerLap: 0.02, fuelLapsRemaining: 24.5, raceLapsRemaining: 41 } as LiveEngineerSession["pit"];
   const ask = (context: EngineerQueryContext) => dataOf(answerEngineerQuery(liveSession({ packet: f1Packet(10, 3), over: { pit } }), "get_fuel_strategy", {}, context));
-  expect(ask({ ...CONTEXT, plan: { sessionId: 11, nextStopLap: 18 } })).toEqual({ fuel: 50, fuelUnit: "%", fuelPerLap: 2, lapsOfFuelLeft: 24.5, nextStopLap: 18 });
+  expect(ask({ ...CONTEXT, plan: { sessionId: 11, nextStopLap: 18 } })).toMatchObject({ fuel: 50, fuelUnit: "%", fuelPerLap: 2, lapsOfFuelLeft: 24.5, nextStopLap: 18 });
   expect(ask(CONTEXT).nextStopLap).toBeNull();
+});
+
+test("a timed race says whether the fuel lasts to the finish without a race plan", () => {
+  const packet = { gameId: "ac-evo", LapNumber: 5, CurrentLap: 47, LastLap: 141, BestLap: 140, Fuel: 20, TimestampMS: 1, acc: { acEvo: { sessionType: "race", sessionTimeLeftMs: 535_000 } } } as unknown as TelemetryPacket;
+  const ask = (fuel: number) => {
+    const pit = { fuelPerLap: 3, fuelLapsRemaining: fuel / 3, ...raceLapsRemaining(packet, 140) } as LivePitData;
+    applyRaceFinish(pit, { ...packet, Fuel: fuel });
+    return dataOf(answerEngineerQuery(liveSession({ packet: { ...packet, Fuel: fuel }, over: { pit } }), "get_fuel_strategy", {}, CONTEXT));
+  };
+  expect(ask(20)).toMatchObject({ timeLeftS: 535, lapsToFinish: 5, fuelToFinish: 14, spareFuel: 6, enoughFuelToFinish: true });
+  expect(ask(10)).toMatchObject({ spareFuel: -4, enoughFuelToFinish: false });
+});
+
+test("the engineer knows the incidents of every car, also far away", () => {
+  const live = liveSession({ packet: f1Packet(10, 3) });
+  const withTrend = (over: Record<string, unknown>) => {
+    const latest = { ...live.history.latest!, gapTrend: { ahead: { carId: "9" }, behind: null, riskyCars: [], ...over } as never };
+    return answerEngineerQuery({ ...live, history: { ...live.history, latest } }, "get_driver_incidents", {}, CONTEXT);
+  };
+  expect(withTrend({ riskTracked: false }).status).toBe("unavailable");
+  expect(dataOf(withTrend({ riskTracked: true, riskyCars: [
+    { carId: "9", level: "low", incidentCount: 0, trackCutCount: 2, driverName: null, carNumber: "9" },
+    { carId: "77", level: "high", incidentCount: 3, trackCutCount: 1, driverName: "Far Away", carNumber: "77" },
+  ] })).cars).toEqual([
+    { number: "77", name: "Far Away", position: null, relation: null, incidents: 3, trackCuts: 1 },
+    { number: "9", name: "Bo Smith", position: 2, relation: "ahead", incidents: 0, trackCuts: 2 },
+  ]);
 });
 
 test("spoken words find the live value", () => {

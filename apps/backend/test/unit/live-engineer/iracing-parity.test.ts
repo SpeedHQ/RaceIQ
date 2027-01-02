@@ -494,7 +494,7 @@ describe("D1 gaps to the cars around the player", () => {
   const AHEAD_2 = 30;
   const BEHIND = 20;
   const lap = (seconds: number): number => seconds / CLASS_LAP_S;
-  const race = (rivals: (at: number) => readonly { carIdx: number; gapS: number; trackSurface?: number; lastLap?: number }[], until = 40) => {
+  const race = (rivals: (at: number) => readonly { carIdx: number; gapS: number; trackSurface?: number; lastLap?: number }[], until = 40, own: (at: number) => SdkValues = () => ({})) => {
     const field = (at: number): Entrant[] => {
       const progress = 3.9 + lap(at);
       return [
@@ -504,7 +504,7 @@ describe("D1 gaps to the cars around the player", () => {
       ];
     };
     return driveEngineer(
-      samples(0, until, 0.5, (at) => ({ ...lapValues(3.9 + lap(at)), ...fieldValues(field(at)) })),
+      samples(0, until, 0.5, (at) => ({ ...lapValues(3.9 + lap(at)), ...fieldValues(field(at)), ...own(at) })),
       sessionInfo({ entrants: field(0) }),
     );
   };
@@ -537,8 +537,8 @@ describe("D1 gaps to the cars around the player", () => {
   });
 
   test("D1 a car ahead that lapped faster is called with its pace", () => {
-    const run = race((at) => [{ carIdx: AHEAD, gapS: 5, lastLap: at < 12 ? 100 : 98 }], 60);
-    expect(run.eventsOf("lap-pace-neighbour").map(({ payload }) => [payload.side, payload.deltaS])).toEqual([["ahead", -2]]);
+    const run = race((at) => [{ carIdx: AHEAD, gapS: 5, lastLap: at < 12 ? 100 : 98 }], 60, (at) => ({ LapLastLapTime: at < 17 ? 100 : 101 }));
+    expect(run.eventsOf("lap-pace-neighbour").map(({ payload }) => [payload.side, payload.deltaS])).toEqual([["ahead", -3]]);
   });
 
   test("D1 two cars fighting ahead are called once", () => {

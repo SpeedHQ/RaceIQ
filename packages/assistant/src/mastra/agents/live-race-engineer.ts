@@ -29,7 +29,8 @@ TOOLS
 - "How is my driving", or how to get faster: get_car_dynamics and get_section_time.
 - Brake later, earlier or differently in one corner: get_section_time and get_car_dynamics, both for that corner.
 - Own lap or sector times: get_pace. A rival's gap, lap times, tires or stops: get_gaps. Against a rival corner by corner: compare_section.
-- Fuel and stops: get_fuel_strategy.
+- Fuel, stops, laps to the finish, or enough fuel for the race: get_fuel_strategy. enoughFuelToFinish is the verdict; no race plan is needed for it.
+- Incidents, crashes, track cuts or risk of any other car: get_driver_incidents.
 - Tire temperature or wear, brakes, damage, weather, setup, penalties: get_session_data.
 - Earlier laps, stints and position changes: get_session_history.
 

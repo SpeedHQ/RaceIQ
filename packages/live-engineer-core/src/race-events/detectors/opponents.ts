@@ -951,35 +951,63 @@ type TrafficGate<Req extends TelemetryVariableId> = (frame: OkFrame<Req>, contex
 
 const LAP_PACE_MIN_DELTA_S = 0.05;
 
-interface LapPaceNeighbourState { observedAt: number; armed: boolean; emitted: Record<GapSide, string | null> }
+/** Long enough for the closest car behind to finish its lap too. */
+const LAP_PACE_CALL_WINDOW_MS = 8_000;
+
+interface LapPaceNeighbourState {
+  observedAt: number;
+  playerLastLapS: number | null;
+  crossedAt: number;
+  due: Record<GapSide, boolean>;
+  behindBeforeLine: { carId: string | null; lastLapS: number | null } | null;
+}
 const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({
-  observedAt: Number.NEGATIVE_INFINITY, armed: false, emitted: { ahead: null, behind: null },
+  observedAt: Number.NEGATIVE_INFINITY, playerLastLapS: null, crossedAt: Number.NEGATIVE_INFINITY, due: { ahead: false, behind: false }, behindBeforeLine: null,
 });
 type LapPaceNeighbourEmit = Emit<"lap-pace-neighbour", "lap-pace-neighbour">;
 
 function resetLapPaceNeighbour(state: LapPaceNeighbourState): void {
-  state.emitted.ahead = null;
-  state.emitted.behind = null;
-  state.armed = false;
+  state.playerLastLapS = null;
+  state.crossedAt = Number.NEGATIVE_INFINITY;
+  state.due = { ahead: false, behind: false };
+  state.behindBeforeLine = null;
+}
+
+/** The car behind crosses the line after the player, so until then its last lap is an older one. */
+function finishedSameLap(state: LapPaceNeighbourState, side: GapSide, carId: string | null, lastLapS: number | null): boolean {
+  if (side === "ahead") return true;
+  const before = state.behindBeforeLine;
+  return before === null || (before.carId === carId && before.lastLapS !== lastLapS);
 }
 
 function emitLapPaceSide(
   state: LapPaceNeighbourState,
   side: GapSide,
   gapTrend: NonNullable<HandlerContext<"lap-pace-neighbour">["gapTrend"]>,
-  lastLapS: number,
   evidence: readonly TelemetryVariableId[],
   emit: LapPaceNeighbourEmit,
 ): void {
   const neighbour = gapTrend[side];
   const pace = neighbour?.pace;
   const deltaS = pace?.lastLapDeltaS;
-  if (!neighbour || !pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
+  if (!neighbour || !pace || !finite(deltaS) || !finishedSameLap(state, side, neighbour.carId, pace.lastLapS)) return;
+  state.due[side] = false;
+  if (Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
   if (side === "behind" && neighbour.gapS > MAX_ANNOUNCED_GAP_BEHIND_S) return;
-  const signature = `${neighbour.carId ?? ""}|${pace.lastLapS === null ? "" : pace.lastLapS.toFixed(3)}|${lastLapS.toFixed(3)}|${deltaS.toFixed(3)}|${pace.source}`;
-  if (signature === state.emitted[side]) return;
-  state.emitted[side] = signature;
   emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
+}
+
+/** Returns whether the player finished a lap just now, so pace calls fit the moment. */
+function followFinishLine(state: LapPaceNeighbourState, behind: LiveGapTrendData["behind"], lastLapS: number, now: number): boolean {
+  if (lastLapS !== state.playerLastLapS) {
+    const crossed = state.playerLastLapS !== null;
+    state.playerLastLapS = lastLapS;
+    state.crossedAt = crossed ? now : Number.NEGATIVE_INFINITY;
+    state.due = { ahead: crossed, behind: crossed };
+  }
+  const calling = now - state.crossedAt <= LAP_PACE_CALL_WINDOW_MS;
+  if (!calling || !state.due.behind) state.behindBeforeLine = behind?.pace ? { carId: behind.carId, lastLapS: behind.pace.lastLapS } : null;
+  return calling;
 }
 
 function runLapPaceNeighbour(
@@ -995,12 +1023,9 @@ function runLapPaceNeighbour(
   state.observedAt = now;
   const gapTrend = context.gapTrend;
   const lastLapS = gapTrend?.playerPace?.lastLapS ?? null;
-  if (!gapTrend || !open || lastLapS === null) return;
-  if (!state.armed) {
-    state.armed = true;
-    return;
-  }
-  for (const side of GAP_SIDES) emitLapPaceSide(state, side, gapTrend, lastLapS, evidence, emit);
+  if (!gapTrend || lastLapS === null) return;
+  if (!followFinishLine(state, gapTrend.behind, lastLapS, now) || !open) return;
+  for (const side of GAP_SIDES) if (state.due[side]) emitLapPaceSide(state, side, gapTrend, evidence, emit);
 }
 
 export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(

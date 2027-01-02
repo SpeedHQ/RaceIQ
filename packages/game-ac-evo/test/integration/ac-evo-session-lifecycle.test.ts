@@ -43,6 +43,7 @@ const TOTAL_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.
 const CURRENT_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.current_lap;
 const TIME_LEFT_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.time_left_ms;
 const PHASE_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.phase_name;
+const LIGHTS_ON_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.lights_on;
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
@@ -257,6 +258,28 @@ describe("AC Evo lap detector — session lifecycle", () => {
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
 
     expect(db.sessions.map(session => session.sessionType)).toEqual(["qualifying", "race"]);
+  });
+
+  test("starts a race session when the static page stays on Qualifying, also when RaceIQ joins mid-race", async () => {
+    const { physics, graphics, staticData } = readFirstTriplet();
+    const live = setStatus(graphics, ACEVO_STATUS.AC_LIVE);
+    const db = new CapturingDbAdapter();
+    const detector = new LapDetectorAcEvo({ db });
+    staticData.fill(0, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.offset + STATIC_EVO.session_name.size);
+    staticData.write("Qualifying", STATIC_EVO.session_name.offset);
+    const seen: unknown[] = [];
+    staticData.writeUInt8(1, STATIC_EVO.is_online.offset);
+    for (const [phase, lightsOn] of [["Session", 0], ["Ended", 0], ["Waiting_For_Players", -1], ["RollingStart_Green_Flag", 0], ["Session", -1], ["Ended", -1], ["Waiting_For_Start", 0]] as const) {
+      live.writeInt32LE(lightsOn, LIGHTS_ON_OFFSET);
+      live.fill(0, PHASE_OFFSET, PHASE_OFFSET + 33);
+      live.write(phase, PHASE_OFFSET);
+      const packet = parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())!;
+      expect(parseAcEvoLapIndex(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe(packet.acc!.acEvo!.sessionType);
+      seen.push(packet.acc!.acEvo!.sessionType);
+      await detector.feed(packet);
+    }
+    expect(seen).toEqual(["qualifying", "qualifying", "race", "race", "race", "race", "qualifying"]);
+    expect(db.sessions.map(session => session.sessionType)).toEqual(["qualifying", "race", "qualifying"]);
   });
 
   test("does not report a race when the static page stays on Race after the server cycles to qualifying", () => {

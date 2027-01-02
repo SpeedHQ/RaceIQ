@@ -106,9 +106,15 @@ export const raceEngineerLiveTools = {
   }),
   get_fuel_strategy: createTool({
     id: "get_fuel_strategy",
-    description: "Fuel left, use per lap, laps of fuel left and the next planned stop.",
+    description: "Fuel left, use per lap, laps of fuel left, whether the fuel lasts to the finish, estimated laps to the finish in a timed race, and the next planned stop.",
     inputSchema: z.object({}),
     execute: async (_input, context) => askEngineer("get_fuel_strategy", {}, context?.requestContext),
+  }),
+  get_driver_incidents: createTool({
+    id: "get_driver_incidents",
+    description: "Incidents and track cuts this session of every other car, by car number, name or position.",
+    inputSchema: z.object({}),
+    execute: async (_input, context) => askEngineer("get_driver_incidents", {}, context?.requestContext),
   }),
   get_car_dynamics: createTool({
     id: "get_car_dynamics",

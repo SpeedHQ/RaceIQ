@@ -1,5 +1,6 @@
 {
   "car-ahead-braking-earlier": [
+    "194.9 fuel-save-required",
     "197.9 damage-reported",
     "333.1 lap-completed"
   ],
@@ -67,6 +68,7 @@
     "887.7 incident-pileup"
   ],
   "normal-pace-first-pass": [
+    "45.9 fuel-save-required",
     "48.9 damage-reported"
   ],
   "pace-on-invalid-laps": [

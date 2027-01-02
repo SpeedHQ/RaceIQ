@@ -31,7 +31,8 @@ interface LapAssessment {
 type AcEvoSourceIdentity = NonNullable<TelemetryPacket["acEvoIdentity"]>;
 
 function acEvoNamedSessionType(packet: TelemetryPacket) {
-  return acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
+  const named = acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
+  return named && reportedSessionType(packet) === "race" ? "race" : named;
 }
 
 function reportedSessionType(packet: TelemetryPacket) {

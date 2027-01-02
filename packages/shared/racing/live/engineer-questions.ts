@@ -161,6 +161,25 @@ export interface EngineerFuelStrategy {
   fuelPerLap: number | null;
   lapsOfFuelLeft: number | null;
   nextStopLap: number | null;
+  timeLeftS: number | null;
+  /** Laps until the finish, with the current lap; estimated from the time left in a timed race. */
+  lapsToFinish: number | null;
+  fuelToFinish: number | null;
+  /** Fuel left over at the finish; negative when it does not last. */
+  spareFuel: number | null;
+  enoughFuelToFinish: boolean | null;
+}
+
+export interface EngineerDriverIncidents {
+  /** Other cars with at least one incident or track cut, most incidents first. */
+  cars: {
+    number: string | null;
+    name: string | null;
+    position: number | null;
+    relation: "ahead" | "behind" | null;
+    incidents: number;
+    trackCuts: number;
+  }[];
 }
 
 export type EngineerDynamicsMetric =
@@ -251,6 +270,7 @@ export interface EngineerToolArgs {
   get_section_time: { section?: string; reference: EngineerLapReference };
   compare_section: { target: string; section?: string; lap: "last" | "best" };
   get_fuel_strategy: Record<string, never>;
+  get_driver_incidents: Record<string, never>;
   get_car_dynamics: { section?: string; laps: "current" | "last" | "recent" };
   get_lap_trace: { lap: "current" | number; section?: string; channels: string[] };
   get_session_data: { topics?: string[]; channels?: string[]; search?: string; target?: string };
@@ -264,6 +284,7 @@ export interface EngineerToolData {
   get_section_time: EngineerSectionTime[];
   compare_section: EngineerSectionComparison;
   get_fuel_strategy: EngineerFuelStrategy;
+  get_driver_incidents: EngineerDriverIncidents;
   get_car_dynamics: EngineerDynamics;
   get_lap_trace: EngineerLapTrace;
   get_session_data: EngineerSessionData;
