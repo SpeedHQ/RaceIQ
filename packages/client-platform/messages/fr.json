@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Impossible d’enregistrer l’IA de l’atelier de peinture. Réessayez.",
   "paint_shop_search_designs": "Rechercher des designs",
   "paint_shop_gallery_no_match": "Aucun design ne correspond à cette recherche.",
-  "paint_shop_new_for_car": "Nouveau design pour {car}"
+  "paint_shop_new_for_car": "Nouveau design pour {car}",
+  "paint_shop_guide_title": "Comment utiliser l’atelier de peinture",
+  "paint_shop_guide_car_title": "Récupérer la voiture du jeu",
+  "paint_shop_guide_car": "Il n’y a rien à exporter depuis le jeu. RaceIQ lit les voitures et leurs zones de peinture depuis Assetto Corsa EVO sur ce PC.",
+  "paint_shop_guide_paint_title": "La peindre",
+  "paint_shop_guide_paint": "Choisissez {new_design} et sélectionnez une voiture. Ajoutez vous-même des calques ou dites à l’IA ce que vous voulez. Faites glisser la voiture pour la tourner.",
+  "paint_shop_guide_save_title": "Enregistrer une voiture unie dans le jeu",
+  "paint_shop_guide_save": "Dans le jeu, ouvrez Vehicle Hub et choisissez la même voiture sans livrée de course, généralement appelée Single Colour. Sélectionnez Add to Garage.",
+  "paint_shop_guide_export_title": "Y appliquer votre design",
+  "paint_shop_guide_export": "Dans RaceIQ, ouvrez votre design et choisissez {use_in_game}. Sélectionnez la voiture enregistrée, puis choisissez {export}.",
+  "paint_shop_guide_drive_title": "La conduire",
+  "paint_shop_guide_drive": "Redémarrez le jeu, puis choisissez la voiture dans My cars.",
+  "paint_shop_guide_limit": "RaceIQ ne peut pas ouvrir une livrée créée dans le jeu. Vous pouvez à la place ajouter vos logos sous forme d’images."
 }

@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "无法保存涂装车间 AI，请重试。",
   "paint_shop_search_designs": "搜索设计",
   "paint_shop_gallery_no_match": "没有符合此搜索条件的设计。",
-  "paint_shop_new_for_car": "为 {car} 新建设计"
+  "paint_shop_new_for_car": "为 {car} 新建设计",
+  "paint_shop_guide_title": "如何使用涂装工坊",
+  "paint_shop_guide_car_title": "从游戏中获取车辆",
+  "paint_shop_guide_car": "无需从游戏中导出任何内容。RaceIQ 会从这台电脑上的 Assetto Corsa EVO 读取车辆及其涂装区域。",
+  "paint_shop_guide_paint_title": "进行涂装",
+  "paint_shop_guide_paint": "选择{new_design},然后选择一辆车。你可以自己添加图层,也可以告诉 AI 你想要什么。拖动车辆即可旋转。",
+  "paint_shop_guide_save_title": "在游戏中保存一辆素色车",
+  "paint_shop_guide_save": "在游戏中打开 Vehicle Hub,选择同一辆不带赛车涂装的车,通常名为 Single Colour。选择 Add to Garage。",
+  "paint_shop_guide_export_title": "应用你的设计",
+  "paint_shop_guide_export": "在 RaceIQ 中打开你的设计,选择{use_in_game}。选择已保存的车辆,然后选择{export}。",
+  "paint_shop_guide_drive_title": "开始驾驶",
+  "paint_shop_guide_drive": "重新启动游戏,然后在 My cars 中选择该车辆。",
+  "paint_shop_guide_limit": "RaceIQ 无法打开你在游戏中制作的涂装。你可以改为将徽标作为图片添加。"
 }

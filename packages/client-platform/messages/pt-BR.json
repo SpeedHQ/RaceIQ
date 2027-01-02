@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Não foi possível salvar a IA da oficina de pintura. Tente novamente.",
   "paint_shop_search_designs": "Pesquisar designs",
   "paint_shop_gallery_no_match": "Nenhum design corresponde a esta pesquisa.",
-  "paint_shop_new_for_car": "Novo design para {car}"
+  "paint_shop_new_for_car": "Novo design para {car}",
+  "paint_shop_guide_title": "Como usar a oficina de pintura",
+  "paint_shop_guide_car_title": "Obtenha o carro do jogo",
+  "paint_shop_guide_car": "Não há nada para exportar do jogo. O RaceIQ lê os carros e suas áreas de pintura do Assetto Corsa EVO neste PC.",
+  "paint_shop_guide_paint_title": "Pinte o carro",
+  "paint_shop_guide_paint": "Escolha {new_design} e selecione um carro. Adicione camadas você mesmo ou diga à IA o que você quer. Arraste o carro para girá-lo.",
+  "paint_shop_guide_save_title": "Salve um carro liso no jogo",
+  "paint_shop_guide_save": "No jogo, abra Vehicle Hub e escolha o mesmo carro sem design de corrida, geralmente chamado Single Colour. Selecione Add to Garage.",
+  "paint_shop_guide_export_title": "Aplique seu design",
+  "paint_shop_guide_export": "No RaceIQ, abra seu design e escolha {use_in_game}. Selecione o carro salvo e depois escolha {export}.",
+  "paint_shop_guide_drive_title": "Dirija",
+  "paint_shop_guide_drive": "Reinicie o jogo e escolha o carro em My cars.",
+  "paint_shop_guide_limit": "O RaceIQ não consegue abrir uma pintura que você criou no jogo. Em vez disso, você pode adicionar seus logotipos como imagens."
 }

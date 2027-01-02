@@ -36,7 +36,7 @@ The 3D model is the existing `GET /api/replay/evo-scene/car.glb?detail=full&carI
 
 ## Pages
 
-- `/ac-evo/paint-shop` is a gallery of every saved design. Each painted car has one card with its designs inside, and each design shows its picture, name and the day it was painted. Designs can be searched and narrowed to one car. It never loads a 3D car. **New design** asks for a car and a name; the one on a car's card already has the car.
+- `/ac-evo/paint-shop` is a gallery of every saved design. Each painted car has one card with its designs inside, and each design shows its picture, name and the day it was painted. Designs can be searched and narrowed to one car. It never loads a 3D car. **New design** asks for a car and a name; the one beside a car's name already has the car. **Guide** lists the steps from a car in the game to driving the design.
 - `/ac-evo/paint-shop/$designId` is the editor of one design. Its car never changes.
 - The gallery picture is a still taken by the editor from one fixed front-left pose, the same for every car. A design without one (`previewRevision: null`) shows the car's catalogue image.
 - The driver turns the car by dragging, zooms by scrolling, and can turn it with the arrow keys. There are no view buttons. A new layer goes on the side the camera faces.

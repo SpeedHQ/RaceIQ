@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "पेंट शॉप AI सेव नहीं हो सका। फिर से कोशिश करें।",
   "paint_shop_search_designs": "डिज़ाइन खोजें",
   "paint_shop_gallery_no_match": "इस खोज से कोई डिज़ाइन मेल नहीं खाता।",
-  "paint_shop_new_for_car": "{car} के लिए नया डिज़ाइन"
+  "paint_shop_new_for_car": "{car} के लिए नया डिज़ाइन",
+  "paint_shop_guide_title": "पेंट शॉप का उपयोग कैसे करें",
+  "paint_shop_guide_car_title": "गेम से कार लें",
+  "paint_shop_guide_car": "गेम से कुछ भी एक्सपोर्ट नहीं करना है। RaceIQ इस PC पर मौजूद Assetto Corsa EVO से कारें और उनके पेंट वाले हिस्से पढ़ता है।",
+  "paint_shop_guide_paint_title": "इसे पेंट करें",
+  "paint_shop_guide_paint": "{new_design} चुनें और एक कार चुनें। खुद लेयर जोड़ें या AI को बताएं कि आप क्या चाहते हैं। कार को घुमाने के लिए उसे ड्रैग करें।",
+  "paint_shop_guide_save_title": "गेम में एक सादी कार सेव करें",
+  "paint_shop_guide_save": "गेम में Vehicle Hub खोलें और वही कार बिना रेसिंग डिज़ाइन के चुनें, जिसे आमतौर पर Single Colour कहा जाता है। Add to Garage चुनें।",
+  "paint_shop_guide_export_title": "उस पर अपना डिज़ाइन लगाएं",
+  "paint_shop_guide_export": "RaceIQ में अपना डिज़ाइन खोलें और {use_in_game} चुनें। सेव की गई कार चुनें, फिर {export} चुनें।",
+  "paint_shop_guide_drive_title": "इसे चलाएं",
+  "paint_shop_guide_drive": "गेम को रीस्टार्ट करें, फिर My cars में कार चुनें।",
+  "paint_shop_guide_limit": "RaceIQ गेम में बनाई गई आपकी लिवरी नहीं खोल सकता। इसके बजाय आप अपने लोगो इमेज के रूप में जोड़ सकते हैं।"
 }

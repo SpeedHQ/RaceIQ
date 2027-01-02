@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Impossibile salvare l’IA dell’officina di verniciatura. Riprova.",
   "paint_shop_search_designs": "Cerca design",
   "paint_shop_gallery_no_match": "Nessun design corrisponde a questa ricerca.",
-  "paint_shop_new_for_car": "Nuovo design per {car}"
+  "paint_shop_new_for_car": "Nuovo design per {car}",
+  "paint_shop_guide_title": "Come usare il reparto verniciatura",
+  "paint_shop_guide_car_title": "Prendi l’auto dal gioco",
+  "paint_shop_guide_car": "Non c’è nulla da esportare dal gioco. RaceIQ legge le auto e le relative aree di verniciatura da Assetto Corsa EVO su questo PC.",
+  "paint_shop_guide_paint_title": "Verniciala",
+  "paint_shop_guide_paint": "Scegli {new_design} e seleziona un’auto. Aggiungi tu i livelli o di’ all’IA cosa vuoi. Trascina l’auto per ruotarla.",
+  "paint_shop_guide_save_title": "Salva un’auto senza grafiche nel gioco",
+  "paint_shop_guide_save": "Nel gioco, apri Vehicle Hub e scegli la stessa auto senza livrea da gara, di solito chiamata Single Colour. Seleziona Add to Garage.",
+  "paint_shop_guide_export_title": "Applica il tuo design",
+  "paint_shop_guide_export": "In RaceIQ, apri il tuo design e scegli {use_in_game}. Seleziona l’auto salvata, poi scegli {export}.",
+  "paint_shop_guide_drive_title": "Guidala",
+  "paint_shop_guide_drive": "Riavvia il gioco, poi scegli l’auto in My cars.",
+  "paint_shop_guide_limit": "RaceIQ non può aprire una livrea creata nel gioco. In alternativa, puoi aggiungere i tuoi loghi come immagini."
 }

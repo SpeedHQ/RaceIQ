@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Couldn’t save the Paint Shop AI. Try again.",
   "paint_shop_search_designs": "Search designs",
   "paint_shop_gallery_no_match": "No design matches this search.",
-  "paint_shop_new_for_car": "New design for {car}"
+  "paint_shop_new_for_car": "New design for {car}",
+  "paint_shop_guide_title": "How to use the Paint Shop",
+  "paint_shop_guide_car_title": "Get the car from the game",
+  "paint_shop_guide_car": "There is nothing to export from the game. RaceIQ reads the cars and their paint areas from Assetto Corsa EVO on this PC.",
+  "paint_shop_guide_paint_title": "Paint it",
+  "paint_shop_guide_paint": "Choose {new_design} and pick a car. Add layers yourself or tell the AI what you want. Drag the car to turn it.",
+  "paint_shop_guide_save_title": "Save a plain car in the game",
+  "paint_shop_guide_save": "In the game, open Vehicle Hub and choose the same car without a racing design, usually called Single Colour. Select Add to Garage.",
+  "paint_shop_guide_export_title": "Put your design on it",
+  "paint_shop_guide_export": "In RaceIQ, open your design and choose {use_in_game}. Pick the saved car, then choose {export}.",
+  "paint_shop_guide_drive_title": "Drive it",
+  "paint_shop_guide_drive": "Restart the game, then choose the car under My cars.",
+  "paint_shop_guide_limit": "RaceIQ cannot open a livery you made in the game. You can add your logos as images instead."
 }

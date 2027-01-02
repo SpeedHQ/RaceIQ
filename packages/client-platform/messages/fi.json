@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Maalaamon tekoälyä ei voitu tallentaa. Yritä uudelleen.",
   "paint_shop_search_designs": "Hae malleja",
   "paint_shop_gallery_no_match": "Yksikään malli ei vastaa hakua.",
-  "paint_shop_new_for_car": "Uusi malli autolle {car}"
+  "paint_shop_new_for_car": "Uusi malli autolle {car}",
+  "paint_shop_guide_title": "Näin käytät maalaamoa",
+  "paint_shop_guide_car_title": "Hae auto pelistä",
+  "paint_shop_guide_car": "Pelistä ei tarvitse viedä mitään. RaceIQ lukee autot ja niiden maalausalueet tämän tietokoneen Assetto Corsa EVO -pelistä.",
+  "paint_shop_guide_paint_title": "Maalaa se",
+  "paint_shop_guide_paint": "Valitse {new_design} ja valitse auto. Lisää tasoja itse tai kerro tekoälylle, mitä haluat. Käännä autoa vetämällä.",
+  "paint_shop_guide_save_title": "Tallenna pelissä auto ilman kuviointia",
+  "paint_shop_guide_save": "Avaa pelissä Vehicle Hub ja valitse sama auto ilman kilpakuviointia, yleensä nimellä Single Colour. Valitse Add to Garage.",
+  "paint_shop_guide_export_title": "Lisää suunnittelusi autoon",
+  "paint_shop_guide_export": "Avaa suunnittelusi RaceIQ:ssa ja valitse {use_in_game}. Valitse tallennettu auto ja sitten {export}.",
+  "paint_shop_guide_drive_title": "Aja sillä",
+  "paint_shop_guide_drive": "Käynnistä peli uudelleen ja valitse auto kohdasta My cars.",
+  "paint_shop_guide_limit": "RaceIQ ei voi avata pelissä tekemääsi maalausta. Voit sen sijaan lisätä logosi kuvina."
 }

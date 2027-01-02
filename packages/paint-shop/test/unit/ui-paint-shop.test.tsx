@@ -250,6 +250,14 @@ test("P10 designs can be searched and narrowed to one car, which can get another
   expect(form.getByRole<HTMLButtonElement>("button", { name: "Create design" }).disabled).toBe(false);
 });
 
+test("P10 the guide tells an unpainted driver how to get a design into the game", async () => {
+  openGallery({ "GET /api/paint-shop/gallery": { designs: [] } });
+  fireEvent.click(await screen.findByRole("button", { name: "Guide" }));
+  const steps = within(await screen.findByRole("dialog", { name: "How to use the Paint Shop" })).getAllByRole("listitem");
+  expect(steps).toHaveLength(5);
+  expect(steps[3]!.textContent).toContain("choose Use in game. Pick the saved car, then choose Export.");
+});
+
 test("P10 a design is deleted only after the driver confirms", async () => {
   let designs = [summary()];
   const { sent } = openGallery({

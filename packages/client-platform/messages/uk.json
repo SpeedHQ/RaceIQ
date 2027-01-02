@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Не вдалося зберегти ШІ фарбувальної майстерні. Спробуйте ще раз.",
   "paint_shop_search_designs": "Пошук дизайнів",
   "paint_shop_gallery_no_match": "Жоден дизайн не відповідає цьому пошуку.",
-  "paint_shop_new_for_car": "Новий дизайн для {car}"
+  "paint_shop_new_for_car": "Новий дизайн для {car}",
+  "paint_shop_guide_title": "Як користуватися фарбувальною майстернею",
+  "paint_shop_guide_car_title": "Отримайте авто з гри",
+  "paint_shop_guide_car": "З гри нічого експортувати не потрібно. RaceIQ зчитує авто та їхні ділянки фарбування з Assetto Corsa EVO на цьому ПК.",
+  "paint_shop_guide_paint_title": "Розфарбуйте його",
+  "paint_shop_guide_paint": "Натисніть {new_design} і виберіть авто. Додайте шари самостійно або скажіть ШІ, чого ви хочете. Перетягуйте авто, щоб повернути його.",
+  "paint_shop_guide_save_title": "Збережіть у грі авто без малюнка",
+  "paint_shop_guide_save": "У грі відкрийте Vehicle Hub і виберіть те саме авто без гоночного дизайну, зазвичай воно називається Single Colour. Виберіть Add to Garage.",
+  "paint_shop_guide_export_title": "Нанесіть свій дизайн",
+  "paint_shop_guide_export": "У RaceIQ відкрийте свій дизайн і натисніть {use_in_game}. Виберіть збережене авто, потім натисніть {export}.",
+  "paint_shop_guide_drive_title": "Сідайте за кермо",
+  "paint_shop_guide_drive": "Перезапустіть гру, потім виберіть авто в розділі My cars.",
+  "paint_shop_guide_limit": "RaceIQ не може відкрити ліврею, створену в грі. Натомість ви можете додати свої логотипи як зображення."
 }

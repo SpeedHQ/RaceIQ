@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Kan de Spuiterij-AI niet opslaan. Probeer het opnieuw.",
   "paint_shop_search_designs": "Ontwerpen zoeken",
   "paint_shop_gallery_no_match": "Geen ontwerp komt overeen met deze zoekopdracht.",
-  "paint_shop_new_for_car": "Nieuw ontwerp voor {car}"
+  "paint_shop_new_for_car": "Nieuw ontwerp voor {car}",
+  "paint_shop_guide_title": "Zo gebruik je de spuiterij",
+  "paint_shop_guide_car_title": "Haal de auto uit de game",
+  "paint_shop_guide_car": "Je hoeft niets uit de game te exporteren. RaceIQ leest de auto’s en hun lakvlakken uit Assetto Corsa EVO op deze pc.",
+  "paint_shop_guide_paint_title": "Spuit hem",
+  "paint_shop_guide_paint": "Kies {new_design} en selecteer een auto. Voeg zelf lagen toe of vertel de AI wat je wilt. Sleep de auto om hem te draaien.",
+  "paint_shop_guide_save_title": "Sla een effen auto op in de game",
+  "paint_shop_guide_save": "Open in de game Vehicle Hub en kies dezelfde auto zonder racedesign, meestal Single Colour genoemd. Selecteer Add to Garage.",
+  "paint_shop_guide_export_title": "Zet je ontwerp erop",
+  "paint_shop_guide_export": "Open je ontwerp in RaceIQ en kies {use_in_game}. Selecteer de opgeslagen auto en kies daarna {export}.",
+  "paint_shop_guide_drive_title": "Ga rijden",
+  "paint_shop_guide_drive": "Start de game opnieuw op en kies de auto onder My cars.",
+  "paint_shop_guide_limit": "RaceIQ kan geen livery openen die je in de game hebt gemaakt. Je kunt je logo’s wel als afbeeldingen toevoegen."
 }

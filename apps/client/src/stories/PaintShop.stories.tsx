@@ -163,6 +163,7 @@ const part = (children: ReactNode) => () => <StoryScope server={{ designs: [] }}
 const never = () => new Promise<Response>(() => {});
 
 const meta = {
+  title: "Screens/PaintShop",
   component: PaintShopEditor,
   args: { designId: "design-1" },
   parameters: { layout: "fullscreen" },
@@ -171,8 +172,25 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const savedDesigns = () => Response.json({
-  designs: [summary("design-1", "Team colours"), summary("design-2", "Endurance"), summary("design-3", "A very long design name that has to fit on its card", { previewRevision: null })],
+  designs: [
+    summary("design-1", "Team colours"),
+    summary("design-2", "Endurance", { carId: "ks_volkswagen_golf_gti_mk8" }),
+    summary("design-3", "A very long design name that has to fit on its card", { previewRevision: null }),
+    summary("design-4", "Night race"),
+  ],
 });
+
+export const GalleryAllData: Story = { render: galleryPage({ gallery: savedDesigns }) };
+
+export const Guide: Story = {
+  render: galleryPage({ gallery: savedDesigns }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Guide" }));
+    await expect(await screen.findByRole("dialog", { name: "How to use the Paint Shop" })).toBeVisible();
+  },
+};
+
+export const GuidePhone: Story = { ...Guide, globals: { viewport: { value: "iphone14" } } };
 
 export const Gallery: Story = {
   render: galleryPage({ gallery: savedDesigns }),

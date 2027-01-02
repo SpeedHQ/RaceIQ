@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "ペイントショップのAIを保存できませんでした。もう一度お試しください。",
   "paint_shop_search_designs": "デザインを検索",
   "paint_shop_gallery_no_match": "この検索に一致するデザインはありません。",
-  "paint_shop_new_for_car": "{car}の新規デザイン"
+  "paint_shop_new_for_car": "{car}の新規デザイン",
+  "paint_shop_guide_title": "ペイントショップの使い方",
+  "paint_shop_guide_car_title": "ゲームから車を取得",
+  "paint_shop_guide_car": "ゲームからエクスポートするものはありません。RaceIQはこのPCのAssetto Corsa EVOから車とペイント範囲を読み取ります。",
+  "paint_shop_guide_paint_title": "ペイントする",
+  "paint_shop_guide_paint": "{new_design}を選び、車を選択します。自分でレイヤーを追加するか、AIに希望を伝えてください。車をドラッグすると回転します。",
+  "paint_shop_guide_save_title": "ゲームで無地の車を保存",
+  "paint_shop_guide_save": "ゲームでVehicle Hubを開き、レーシングデザインのない同じ車を選びます。通常はSingle Colourという名前です。Add to Garageを選択します。",
+  "paint_shop_guide_export_title": "デザインを適用",
+  "paint_shop_guide_export": "RaceIQでデザインを開き、{use_in_game}を選びます。保存した車を選択し、{export}を選びます。",
+  "paint_shop_guide_drive_title": "運転する",
+  "paint_shop_guide_drive": "ゲームを再起動し、My carsで車を選びます。",
+  "paint_shop_guide_limit": "RaceIQでは、ゲーム内で作成したリバリーを開けません。代わりに、ロゴを画像として追加できます。"
 }

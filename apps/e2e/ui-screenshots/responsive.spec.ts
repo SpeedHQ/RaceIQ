@@ -38,6 +38,20 @@ async function expectBranchFeature(locator: Locator) {
   await expect(locator).toBeVisible({ timeout: 30_000 });
 }
 
+/** Answers the gallery with designs for two cars, shown with their catalogue pictures. */
+async function mockPaintGallery(page: Page) {
+  const design = (id: string, carId: string, name: string) => ({ id, carId, name, updatedAt: "2026-01-01T00:00:00.000Z", previewRevision: null });
+  await page.route("**/api/paint-shop/gallery", (route) => route.fulfill({
+    json: {
+      designs: [
+        design("team-colours", "Ferrari 296 GT3", "Team colours"),
+        design("night-race", "Ferrari 296 GT3", "Night race"),
+        design("endurance", "BMW M2 CS Racing", "Endurance"),
+      ],
+    },
+  }));
+}
+
 /** Answers the editor with one saved design; the car itself needs the installed game. */
 async function mockPaintDesign(page: Page) {
   const design = {
@@ -313,6 +327,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.sessionView) test.setTimeout(180_000);
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
+        if (page.name === "ac-evo-paint-shop") await mockPaintGallery(p);
         if (page.name === "ac-evo-paint-shop-editor") await mockPaintDesign(p);
         const pendingOutlines = trackPendingOutlines(p);
         await p.goto(path, { waitUntil: "domcontentloaded" });
@@ -322,7 +337,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
         }
-        if (page.name === "ac-evo-paint-shop") await expectBranchFeature(p.getByRole("heading", { name: "Paint Shop", exact: true }));
+        if (page.name === "ac-evo-paint-shop") await expectBranchFeature(p.getByRole("link", { name: /^Endurance/ }));
         if (page.name === "ac-evo-paint-shop-editor") await expectBranchFeature(p.getByRole("link", { name: "All designs", exact: true }));
         if (page.readyText) {
           await expect(p.getByText(page.readyText, { exact: false }).first()).toBeVisible();

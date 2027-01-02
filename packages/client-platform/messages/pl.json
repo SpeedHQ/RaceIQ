@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Nie udało się zapisać AI lakierni. Spróbuj ponownie.",
   "paint_shop_search_designs": "Szukaj projektów",
   "paint_shop_gallery_no_match": "Żaden projekt nie pasuje do tego wyszukiwania.",
-  "paint_shop_new_for_car": "Nowy projekt dla {car}"
+  "paint_shop_new_for_car": "Nowy projekt dla {car}",
+  "paint_shop_guide_title": "Jak korzystać z lakierni",
+  "paint_shop_guide_car_title": "Pobierz samochód z gry",
+  "paint_shop_guide_car": "Nie trzeba niczego eksportować z gry. RaceIQ odczytuje samochody i ich obszary malowania z Assetto Corsa EVO na tym komputerze.",
+  "paint_shop_guide_paint_title": "Pomaluj go",
+  "paint_shop_guide_paint": "Wybierz {new_design} i wskaż samochód. Dodaj warstwy samodzielnie lub powiedz AI, czego chcesz. Przeciągnij samochód, aby go obrócić.",
+  "paint_shop_guide_save_title": "Zapisz w grze samochód bez wzoru",
+  "paint_shop_guide_save": "W grze otwórz Vehicle Hub i wybierz ten sam samochód bez wyścigowego malowania, zwykle o nazwie Single Colour. Wybierz Add to Garage.",
+  "paint_shop_guide_export_title": "Nałóż swój projekt",
+  "paint_shop_guide_export": "W RaceIQ otwórz swój projekt i wybierz {use_in_game}. Wskaż zapisany samochód, a następnie wybierz {export}.",
+  "paint_shop_guide_drive_title": "Ruszaj w trasę",
+  "paint_shop_guide_drive": "Uruchom grę ponownie, a następnie wybierz samochód w My cars.",
+  "paint_shop_guide_limit": "RaceIQ nie może otworzyć malowania utworzonego w grze. Zamiast tego możesz dodać swoje logo jako obrazy."
 }

@@ -8,6 +8,7 @@ import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import type { DesignSummary } from "../contracts";
 import { GalleryGrid, type GalleryDesign } from "./GalleryGrid";
 import { requestErrorText } from "./labels";
+import { GuideDialog } from "./GuideDialog";
 import { NewDesignDialog } from "./NewDesignDialog";
 import { useDeleteDesign, useGallery, usePaintShopCars } from "./queries";
 import { designPictureUrl } from "./rpc";
@@ -64,7 +65,7 @@ function GalleryFilter({ designs, search, carId, onSearch, onCar }: GalleryFilte
   return (
     <>
       <input type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder={m.paint_shop_search_designs()} aria-label={m.paint_shop_search_designs()} className={`${PILL} w-[220px] min-w-0 px-4 outline-app-accent placeholder:text-app-text-muted focus-visible:outline-2`} />
-      <SearchSelect className={`${PILL} w-[200px] border-transparent px-1.5 dark:bg-app-card @min-[586px]/paint-shop:ml-auto`} ariaLabel={m.label_car()} placeholder={m.setup_any_car()} value={carId} onChange={onCar} options={[{ value: ANY_CAR, label: m.setup_any_car() }, ...cars]} />
+      <SearchSelect className={`${PILL} w-[200px] border-transparent px-1.5 dark:bg-app-card`} ariaLabel={m.label_car()} placeholder={m.setup_any_car()} value={carId} onChange={onCar} options={[{ value: ANY_CAR, label: m.setup_any_car() }, ...cars]} />
     </>
   );
 }
@@ -100,6 +101,7 @@ export function PaintShopGallery({ pictureUrl = designPictureUrl }: { pictureUrl
   const [search, setSearch] = useState("");
   const [pickedCar, setPickedCar] = useState(ANY_CAR);
   const [creating, setCreating] = useState<{ carId?: string }>();
+  const [guideOpen, setGuideOpen] = useState(false);
   const [deleting, setDeleting] = useState<DesignSummary>();
   const carId = designs?.some((design) => design.carId === pickedCar) ? pickedCar : ANY_CAR;
   const create = (car?: string) => setCreating({ carId: car });
@@ -111,6 +113,7 @@ export function PaintShopGallery({ pictureUrl = designPictureUrl }: { pictureUrl
           <GalleryFilter designs={designs} search={search} carId={carId} onSearch={setSearch} onCar={setPickedCar} />
           <NewDesignButton onClick={() => create()} />
         </>}
+        <button type="button" onClick={() => setGuideOpen(true)} className={`${PILL} cursor-pointer px-[18px] text-app-subtext font-medium text-app-text outline-app-accent focus-visible:outline-2`}>{m.analyse_guide_button()}</button>
       </header>
       {remove.error && <p role="alert" className="text-app-subtext text-status-danger">{requestErrorText(remove.error)}</p>}
       {loading && <div className={CARD}><LoadingIndicator label={m.paint_shop_designs_loading()} /></div>}
@@ -122,6 +125,7 @@ export function PaintShopGallery({ pictureUrl = designPictureUrl }: { pictureUrl
       )}
       {designs && <GalleryDesigns designs={designs} shown={matching(designs, search, carId)} onDelete={setDeleting} onCreate={create} />}
       <NewDesignDialog open={!!creating} initialCarId={creating?.carId} initialName={m.paint_shop_design_default({ number: (designs?.length ?? 0) + 1 })} onOpenChange={(open) => { if (!open) setCreating(undefined); }} />
+      <GuideDialog open={guideOpen} onOpenChange={setGuideOpen} />
       {deleting && <DeleteDesignDialog design={deleting} onClose={() => setDeleting(undefined)} onDelete={() => { remove.mutate(deleting.id); setDeleting(undefined); }} />}
     </div>
   );

@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "페인트 숍 AI를 저장하지 못했습니다. 다시 시도하세요.",
   "paint_shop_search_designs": "디자인 검색",
   "paint_shop_gallery_no_match": "검색과 일치하는 디자인이 없습니다.",
-  "paint_shop_new_for_car": "{car}의 새 디자인"
+  "paint_shop_new_for_car": "{car}의 새 디자인",
+  "paint_shop_guide_title": "페인트 숍 사용 방법",
+  "paint_shop_guide_car_title": "게임에서 차량 가져오기",
+  "paint_shop_guide_car": "게임에서 내보낼 것은 없습니다. RaceIQ가 이 PC의 Assetto Corsa EVO에서 차량과 도색 영역을 읽어옵니다.",
+  "paint_shop_guide_paint_title": "도색하기",
+  "paint_shop_guide_paint": "{new_design} 항목을 선택하고 차량을 고르세요. 직접 레이어를 추가하거나 AI에게 원하는 것을 알려주세요. 차량을 드래그하면 회전합니다.",
+  "paint_shop_guide_save_title": "게임에서 무늬 없는 차량 저장하기",
+  "paint_shop_guide_save": "게임에서 Vehicle Hub를 열고 레이싱 디자인이 없는 같은 차량을 선택하세요. 보통 Single Colour라고 표시됩니다. Add to Garage를 선택하세요.",
+  "paint_shop_guide_export_title": "내 디자인 적용하기",
+  "paint_shop_guide_export": "RaceIQ에서 디자인을 열고 {use_in_game} 항목을 선택하세요. 저장한 차량을 고른 다음 {export} 항목을 선택하세요.",
+  "paint_shop_guide_drive_title": "주행하기",
+  "paint_shop_guide_drive": "게임을 다시 시작한 다음 My cars에서 차량을 선택하세요.",
+  "paint_shop_guide_limit": "RaceIQ는 게임에서 만든 리버리를 열 수 없습니다. 대신 로고를 이미지로 추가할 수 있습니다."
 }

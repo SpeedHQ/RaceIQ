@@ -60,19 +60,17 @@ export function GalleryGrid({ designs, onDelete, onCreate }: GalleryGridProps) {
     <div className="flex min-w-0 flex-wrap gap-[14px]">
       {[...cars].map(([carId, [first, ...others]]) => first && (
         <section key={carId} aria-label={first.carName} className="min-w-0 max-w-full grow basis-full rounded-app-card bg-app-card px-4 pt-4 pb-3 @xl/paint-shop:basis-auto">
-          <div className="flex items-baseline justify-between gap-5 px-1 pb-2">
+          <div className="flex min-h-8 items-center gap-2.5 px-1 pb-2">
             <h2 className="min-w-0 truncate text-app-body font-semibold text-app-text">{first.carName}</h2>
-            <span className="text-app-subtext text-app-text-muted">{others.length + 1}</span>
+            {first.carKnown && (
+              <button type="button" aria-label={m.paint_shop_new_for_car({ car: first.carName })} onClick={() => onCreate(carId)} className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-app-card-raised px-2.5 text-app-label whitespace-nowrap text-app-text-secondary hover:bg-app-selected hover:text-app-text ${PRESSABLE}`}>
+                <Plus aria-hidden="true" className="size-3.5" />{m.paint_shop_new_design()}
+              </button>
+            )}
+            <span className="ml-auto pl-3 text-app-subtext text-app-text-muted">{others.length + 1}</span>
           </div>
           <ul className="flex min-w-0 flex-wrap gap-3">
             {[first, ...others].map((design) => <DesignTile key={design.id} design={design} onDelete={() => onDelete(design)} />)}
-            {first.carKnown && (
-              <li className="w-[calc(50%-6px)] @xl/paint-shop:w-24">
-                <button type="button" aria-label={m.paint_shop_new_for_car({ car: first.carName })} onClick={() => onCreate(carId)} className={`flex size-full min-h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-app-card-raised p-2 text-center text-app-label text-app-text-secondary hover:bg-app-selected hover:text-app-text ${PRESSABLE}`}>
-                  <Plus aria-hidden="true" className="size-5" />{m.paint_shop_new_design()}
-                </button>
-              </li>
-            )}
           </ul>
         </section>
       ))}

@@ -6953,5 +6953,17 @@
   "paint_shop_model_save_failed": "Die Lackiererei-KI konnte nicht gespeichert werden. Versuche es erneut.",
   "paint_shop_search_designs": "Designs suchen",
   "paint_shop_gallery_no_match": "Kein Design passt zu dieser Suche.",
-  "paint_shop_new_for_car": "Neues Design für {car}"
+  "paint_shop_new_for_car": "Neues Design für {car}",
+  "paint_shop_guide_title": "So verwendest du den Paint Shop",
+  "paint_shop_guide_car_title": "Auto aus dem Spiel übernehmen",
+  "paint_shop_guide_car": "Du musst nichts aus dem Spiel exportieren. RaceIQ liest die Autos und ihre Lackierflächen aus Assetto Corsa EVO auf diesem PC.",
+  "paint_shop_guide_paint_title": "Lackieren",
+  "paint_shop_guide_paint": "Wähle {new_design} und such dir ein Auto aus. Füge selbst Ebenen hinzu oder sag der KI, was du möchtest. Ziehe das Auto, um es zu drehen.",
+  "paint_shop_guide_save_title": "Ein schlichtes Auto im Spiel speichern",
+  "paint_shop_guide_save": "Öffne im Spiel Vehicle Hub und wähle dasselbe Auto ohne Renndesign, meist Single Colour genannt. Wähle Add to Garage.",
+  "paint_shop_guide_export_title": "Dein Design aufbringen",
+  "paint_shop_guide_export": "Öffne dein Design in RaceIQ und wähle {use_in_game}. Wähle das gespeicherte Auto und dann {export}.",
+  "paint_shop_guide_drive_title": "Losfahren",
+  "paint_shop_guide_drive": "Starte das Spiel neu und wähle dann das Auto unter My cars.",
+  "paint_shop_guide_limit": "RaceIQ kann keine Lackierung öffnen, die du im Spiel erstellt hast. Du kannst deine Logos stattdessen als Bilder hinzufügen."
 }
