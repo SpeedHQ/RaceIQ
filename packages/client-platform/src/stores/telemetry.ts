@@ -36,6 +36,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   raceEngineerModel: "",
   raceEngineerTalkKey: "",
   raceEngineerWakeWord: false,
+  raceEngineerVoice: null,
   screenStandings: DEFAULT_SCREEN_STANDINGS_SETTINGS,
   autoTuneProvider: "gemini",
   autoTuneModel: "",

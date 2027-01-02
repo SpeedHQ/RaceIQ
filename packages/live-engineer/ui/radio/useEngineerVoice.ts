@@ -1,6 +1,6 @@
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
-import { useSettings } from "@raceiq/client-platform/hooks/settings";
-import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
+import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
+import type { DisplaySettings } from "@raceiq/shared/platform/runtime/display-settings";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { isMicrophoneInUse, microphoneSupported, type SpeechModel, subscribeMicrophoneUse, useSpeechModel, voiceCaptureSource } from "@raceiq/voice-input";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -8,7 +8,6 @@ import { useOverlayTalkKeyStatus } from "../overlay-host";
 import { EngineerMic, type EngineerMicSnapshot } from "./engineer-mic";
 import { listenForTalkKey } from "./talk-key";
 
-const WANTED_KEY = "raceiq-engineer-voice";
 const RECONNECT_MS = 3_000;
 const BUSY_RETRY_MS = 10_000;
 
@@ -69,19 +68,24 @@ function useListening(asks: boolean) {
   return { mic, snapshot, setup: { open: setupOpen, model }, start, startIfInstalled, begin, stop };
 }
 
-type Wanted = "on" | "off" | null;
-
 /**
  * Owns the Race Engineer's microphone for the whole app. It opens by itself while a game runs, once the driver has started voice,
  * chosen the wake word or set a talk key, and stays off after he stops it.
  */
 export function useEngineerVoice(): EngineerVoice {
-  const { displaySettings: { aiChatVoiceMode: mode, raceEngineerTalkKey, raceEngineerWakeWord, radioRaceEngineerEnabled } } = useSettings();
+  const { displaySettings: { aiChatVoiceMode: mode, raceEngineerTalkKey, raceEngineerVoice, raceEngineerWakeWord, radioRaceEngineerEnabled } } = useSettings();
   const hasEngineer = useFeatureFlag("liveSpotterEngineer");
   const isGameRunning = useTelemetryStore((state) => Boolean(state.serverStatus?.detectedGame));
   const desktopHost = typeof useOverlayTalkKeyStatus()?.talkKeyRegistered === "boolean";
-  // Kept on this computer, because that is where the microphone is.
-  const [wanted, setWanted] = useLocalStorage<Wanted>(WANTED_KEY, null);
+  // Kept in the saved settings, because browser storage is empty after the desktop app restarts on another port.
+  const saveSettings = useSaveSettings();
+  // The saved value is out of date until the save returns; following it after a stop would open the microphone again.
+  const [choice, setChoice] = useState<DisplaySettings["raceEngineerVoice"]>(null);
+  const wanted = choice ?? raceEngineerVoice;
+  const choose = (voice: "on" | "off") => {
+    setChoice(voice);
+    saveSettings.mutate({ raceEngineerVoice: voice });
+  };
   const { mic, snapshot, setup, start, startIfInstalled, begin, stop } = useListening(true);
 
   useEffect(() => mic.setMode(mode), [mic, mode]);
@@ -121,15 +125,15 @@ export function useEngineerVoice(): EngineerVoice {
     snapshot: isWaitingForSession ? { ...snapshot, phase: "off", error: null } : snapshot,
     setup,
     start: () => {
-      setWanted("on");
+      choose("on");
       start();
     },
     begin: () => {
-      setWanted("on");
+      choose("on");
       begin();
     },
     stop: () => {
-      setWanted("off");
+      choose("off");
       stop();
     },
   };

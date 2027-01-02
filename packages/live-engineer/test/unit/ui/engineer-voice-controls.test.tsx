@@ -16,9 +16,11 @@ Object.assign(globalThis, { __RACEIQ_DEV_WS_TARGET__: undefined });
 
 let microphone: FakeMicrophone;
 let settings: Record<string, unknown>;
+let saveHold: Promise<void> | undefined;
 
 beforeEach(() => {
   localStorage.clear();
+  saveHold = undefined;
   microphone = installFakeMicrophone();
   settings = { ...DEFAULT_DISPLAY_SETTINGS, raceEngineerTalkKey: "F9", radioRaceEngineerEnabled: true };
   driving(false);
@@ -26,7 +28,7 @@ beforeEach(() => {
     "GET /api/voice-chat/models": { language: "en", model: "parakeet-110m", state: "installed", downloadBytes: 0 },
     "GET /api/overlays/host": { talkKeyRegistered: null },
     "GET /api/settings": () => settings,
-    "PUT /api/settings": ({ body }) => { settings = { ...settings, ...body }; return settings; },
+    "PUT /api/settings": async ({ body }) => { await saveHold; settings = { ...settings, ...body }; return settings; },
   });
 });
 
@@ -138,18 +140,31 @@ test("the chosen mode is still there after a reload, and leaving the page releas
 });
 
 test("voice he started listens again when he comes back to a running game, and stays off once he stops it", async () => {
+  settings = { ...settings, raceEngineerTalkKey: "" };
   const first = open();
   await start(first);
+  await waitFor(() => expect(settings).toMatchObject({ raceEngineerVoice: "on" }));
   act(() => driving(true));
   first.unmount();
+  localStorage.clear();
 
   const second = open();
   await waitFor(() => expect(microphone.sockets).toHaveLength(2));
   act(() => microphone.ready());
   expect(status()).toBe(m.ai_voice_state_listening());
+  const save = Promise.withResolvers<void>();
+  saveHold = save.promise;
   await second.user.click(button(m.race_engineer_voice_stop()));
+  await act(() => sleep(50));
+  expect(settings).toMatchObject({ raceEngineerVoice: "on" });
+  expect(microphone.sockets).toHaveLength(2);
+  expect(microphone.tracks.map(({ stopped }) => stopped)).toEqual([true, true]);
+  save.resolve();
+  await waitFor(() => expect(settings).toMatchObject({ raceEngineerVoice: "off" }));
   second.unmount();
+  localStorage.clear();
 
+  settings = { ...settings, raceEngineerTalkKey: "F9" };
   open();
   await act(() => sleep(50));
   expect(microphone.sockets).toHaveLength(2);
