@@ -6,8 +6,34 @@ let sharedAudioCtx: AudioContext | null = null;
 function getAudioContext(): AudioContext {
   if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new AudioContext();
   if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume();
+  watchAudioClock(sharedAudioCtx);
   return sharedAudioCtx;
 }
+
+const STALL_CHECK_MS = 400;
+let watchedAudioCtx: AudioContext | null = null;
+
+/** An AudioContext whose output stream broke stays silent for good, so the next sound has to start on a new one. */
+function watchAudioClock(ctx: AudioContext): void {
+  if (watchedAudioCtx === ctx) return;
+  watchedAudioCtx = ctx;
+  const startedAt = ctx.currentTime;
+  setTimeout(() => {
+    watchedAudioCtx = null;
+    if (ctx.currentTime > startedAt || sharedAudioCtx !== ctx) return;
+    console.warn(`[Sound] audio output stopped (${ctx.state}), starting it again`);
+    dropAudioContext();
+  }, STALL_CHECK_MS);
+}
+
+function dropAudioContext(): void {
+  const ctx = sharedAudioCtx;
+  sharedAudioCtx = null;
+  if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
+}
+
+// A context opened before the output device changed can keep running without being heard.
+globalThis.navigator?.mediaDevices?.addEventListener?.("devicechange", dropAudioContext);
 
 /** Cache fetched audio buffers by URL with bounded LRU eviction. */
 const MAX_AUDIO_BUFFER_CACHE_SIZE = 8;
@@ -98,7 +124,9 @@ function playBuffer(buf: AudioBuffer, pitch = 1): void {
   source.start();
 }
 
-/** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. */
+const TONE_RAMP_S = 0.005;
+
+/** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. Holds full level, because a fading tone is lost under engine noise. */
 export function playCountdownTone(frequencyHz: number, durationS: number): void {
   const volume = getCountdownVolume();
   if (volume <= 0) return;
@@ -107,11 +135,14 @@ export function playCountdownTone(frequencyHz: number, durationS: number): void 
   const gain = ctx.createGain();
   const start = ctx.currentTime;
   oscillator.frequency.value = frequencyHz;
-  gain.gain.setValueAtTime(volume, start);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationS);
+  const end = start + durationS;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(volume, start + TONE_RAMP_S);
+  gain.gain.setValueAtTime(volume, end - TONE_RAMP_S);
+  gain.gain.linearRampToValueAtTime(0, end);
   oscillator.connect(gain).connect(ctx.destination);
   oscillator.start(start);
-  oscillator.stop(start + durationS);
+  oscillator.stop(end);
 }
 
 export function previewCountdownTone(): void {
