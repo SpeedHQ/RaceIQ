@@ -6,6 +6,8 @@ import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { availableHttpPort } from "./available-port";
 import { dashboardName } from "./dashboard-name";
+import { localOnlineEnvironment } from "./local-online";
+import { isSourceChange } from "./source-change";
 
 function parseDumpGame(args: readonly string[]): string | null {
   const inline = args.find((arg) => arg.startsWith("--dump="));
@@ -26,6 +28,7 @@ const viteUrl = `http://127.0.0.1:${vitePort}/`;
 const dataDirectory = resolve(process.env.RACEIQ_DESKTOP_DATA_DIR || process.env.DATA_DIR || "data");
 const environment = {
   ...process.env,
+  ...await localOnlineEnvironment(),
   RACEIQ_DESKTOP_DATA_DIR: dataDirectory,
   SERVER_PORT: serverPort,
   RACEIQ_DEV_SERVER_HOST: "127.0.0.1",
@@ -75,8 +78,10 @@ process.on("exit", () => rmSync(quitFile, { force: true }));
 let restartRequested = false;
 let wakeIdle: (() => void) | null = null;
 let changeTimer: Timer | undefined;
-watch(join(process.cwd(), "apps", "desktop", "src-tauri"), { recursive: true }, (_, file) => {
-  if (!file || /^(target|gen)([\\/]|$)/.test(file)) return;
+let hostStartedAt = Date.now();
+const nativeSources = join(process.cwd(), "apps", "desktop", "src-tauri");
+watch(nativeSources, { recursive: true }, (event, file) => {
+  if (!file || /^(target|gen)([\\/]|$)/.test(file) || !isSourceChange(event, join(nativeSources, file), hostStartedAt)) return;
   clearTimeout(changeTimer);
   changeTimer = setTimeout(() => {
     restartRequested = true;
@@ -94,6 +99,7 @@ const devConfig = JSON.stringify({
 while (true) {
   rmSync(quitFile, { force: true });
   restartRequested = false;
+  hostStartedAt = Date.now();
   const exitCode = await spawn(
     ["bun", "run", "--cwd", "apps/desktop", "native:dev", "--no-watch", "--config", devConfig],
     process.cwd(),

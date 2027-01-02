@@ -14,7 +14,60 @@ const packet = (overrides: Partial<TelemetryPacket> = {}): TelemetryPacket => ({
   ...overrides,
 } as TelemetryPacket);
 
+type Shown = [penalty: TelemetryPacket["screenPenalty"], seconds: number, lap?: number];
+const time = (seconds: number) => ({ kind: "time" as const, seconds });
+/** Ten frames a second with what the screen showed for so many seconds. */
+function screen(...shown: Shown[]): TelemetryPacket[] {
+  let frames = 0;
+  return shown.flatMap(([screenPenalty, seconds, LapNumber = 4]) => Array.from({ length: seconds * 10 }, () =>
+    packet({ gameId: "fm-2023", LapNumber, screenPenalty, screenTireCompound: "hard", TimestampMS: frames++ * 100 })));
+}
+const added = (...shown: Shown[]) => deriveRaceResult(extractRaceSource("fm-2023", screen(...shown))).events.map(({ lapNumber, source }) => [lapNumber, source.penaltyTime]);
+
 describe("race result source extraction", () => {
+  test("a penalty is stored when the game's clock starts again while it is new", () => {
+    const frames = screen([null, 10], [time(5), 20], [null, 20]).map((frame) => ({ ...frame, TimestampMS: (frame.TimestampMS + 2 ** 32 - 13_000) % 2 ** 32 }));
+    expect(extractRaceSource("fm-2023", frames).penalties?.map(({ source }) => source.penaltyTime)).toEqual([5]);
+  });
+
+  test("a penalty on Forza's first lap, which is number 0, comes before the laps after it", () => {
+    const frame = (LapNumber: number, seconds: number) => packet({ gameId: "fm-2023", LapNumber, screenPenalty: { kind: "time", seconds } });
+    const { events } = deriveRaceResult(extractRaceSource("fm-2023", [frame(0, 0.5), frame(0, 2.5), frame(1, 3)]));
+    expect(events.map(({ lapNumber, source }) => [lapNumber, source.penaltyTime])).toEqual([[0, 0.5], [0, 2], [1, 0.5]]);
+  });
+
+  test("a penalty on Forza's screen counts only when it goes up, not when it is served or unreadable in between, as in a pause", () => {
+    const distance = (value: number) => ({ kind: "distance" as const, value, unit: "mi" as const });
+    const { events, tyreStrategy } = deriveRaceResult(extractRaceSource("fm-2023", screen(
+      [undefined, 10], [null, 10], [time(2), 10], [undefined, 10], [time(2), 10], [time(1), 10], [time(3), 10, 5], [null, 10],
+      [distance(0.25), 10, 6], [distance(0.1), 10, 6], [undefined, 10, 7], [distance(0.1), 10, 7], [distance(0.6), 10, 7], [distance(0.5), 10, 8],
+    )));
+    expect(events.map(({ eventType, lapNumber, source: from }) => [eventType, lapNumber, from.penaltyType, from.penaltyDistance ?? from.penaltyTime])).toEqual([
+      ["penalty", 4, "time", 2], ["penalty", 5, "time", 2], ["penalty", 6, "distance", 0.25], ["penalty", 7, "distance", 0.5],
+    ]);
+    expect(tyreStrategy).toBe("hard");
+    expect(extractRaceSource("fm-2023", screen([undefined, 10], [null, 10])).penalties).toEqual([]);
+  });
+
+  test.each<[string, Shown[], [number, number][]]>([
+    ["a low misread", [[time(10), 20], [time(1), 5], [time(10), 20]], [[4, 10]]],
+    ["a high misread", [[time(10), 20], [time(70), 5], [time(10), 20]], [[4, 10]]],
+    ["a misread without a penalty before it", [[null, 20], [time(20), 5], [null, 20]], []],
+    ["a missed penalty text", [[time(2), 20], [null, 5], [time(2), 20]], [[4, 2]]],
+    ["a misread followed by the right value", [[null, 20], [time(20), 5], [time(2), 20]], [[4, 2]]],
+  ])("one read of the screen does not change the stored penalties: %s", (_, shown, stored) => {
+    expect(added(...shown)).toEqual(stored);
+  });
+
+  test("a screen penalty is stored with the lap where it first appeared, also when it grows at every read", () => {
+    expect(added([null, 20, 2], [time(2), 3, 2], [time(2), 20, 3])).toEqual([[2, 2]]);
+    expect(added([null, 20, 2], [time(2), 5, 2], [time(5), 5, 3], [time(7), 20, 4])).toEqual([[2, 2], [3, 3], [4, 2]]);
+  });
+
+  test("a screen penalty from just before the end of the session is kept", () => {
+    expect(added([time(2), 20, 8], [time(5), 2, 9])).toEqual([[8, 2], [9, 3]]);
+    expect(added([time(5), 20, 8], [time(1), 2, 9])).toEqual([[8, 5]]);
+  });
 
   test("records ACC penalty changes once, resets after clearing, and preserves pit ordering", () => {
     const frame = (penalty: number, penaltyTime: number, pitStatus = "out") => packet({
@@ -29,7 +82,7 @@ describe("race result source extraction", () => {
     expect(result.sessionType).toBe("race");
     expect(result.pitCount).toBe(1);
     expect(result.events.map((event) => event.eventType ?? "pit")).toEqual(["penalty", "pit", "penalty", "penalty"]);
-    expect(result.events.filter((event) => event.eventType === "penalty").map((event) => event.source.penaltyTime)).toEqual([10, 10, 20]);
+    expect(result.events.filter((event) => event.eventType === "penalty").map(({ source: { penaltyTime, penaltyAdded } }) => [penaltyTime, penaltyAdded])).toEqual([[10, 10], [10, 10], [20, 10]]);
     expect(result.events[0]).toMatchObject({ lapNumber: 4, elapsedSeconds: 10, durationSeconds: null });
   });
 

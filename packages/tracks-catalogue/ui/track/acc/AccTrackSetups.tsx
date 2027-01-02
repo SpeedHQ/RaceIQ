@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "./acc-links";
 import { compareSetupLapTime } from "../compare-setup-lap-time";
+import { setupIds } from "../setup-ids";
 import { m } from "@raceiq/client-platform/messages";
 import { client } from "@raceiq/client-platform/rpc/platform-client";
 import { Button } from "@raceiq/client-ui/button";
@@ -46,8 +47,8 @@ function extractYouTubeId(url: string): string | null {
   return null;
 }
 
-function setupId(s: AccSetup): string {
-  return btoa(`${s.carModel}|${s.author ?? ""}|${s.lapTime ?? ""}`).replace(/=+$/, "");
+function describeSetup(s: AccSetup): string {
+  return `${s.carModel}|${s.author ?? ""}|${s.lapTime ?? ""}`;
 }
 
 function SetupVideo({ url }: { url: string }) {
@@ -93,6 +94,8 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
     return map;
   }, [cars]);
 
+  const ids = useMemo(() => setupIds(setups, describeSetup), [setups]);
+
   const filteredSetups = useMemo(() => {
     let s = setups;
     if (filterCar) s = s.filter((x) => x.carModel === filterCar);
@@ -104,14 +107,14 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
   // Resolve setup from URL param
   useEffect(() => {
     if (!search.setup || filteredSetups.length === 0) return;
-    const idx = filteredSetups.findIndex((s) => setupId(s) === search.setup);
+    const idx = filteredSetups.findIndex((s) => ids.get(s) === search.setup);
     if (idx >= 0 && idx !== selectedIdx) setSelectedIdx(idx);
-  }, [search.setup, filteredSetups]);
+  }, [search.setup, filteredSetups, ids]);
 
   const selectSetup = (i: number) => {
     setSelectedIdx(i);
     const s = filteredSetups[i];
-    if (s) navigate({ search: ((prev: any) => ({ ...prev, setup: setupId(s) })) as any, replace: true });
+    if (s) navigate({ search: ((prev: any) => ({ ...prev, setup: ids.get(s) })) as any, replace: true });
   };
 
   const installMutation = useMutation({
@@ -186,7 +189,7 @@ export function AccTrackSetups({ trackId }: { trackId: string }) {
               variant="plain"
               size="content"
               type="button"
-              key={setupId(s)}
+              key={ids.get(s)}
               onClick={() => selectSetup(i)}
               className={`flex w-full items-center gap-1.5 px-2 py-1.5 text-left cursor-pointer border-b border-app-border/10 transition-colors ${
                 selectedIdx === i ? "bg-app-accent/10" : "hover:bg-app-surface-hover/30"

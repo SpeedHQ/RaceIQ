@@ -20,6 +20,8 @@ import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
 import { exportLapsZip } from "@raceiq/client-platform/media/lap-export";
 import { sortLaps, lapGap } from "./helpers";
 import { NoteCell } from "./NoteCell";
+import { lapPenalties } from "./RaceResultLedger";
+import { useSessionResults } from "@raceiq/client-platform/hooks/session-queries";
 import { SessionProcessingStatus } from "./SessionCaptureSplitStatus";
 import type { LapSortKey, SessionLapTableProps } from "./types";
 
@@ -61,6 +63,8 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
     [laps, sectorCount],
   );
   const hasTyreCompounds = useMemo(() => laps.some((lap) => lap.tyreCompound), [laps]);
+  const penaltyOf = usePenalties(laps, session.gameId);
+  const hasPenalties = laps.some((lap) => penaltyOf(lap) !== null);
   const contextLap = contextMenu ? laps.find((lap) => lap.id === contextMenu.lapId) : undefined;
   useEffect(() => {
     if (contextMenu && !contextLap) setContextMenu(null);
@@ -71,7 +75,7 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
     <>
       <div className="ses-laps" data-session-laps>
         <Table>
-          <LapTableHeader sectorLabels={sectorLabels} hasTyreCompounds={hasTyreCompounds} lapSortKey={lapSortKey} lapSortDir={lapSortDir} toggleLapSort={toggleLapSort} />
+          <LapTableHeader sectorLabels={sectorLabels} hasTyreCompounds={hasTyreCompounds} hasPenalties={hasPenalties} lapSortKey={lapSortKey} lapSortDir={lapSortDir} toggleLapSort={toggleLapSort} />
           <TableBody>
             {sortedLaps.map((lap) => (
               <LapRow
@@ -82,6 +86,8 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
                 bestSectors={bestSectors}
                 classificationLabels={classificationLabels}
                 hasTyreCompounds={hasTyreCompounds}
+                hasPenalties={hasPenalties}
+                penalty={penaltyOf(lap)}
                 selected={selectedLaps.has(lap.id)}
                 toggleLapSelection={toggleLapSelection}
                 refreshProcessingStatus={refreshProcessingStatus}
@@ -96,9 +102,16 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
   );
 }
 
-type LapTableHeaderProps = Pick<SessionLapTableProps, "lapSortKey" | "lapSortDir" | "toggleLapSort"> & { sectorLabels: string[]; hasTyreCompounds: boolean };
+function usePenalties(laps: readonly LapMeta[], gameId: LapMeta["gameId"]): (lap: LapMeta) => string | null {
+  const sessionIds = useMemo(() => [...new Set(laps.map((lap) => lap.sessionId))], [laps]);
+  const results = useSessionResults(sessionIds, gameId);
+  const penalties = useMemo(() => new Map(results.flatMap((result, index) => result ? [[sessionIds[index]!, lapPenalties(result)] as const] : [])), [results, sessionIds]);
+  return (lap) => penalties.get(lap.sessionId)?.get(lap.lapNumber) ?? null;
+}
 
-function LapTableHeader({ sectorLabels, hasTyreCompounds, lapSortKey, lapSortDir, toggleLapSort }: LapTableHeaderProps) {
+type LapTableHeaderProps = Pick<SessionLapTableProps, "lapSortKey" | "lapSortDir" | "toggleLapSort"> & { sectorLabels: string[]; hasTyreCompounds: boolean; hasPenalties: boolean };
+
+function LapTableHeader({ sectorLabels, hasTyreCompounds, hasPenalties, lapSortKey, lapSortDir, toggleLapSort }: LapTableHeaderProps) {
   const sort = { lapSortKey, lapSortDir };
   return (
     <TableHeader>
@@ -110,6 +123,7 @@ function LapTableHeader({ sectorLabels, hasTyreCompounds, lapSortKey, lapSortDir
         {sectorLabels.map((label, index) => <SortableTableHead key={label} direction={sortDirection(index, sort)} onSort={() => toggleLapSort(index)}>{label}</SortableTableHead>)}
         <TableHead className="ses-l">{m.sessions_col_lap_type()}</TableHead>
         {hasTyreCompounds && <TableHead className="ses-l">{m.label_tires()}</TableHead>}
+        {hasPenalties && <TableHead className="ses-l">{m.race_result_penalty()}</TableHead>}
         <TableHead />
       </TableRow>
     </TableHeader>
@@ -123,13 +137,15 @@ type LapRowProps = {
   bestSectors: (number | undefined)[];
   classificationLabels: ClassificationLabels;
   hasTyreCompounds: boolean;
+  hasPenalties: boolean;
+  penalty: string | null;
   selected: boolean;
   toggleLapSelection: (id: number) => void;
   refreshProcessingStatus: () => void;
   openContextMenu: (menu: ContextMenu) => void;
 };
 
-function LapRow({ lap, bestLapTime, sectorLabels, bestSectors, classificationLabels, hasTyreCompounds, selected, toggleLapSelection, refreshProcessingStatus, openContextMenu }: LapRowProps) {
+function LapRow({ lap, bestLapTime, sectorLabels, bestSectors, classificationLabels, hasTyreCompounds, hasPenalties, penalty, selected, toggleLapSelection, refreshProcessingStatus, openContextMenu }: LapRowProps) {
   const { state } = lap.processing;
   return (
     <TableRow
@@ -147,6 +163,7 @@ function LapRow({ lap, bestLapTime, sectorLabels, bestSectors, classificationLab
       {sectorLabels.map((label, index) => <SectorCell key={label} value={lap.sectorTimes?.[index] ?? 0} best={bestSectors[index]} />)}
       <TableCell className="ses-l ses-dim"><LapTypeLabel lap={lap} classificationLabels={classificationLabels} /></TableCell>
       {hasTyreCompounds && <TyreCell compound={lap.tyreCompound} />}
+      {hasPenalties && <TableCell className={penalty ? "ses-l text-status-danger" : "ses-l ses-dim"}>{penalty ?? "–"}</TableCell>}
       <TableCell><LapActions lap={lap} /></TableCell>
     </TableRow>
   );

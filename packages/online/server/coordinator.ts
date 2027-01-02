@@ -3,7 +3,7 @@ import type { Duration } from "effect";
 import { notifyOnlineSync, subscribeOnlineSync } from "./sync-events";
 import { OnlineAdapterError } from "./adapter-error";
 import { FIRST_RESULT_CHECK_MS, type OnlineUploadAttemptResult, type OnlineUploadContext, type OnlineUploadDispatcher } from "./upload-dispatch";
-import type { WorkerUpload } from "./worker-api";
+import type { Upload } from "@speedhq/live-client";
 
 const RECONCILE_INTERVAL = "60 seconds";
 /** A faster lap on the same car and track replaces a waiting one, so a driver who keeps improving sends once per wait. */
@@ -43,11 +43,11 @@ export function createOnlineUploadPass(port: OnlineUploadPassPort, now: () => nu
   }));
 }
 
-type SentLapState = Pick<WorkerUpload, "reason" | "rank"> & { status: WorkerUpload["status"] | "removed" };
+type SentLapState = Pick<Upload, "reason" | "rank"> & { status: Upload["status"] | "removed" };
 interface OnlineUploadFollowPort<Account extends { accountId: string }> {
   getAccountContext(): Promise<Account | null>;
   isAccountContextCurrent(context: Account): boolean;
-  getUpload(uploadId: string, context: Account): Promise<WorkerUpload>;
+  getUpload(uploadId: string, context: Account): Promise<Upload>;
   getOnlineLapsToFollow(accountId: string, now: Date): Promise<{ lapId: number; remoteJobId: string; uploadedAt: string }[]>;
   setOnlineLapServerState(lapId: number, remoteJobId: string, state: SentLapState, nextCheckAt: string | null): Promise<boolean>;
   setOnlineLapNextCheck(lapId: number, remoteJobId: string, nextCheckAt: string): Promise<boolean>;

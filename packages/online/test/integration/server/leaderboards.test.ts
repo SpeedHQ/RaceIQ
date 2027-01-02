@@ -4,7 +4,7 @@ import { createLeaderboardRoutes } from "../../../server/leaderboards";
 
 const SPA = JSON.stringify(["Spa-Francorchamps", "GP"]);
 const board = (boardId: string, carId: string, layoutId = "GP", gameId = "ac-evo") => ({ boardId, gameId, carId, carName: carId, trackId: "Spa-Francorchamps", trackName: "Spa-Francorchamps", layoutId, entries: 2 });
-const row = (lapId: string, userId: string, lapTimeMs: number) => ({ lapId, driver: { userId, displayName: userId }, lapTimeMs, acceptedAt: "2026-05-01T00:00:00Z", gameVersion: "0.4.1", rank: 1 });
+const row = (lapId: string, userId: string, lapTimeMs: number) => ({ lapId, driver: { userId, displayName: userId }, lapTimeMs, acceptedAt: "2026-05-01T00:00:00Z", gameVersion: "0.4.1", assists: null, aids: { ers: null, drs: null }, rank: 1 });
 const files: Record<string, unknown> = {
   "/v1/index.json": { boards: [board("aa", "Porsche 992 GT3 R"), board("bb", "Ferrari 488 Challenge Evo"), board("cc", "Porsche 992 GT3 R", "Other"), board("dd", "Porsche 992 GT3 R", "GP", "acc"), board("ee", "BMW M2 CS Racing"), { ...board("f1", "41", "", "f1-2025"), trackId: "32", trackName: "Losail" }] },
   "/v1/boards/aa.json": { rows: [row("a1", "ann", 137_000), row("a2", "bob", 139_000)] },

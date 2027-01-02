@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import type { OnlineAdapterError } from "./adapter-error";
 import { beginSignIn, SignInError, type SignInAttempt } from "./desktop-auth";
-import type { WorkerApi, WorkerProfile } from "./worker-api";
+import type { Profile } from "@speedhq/live-client";
+import type { WorkerApi } from "./worker-api";
 
 const ATTEMPT_TTL_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 128;
 type Attempt = { signIn: SignInAttempt; expiresAt: number; consumed: boolean };
-type Completion = { token: string; profile: WorkerProfile; expiresAt: number };
+type Completion = { token: string; profile: Profile; expiresAt: number };
 
 export function createDashboardSignIn(api: WorkerApi) {
   const attempts = new Map<string, Attempt>();
@@ -36,14 +37,14 @@ export function createDashboardSignIn(api: WorkerApi) {
       return Effect.gen(function* () {
         const token = yield* attempt.signIn.complete(callbackUrl);
         const profile = yield* api.me(token).pipe(
-          Effect.flatMap((me): Effect.Effect<WorkerProfile, SignInError> => isCurrent() ? Effect.succeed(me) : Effect.fail(new SignInError("auth_failed"))),
+          Effect.flatMap((me): Effect.Effect<Profile, SignInError> => isCurrent() ? Effect.succeed(me) : Effect.fail(new SignInError("auth_failed"))),
           Effect.tapError(() => api.signOut(token).pipe(Effect.ignore)),
         );
         completions.set(attemptId, { token, profile, expiresAt: attempt.expiresAt });
         return { userId: profile.userId };
       }).pipe(Effect.ensuring(Effect.sync(() => { if (attempts.get(attemptId) === attempt) attempts.delete(attemptId); })));
     }),
-    consume(attemptId: string): { token: string; profile: WorkerProfile } {
+    consume(attemptId: string): { token: string; profile: Profile } {
       prune();
       const completion = completions.get(attemptId);
       if (!completion) throw new SignInError("auth_failed");

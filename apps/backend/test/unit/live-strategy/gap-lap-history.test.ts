@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import {
   GapLapHistory, isLapped, readRaceField, resolveCar, signedGapS, type CarLookup, type RaceCar, type RaceField,
 } from "@raceiq/backend-core/live-strategy/gap-lap-history";
 import type { F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+
+initGameAdapters();
 
 const RIVAL = "1";
 const RACE = { totalLaps: 50, plan: null };

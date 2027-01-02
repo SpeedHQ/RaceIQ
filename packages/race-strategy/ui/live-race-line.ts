@@ -21,7 +21,16 @@ export interface RaceLineInput {
   execution: RacePlanExecution | null;
   pitStops: readonly PitStopRecord[];
   window: AdaptivePitWindow | null;
+  /** Laps until the first tire reaches its cliff and dead thresholds, 0 once it is past them. */
+  tireCliffLaps: number | null;
+  tireDeadLaps: number | null;
+  /** Laps a full tank lasts; null when the tank size or the use per lap is unknown. */
+  fullTankLaps: number | null;
 }
+
+export type TireLimitKind = "cliff" | "dead";
+
+interface TireLimit { kind: TireLimitKind; position: number; lap: number }
 
 export interface StopService {
   fuel: { amount: number; unit: StrategyFuelUnit } | null;
@@ -34,7 +43,7 @@ export type PitCall =
   | { phase: "practice"; laps: number | null }
   | { phase: "pit"; service: StopService }
   /** Without a plan: laps until fuel or tires force a stop. */
-  | { phase: "estimate"; laps: number; limitedBy: "fuel" | "tires" | null }
+  | { phase: "estimate"; laps: number; limitedBy: "fuel" | "tires" | null; window: { from: number; to: number } | null }
   | { phase: "before" | "open" | "due"; stopLap: number; laps: number }
   /** No further stop; laps counts the current one, like the race status, and is null while the race length is unknown. */
   | { phase: "last"; laps: number | null };
@@ -58,6 +67,8 @@ export interface RaceLine {
   pitBy: number | null;
   /** margin: laps of fuel beyond the next stop or the finish, negative when short, null when there is nothing to reach. */
   fuelLimit: { position: number; lap: number; laps: number; margin: number | null } | null;
+  /** Where the fitted tires reach each threshold when they are not changed. */
+  tireLimits: TireLimit[];
   finishLap: number | null;
 }
 
@@ -115,6 +126,13 @@ function fuelLimitOf(input: RaceLineInput, position: number, targetLap: number |
   return { position: limit, lap: Math.floor(limit), laps, margin };
 }
 
+function tireLimitsOf({ tireCliffLaps, tireDeadLaps }: RaceLineInput, position: number): TireLimit[] {
+  return ([["cliff", tireCliffLaps], ["dead", tireDeadLaps]] as const).flatMap(([kind, value]) => {
+    const laps = finite(value);
+    return laps == null ? [] : [{ kind, position: position + laps, lap: Math.floor(position + laps) }];
+  });
+}
+
 function timelineEnd(finishLap: number | null, positions: readonly (number | null)[]): number {
   if (finishLap != null) return finishLap + 1;
   const last = Math.max(1, ...positions.filter((position) => position != null));
@@ -144,10 +162,14 @@ function visitService(input: RaceLineInput, stintIndex: number | null): StopServ
 
 const lastStintCall = (lap: number, finishLap: number | null): PitCall => ({ phase: "last", laps: finishLap == null ? null : finishLap - lap + 1 });
 
-function unplannedCall(pit: LivePitData | null, lap: number, pitBy: number | null, finishLap: number | null): PitCall {
+interface FreeStop { pitBy: number; window: RaceLine["windows"][number] | null }
+
+function unplannedCall(pit: LivePitData | null, lap: number, position: number, stop: FreeStop | null, finishLap: number | null): PitCall {
   if (pit?.pitRequired === false) return lastStintCall(lap, finishLap);
-  if (pitBy == null || pit?.pitInLaps == null) return { phase: "unknown" };
-  return pitBy <= lap ? { phase: "due", stopLap: lap, laps: 0 } : { phase: "estimate", laps: pit.pitInLaps, limitedBy: pit.limitedBy };
+  if (!stop || pit?.pitInLaps == null) return { phase: "unknown" };
+  if (stop.pitBy <= lap) return { phase: "due", stopLap: lap, laps: 0 };
+  const pastCliff = stop.window != null && pit.limitedBy !== "fuel" && lap >= stop.window.from;
+  return { phase: "estimate", laps: pastCliff ? stop.pitBy + 1 - position : pit.pitInLaps, limitedBy: pit.limitedBy, window: stop.window };
 }
 
 const closesBy = ({ latestLap }: AdaptivePitWindow, lap: number) => latestLap != null && latestLap <= lap;
@@ -188,43 +210,74 @@ function doneStops(recorded: readonly PitStopRecord[], passed: readonly number[]
   ];
 }
 
-/** Last lap to stop on when no plan says. */
-function pitByLap({ race, plan, pit }: RaceLineInput, lap: number, position: number): number | null {
-  if (!race || plan || pit?.pitRequired === false) return null;
+function fuelLimitedRange(fullTankLaps: number | null, limit: number, finishLap: number | null): RaceLine["windows"][number] {
+  // One stop is enough from the first lap on which a full tank reaches the finish.
+  const earliest = finishLap != null && fullTankLaps != null ? Math.max(1, Math.ceil(finishLap - fullTankLaps)) : limit;
+  return { from: earliest, to: limit };
+}
+
+function tireLimitedRange({ pit, refuels, tireDeadLaps }: RaceLineInput, limit: number, lastLapWithin: (laps: number) => number): RaceLine["windows"][number] {
+  const ends = [refuels ? finite(pit?.fuelLapsRemaining) : null, finite(tireDeadLaps)].filter((laps) => laps != null);
+  return { from: limit, to: ends.length > 0 ? Math.max(limit, lastLapWithin(Math.min(...ends))) : limit };
+}
+
+/** Without a plan: the lap to stop on, and the laps a stop can wait or come early. */
+function freeStop(input: RaceLineInput, lap: number, position: number, finishLap: number | null): FreeStop | null {
+  const { race, plan, pit } = input;
   const pitInLaps = finite(pit?.pitInLaps);
-  return pitInLaps == null ? null : Math.max(lap, Math.floor(position + pitInLaps) - 1);
+  if (!race || plan || pit?.pitRequired === false || pitInLaps == null) return null;
+  const beforeFinish = finishLap == null ? Infinity : finishLap - 1;
+  const lastLapWithin = (laps: number) => Math.max(lap, Math.min(beforeFinish, Math.floor(position + laps) - 1));
+  const limit = lastLapWithin(pitInLaps);
+  const window = pit?.limitedBy === "fuel" ? fuelLimitedRange(input.fullTankLaps, limit, finishLap) : tireLimitedRange(input, limit, lastLapWithin);
+  return { pitBy: lap < limit ? limit : window.to, window: window.from < window.to ? window : null };
+}
+
+interface StopProgress {
+  passed: readonly number[];
+  upcoming: readonly number[];
+  recorded: readonly PitStopRecord[];
+  currentIndex: number;
+}
+
+function pitCallOf(input: RaceLineInput, lap: number, position: number, finishLap: number | null, { passed, upcoming, recorded, currentIndex }: StopProgress, free: FreeStop | null): PitCall {
+  const { race, inPit, pit, plan, window } = input;
+  if (!race) return { phase: "practice", laps: finite(pit?.fuelLapsRemaining) };
+  if (inPit) return { phase: "pit", service: visitService(input, stintAfterVisit(lap, currentIndex, passed, upcoming, recorded)) };
+  if (plan) return plannedCall(window, lap, upcoming[0] ?? null, finishLap);
+  return unplannedCall(pit, lap, position, free, finishLap);
+}
+
+function raceStops(input: RaceLineInput, call: PitCall, { passed, upcoming, recorded, currentIndex }: StopProgress): RaceLineStop[] {
+  if (!input.race) return [];
+  const firstStint = currentIndex + passed.length + 1;
+  return [
+    ...doneStops(recorded, input.execution ? passed : []),
+    ...upcoming.map((stop, index): RaceLineStop => ({
+      lap: index === 0 && call.phase === "due" ? call.stopLap : stop, state: index === 0 ? "next" : "later", service: plannedService(input, firstStint + index), lostSeconds: null,
+    })),
+  ];
 }
 
 /** The pit call and the race timeline from one set of values, so the two cards never disagree. */
 export function buildRaceLine(input: RaceLineInput): RaceLine {
-  const { lap, race, inPit, pit, plan, execution, window } = input;
-  if (lap == null) return { call: { phase: "unknown" }, lap, position: null, end: timelineEnd(null, []), stops: [], windows: [], pitBy: null, fuelLimit: null, finishLap: null };
+  const { lap, execution, window } = input;
+  if (lap == null) return { call: { phase: "unknown" }, lap, position: null, end: timelineEnd(null, []), stops: [], windows: [], pitBy: null, fuelLimit: null, tireLimits: [], finishLap: null };
   const position = lap + input.lapShare;
   const finishLap = finishLapOf(input);
   const planned = plannedStopLaps(input, finishLap);
   const passed = planned.filter((stop) => stop < lap);
   const upcoming = planned.filter((stop) => stop >= lap);
-  const recorded = execution?.stops ?? input.pitStops;
-  const currentIndex = execution?.currentPlanStintIndex ?? 0;
-  const pitBy = pitByLap(input, lap, position);
-
-  let call: PitCall;
-  if (!race) call = { phase: "practice", laps: finite(pit?.fuelLapsRemaining) };
-  else if (inPit) call = { phase: "pit", service: visitService(input, stintAfterVisit(lap, currentIndex, passed, upcoming, recorded)) };
-  else if (plan) call = plannedCall(window, lap, upcoming[0] ?? null, finishLap);
-  else call = unplannedCall(pit, lap, pitBy, finishLap);
-
+  const progress: StopProgress = { passed, upcoming, recorded: execution?.stops ?? input.pitStops, currentIndex: execution?.currentPlanStintIndex ?? 0 };
+  const free = freeStop(input, lap, position, finishLap);
+  const pitBy = free?.pitBy ?? null;
+  const call = pitCallOf(input, lap, position, finishLap, progress, free);
   const fuelLimit = fuelLimitOf(input, position, fuelTarget(input, call, finishLap));
-  const windows = [...(upcoming.length > 0 ? nextStopWindow(window) : []), ...laterStopWindows(execution, upcoming.slice(1))];
-  const firstStint = currentIndex + passed.length + 1;
-  const stops = race ? [
-    ...doneStops(recorded, execution ? passed : []),
-    ...upcoming.map((stop, index): RaceLineStop => ({
-      lap: index === 0 && call.phase === "due" ? call.stopLap : stop, state: index === 0 ? "next" : "later", service: plannedService(input, firstStint + index), lostSeconds: null,
-    })),
-  ] : [];
-  const end = timelineEnd(finishLap, [position, fuelLimit?.position ?? null, pitBy == null ? null : pitBy + 1, ...stops.map((stop) => stop.lap + 1), ...windows.map((shown) => shown.to + 1)]);
-  return { call, lap, position, end, stops, windows, pitBy, fuelLimit, finishLap };
+  const tireLimits = tireLimitsOf(input, position);
+  const windows = [...(free?.window ? [free.window] : []), ...(upcoming.length > 0 ? nextStopWindow(window) : []), ...laterStopWindows(execution, upcoming.slice(1))];
+  const stops = raceStops(input, call, progress);
+  const end = timelineEnd(finishLap, [position, fuelLimit?.position ?? null, pitBy == null ? null : pitBy + 1, ...tireLimits.map((limit) => limit.position), ...stops.map((stop) => stop.lap + 1), ...windows.map((shown) => shown.to + 1)]);
+  return { call, lap, position, end, stops, windows, pitBy, fuelLimit, tireLimits, finishLap };
 }
 
 interface TimelineLabel {

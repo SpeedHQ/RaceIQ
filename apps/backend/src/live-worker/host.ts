@@ -18,6 +18,7 @@ import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { getHttpAccess } from "../runtime/http-access";
 import { setEngineerWorker } from "../runtime/race-engineer-queries";
+import { screenStandingsChanged, setScreenStandingsWorker } from "../runtime/screen-standings";
 import { iracingCaptureManager } from "../runtime/iracing-capture";
 import { superviseWorker, type WorkerRun } from "../runtime/worker-supervisor";
 import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
@@ -99,6 +100,12 @@ class LiveWorkerRun implements WorkerRun {
       engineerBrief: (plan) => this.calls.call("engineerBrief", plan),
       engineerQuery: (tool, args, context) => this.calls.call("engineerQuery", tool, args, context),
       engineerLapInfo: () => this.calls.call("engineerLapInfo"),
+    });
+    setScreenStandingsWorker({
+      read: (read) => this.calls.call("screenStandingsRead", read),
+      state: () => this.calls.call("screenStandingsState"),
+      // The question itself reports a stopped worker.
+      questionAsked: () => { this.calls.call("screenStandingsQuestion").catch(() => {}); },
     });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.exited = promise;
@@ -212,6 +219,7 @@ class LiveWorkerRun implements WorkerRun {
       publishStrategyChanges([message.event]);
       this.applyingWorkerEvent = false;
     },
+    "screen-standings-changed": () => screenStandingsChanged(),
     "dashboard-updated": () => {
       wsManager.notifyDashboardUpdated();
       notifyOnlineSync();
@@ -255,6 +263,8 @@ class LiveWorkerRun implements WorkerRun {
     const identity = state.session ? `${state.session.carId}:${state.session.trackId}` : "";
     if (identity === this.identity) return;
     this.identity = identity;
+    // The session decides whether the worker or this thread answers.
+    screenStandingsChanged();
     if (state.session?.gameId !== "ac-evo") return;
     // The worker may have just named this car or track; main keeps its own catalogue.
     void Promise.all([hydrateDiscoveredAcEvoCars(), hydrateDiscoveredAcEvoTracks()])
@@ -269,6 +279,7 @@ class LiveWorkerRun implements WorkerRun {
     this.calls.close("Live worker exited");
     setRemoteLivePipeline(null);
     setEngineerWorker(null);
+    setScreenStandingsWorker(null);
     if (this.strategySessionId !== null) setActiveStrategySession(null);
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();

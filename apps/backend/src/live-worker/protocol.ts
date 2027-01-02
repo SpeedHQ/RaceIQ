@@ -6,6 +6,7 @@ import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-lin
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { EngineerLapInfo, EngineerLiveTool, EngineerPlan, EngineerQueryContext } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import type { ScreenStandingsLivePort } from "@raceiq/backend-core/live-strategy/screen-standings/service";
 import type { ExperimentRunEventKind, LiveSessionIdentity } from "@raceiq/backend-core/experiments/run-service";
 import type { NativeBindingCandidates, RemoteLiveState, ResolvedNativeBindingCandidate } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { MarkerLapJob } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
@@ -64,6 +65,9 @@ export interface LiveWorkerCalls {
   engineerBrief(plan: EngineerPlan | null): Promise<EngineerBrief | null>;
   engineerQuery(tool: EngineerLiveTool, args: EngineerToolArgs[EngineerLiveTool], context: EngineerQueryContext): Promise<EngineerToolResult<EngineerToolData[EngineerLiveTool]>>;
   engineerLapInfo(): Promise<EngineerLapInfo | null>;
+  screenStandingsRead: ScreenStandingsLivePort["read"];
+  screenStandingsState: ScreenStandingsLivePort["state"];
+  screenStandingsQuestion(): Promise<void>;
 }
 
 /** Operations the worker runs on the main thread. */
@@ -104,6 +108,8 @@ export type WorkerToMain =
   | { type: "pipeline-event"; event: PipelineEvent }
   | { type: "strategy-history"; event: StrategyHistoryUpdatedMessage }
   | { type: "dashboard-updated" }
+  /** The reading gate or the read request changed. */
+  | { type: "screen-standings-changed" }
   | { type: "online-sync" }
   | { type: "native-bindings-changed"; sourceRevision: number }
   | { type: "source-mutation"; sessionId: number; active: boolean }

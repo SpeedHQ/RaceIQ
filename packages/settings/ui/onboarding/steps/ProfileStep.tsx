@@ -19,9 +19,7 @@ function SharedLapPreview({ name }: { name: string }) {
 /** Saves the name; false keeps the wizard on this step. */
 export type ProfileStepHandle = { save(): Promise<boolean> };
 
-/** `suggestedName` fills the field until the driver saved or typed a name. */
-export function ProfileStep({ suggestedName = "", handleRef, onSavingChange }: {
-  suggestedName?: string;
+export function ProfileStep({ handleRef, onSavingChange }: {
   handleRef: RefObject<ProfileStepHandle | null>;
   onSavingChange: (saving: boolean) => void;
 }) {
@@ -31,7 +29,7 @@ export function ProfileStep({ suggestedName = "", handleRef, onSavingChange }: {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const isSaving = useRef(false);
-  const name = typed ?? (displaySettings.driverName || suggestedName);
+  const name = typed ?? displaySettings.driverName ?? "";
   const save = async (): Promise<boolean> => {
     if (isSaving.current) return false;
     isSaving.current = true;

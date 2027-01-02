@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./track-geometry": "./src/track-geometry.ts",
     "./parser": "./src/parser.ts",
+    "./screen-reading": "./src/screen-reading.ts",
     "./game-parser": "./src/game-parser.ts",
     "./lap-policy": "./src/lap-policy.ts",
     "./test-support/recordings": "./test/support/recordings.ts",

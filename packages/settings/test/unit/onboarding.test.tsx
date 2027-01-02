@@ -5,7 +5,7 @@ import { telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GamePackStatus, VersionInfo } from "@raceiq/shared/platform/runtime/version-info";
 import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { OnboardingModal } from "../../ui/onboarding/OnboardingModal";
 import { renderAccessPage } from "../support/access-page";
 import { savedSettings } from "../support/settings-page";
@@ -85,6 +85,21 @@ test("each step takes focus, says where it is, and Back keeps the answer", async
   await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Driver name").value).toBe("Ada"));
 });
 
+test("signing in from the desktop app opens the browser", async () => {
+  Reflect.set(window, "isTauri", true);
+  const opened = spyOn(window, "open").mockReturnValue(null);
+  try {
+    const { calls, open } = serveWizard({ routes: { "POST /api/auth/discord/start": { authorizationUrl: "https://online.example/sign-in" } } });
+    const { user } = await open(1);
+    await user.click(await screen.findByRole("button", { name: /^Sign in.*leaderboard/ }));
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("https://online.example/sign-in", "_blank"));
+    expect(calls.find(({ path }) => path === "/api/auth/discord/start")?.body).toMatchObject({ desktop: true });
+  } finally {
+    Reflect.deleteProperty(window, "isTauri");
+  }
+});
+
 test("without online features the first step only asks how this PC is protected", async () => {
   setFeatureFlags({ ...flags, leaderboard: false });
   const { user } = await serveWizard().open(1);
@@ -103,6 +118,14 @@ test("without online features a Discord session goes through setup without the s
   expect(button("Next").disabled).toBe(false);
   await user.click(button("Back"));
   expect(screen.getByRole("heading", { name: "Access & security" })).toBeDefined();
+});
+
+test("a signed-in driver is not asked for a name", async () => {
+  const { user } = await serveWizard().open(1, { method: "discord" });
+  await user.click(await screen.findByRole("button", { name: "Next" }));
+  expect(screen.getByRole("heading", { name: "Which games do you play?" })).toBeDefined();
+  await user.click(button("Back"));
+  expect(screen.queryByRole("heading", { name: "What's your name?" })).toBeNull();
 });
 
 test("the units preview follows the choice", async () => {

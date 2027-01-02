@@ -100,7 +100,7 @@ if (runsSuites && affectedRange && !dryRun && changedFilesForRange(affectedRange
   process.exit(0);
 }
 if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith("test:")) &&
-    !args.some((arg) => arg === "--filter" || arg.startsWith("--filter="))) {
+    !args.some((arg) => arg === "--filter" || arg.startsWith("--filter=") && !arg.startsWith("--filter=!"))) {
   for (const owner of discoverTestOwners(root, { includeDisabled: true })) {
     if (owner.disabled) args.push(`--filter=!${owner.name}`);
   }

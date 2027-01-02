@@ -46,6 +46,8 @@ test("the longest driven track leads with its best lap, gain, map, pace and visi
   expect(detail.getByRole("img", { name: "Every lap in order, lower is faster" }).querySelectorAll("[data-best-lap]")).toHaveLength(1);
   expect(link("Review best lap")).toBe("/fm23/sessions/9004/replay/42");
   expect(link("Open track")).toBe("/fm23/tracks/t1");
+  expect(text().indexOf("Open track")).toBeLessThan(text().indexOf("1:40.500"));
+  expect(detail.getByText("1:40.500").compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const visits = screen.getByRole("heading", { name: "Your visits" }).parentElement!.textContent!;
   expect(visits).toContain("Today");
   expect(visits).toContain("Yesterday");

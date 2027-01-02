@@ -1,3 +1,8 @@
+import type { ScreenPenalty } from "../../telemetry/live/screen-standings";
+
+/** A distance is reported without its amount, because its meaning is not known. */
+export type EngineerPenalty = Exclude<ScreenPenalty, { kind: "distance" }> | { kind: "distance" };
+
 export const ENGINEER_QUESTION_MAX_CHARS = 300;
 export const ENGINEER_ANSWER_MAX_SENTENCES = 3;
 export const ENGINEER_ANSWER_MAX_CHARS = 400;
@@ -42,6 +47,12 @@ export type EngineerToolResult<T> =
 type EngineerLapReference = "session-best" | "all-time-best";
 
 export interface EngineerRaceStatus {
+  /** The player's own penalty, when the standings board shows one. */
+  penalty?: EngineerPenalty | null;
+  /** Stops the player has made, when the standings board counts them. */
+  pitStops?: number | null;
+  /** The fitted tyres, when they were read from the game screen. */
+  tyreCompound?: string;
   sessionType: string | null;
   position: number | null;
   classPosition: number | null;
@@ -74,6 +85,13 @@ export interface EngineerCatchEstimate {
 }
 
 export interface EngineerGap {
+  penalty?: EngineerPenalty | null;
+  /** Stops this car has made, when the standings board counts them. */
+  pitStops?: number | null;
+  /** Only set when the standings board shows that this car is out of the race. */
+  didNotFinish?: true;
+  gapScope?: "race" | "on-track";
+  penaltyEffect?: "player-inside-penalty" | "position-at-risk" | null;
   carId: string | null;
   name: string | null;
   position: number | null;

@@ -1,6 +1,6 @@
 import type { TelemetryPacket } from "../../telemetry/types";
 import type { LivePitData } from "./types";
-import { raceTimeLeftSeconds, raceTotalLaps } from "./race-time-left";
+import { raceLap, raceTimeLeftSeconds, raceTotalLaps } from "./race-time-left";
 
 type RaceFinishFields = Pick<LivePitData, "raceTimeLeftSeconds" | "raceLapsRemaining" | "raceLapsRemainingSource" | "fuelToFinish" | "fuelToAdd" | "pitRequired">;
 
@@ -26,7 +26,7 @@ export function raceLapsRemaining(packet: TelemetryPacket, averageLapSeconds: nu
     ? Math.max(1, Math.ceil((timeLeft + currentLapSeconds) / averageLapSeconds))
     : null;
   const totalLaps = raceTotalLaps(packet);
-  const lapLaps = totalLaps != null ? Math.max(1, totalLaps - packet.LapNumber + 1) : null;
+  const lapLaps = totalLaps != null ? Math.max(1, totalLaps - raceLap(packet) + 1) : null;
   if (timeLaps == null && lapLaps == null) return { raceTimeLeftSeconds: timeLeft, raceLapsRemaining: null, raceLapsRemainingSource: null };
   if (lapLaps != null && (timeLaps == null || lapLaps <= timeLaps)) return { raceTimeLeftSeconds: timeLeft, raceLapsRemaining: lapLaps, raceLapsRemainingSource: "laps" };
   return { raceTimeLeftSeconds: timeLeft, raceLapsRemaining: timeLaps, raceLapsRemainingSource: "time" };

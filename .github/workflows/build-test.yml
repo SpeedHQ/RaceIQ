@@ -327,6 +327,8 @@ jobs:
     env: &suite-env
       BUN_TEST_WORKERS: "1"
       RACEIQ_TEST_REPORT_DIR: test-reports
+      # Keeps the caches and reports of jobs that run parts of one suite apart.
+      TEST_SCOPE: ${{ matrix.suite }}${{ matrix.part && format('-{0}', matrix.part) }}
       TURBO_SCM_BASE: ${{ needs.plan.outputs.main_base || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps: &suite-steps
@@ -348,7 +350,7 @@ jobs:
       # The build job runs on one CPU type only, so another job saves its cache too.
       - uses: ./.github/actions/bun-cache
         with:
-          save: ${{ matrix.suite == 'integration' }}
+          save: ${{ matrix.part == 'backend' }}
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -356,7 +358,7 @@ jobs:
         id: turbo-cache
         uses: ./.github/actions/turbo-cache
         with:
-          scope: ${{ matrix.suite }}
+          scope: ${{ env.TEST_SCOPE }}
 
       - name: Set fixture cache path
         shell: bash
@@ -365,8 +367,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
-          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
+          key: raceiq-fixtures-tests-${{ env.TEST_SCOPE }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json', 'packages/shared/data/game-packs.json') }}
+          restore-keys: raceiq-fixtures-tests-${{ env.TEST_SCOPE }}-${{ runner.os }}-
       # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
       - name: Keep integration test files in memory
         if: matrix.suite == 'integration'
@@ -374,11 +376,13 @@ jobs:
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)
+          if [ -n "$FILTER" ]; then args+=("--filter=$FILTER"); fi
           if [ "$AFFECTED" = true ]; then args+=(--affected); fi
           if [ "$FORCE" = true ]; then args+=(--force); fi
           bun packages/tooling/test/run-turbo.ts "${args[@]}"
         env:
           SUITE: ${{ matrix.suite }}
+          FILTER: ${{ matrix.filter }}
           AFFECTED: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected') }}
           # Only pull requests reuse results. Main runs every test and refreshes the cache for them.
           FORCE: ${{ github.event_name != 'pull_request' }}
@@ -390,24 +394,33 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
 
+      # Only the times of `main` runs are used, and losing them must not fail tests that passed.
       - name: Upload integration test times
-        if: ${{ !cancelled() && matrix.suite == 'integration' }}
+        if: ${{ !cancelled() && matrix.suite == 'integration' && github.event_name != 'pull_request' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: raceiq-integration-times
+          name: raceiq-integration-times-${{ matrix.part }}
           path: test-reports
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
 
   test-integration:
-    name: test (${{ matrix.suite }})
+    name: test (integration ${{ matrix.part }})
     timeout-minutes: 30
     needs: plan
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration]
+        # The backend has more than half of the test time. A new package lands in `packages` by itself.
+        include:
+          - suite: integration
+            part: backend
+            filter: "@raceiq/backend"
+          - suite: integration
+            part: packages
+            filter: "!@raceiq/backend"
     runs-on:
       - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3

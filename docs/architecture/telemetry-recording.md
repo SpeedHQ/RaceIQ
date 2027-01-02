@@ -80,6 +80,16 @@ Readers expose the optional acquisition timestamp as `frameTimeMs` (UTC epoch mi
 
 The sparse adapter writes full source frames at session start, after context boundaries, and at most every 128 frames. LMU v2 (`LMSD`) and ACC/AC Evo (`KNSD`) retain their existing 64-byte-block layouts. Forza, F1, and iRacing use `RQSD` v1: bitmap over changed 32-byte blocks, exact source length, and checkpoint back-distance; a delta is stored only when smaller than raw. Packet identity and size must match the adjacent source frame. iRacing's existing SDK delta records often remain raw. Readers validate references and reconstruct exact source bytes before parser dispatch, including streaming Analyse replay and arbitrary lap-offset seeks. Exported lap windows rebase checkpoints for independent playback. Older builds cannot read newly sparse captures.
 
+### Forza values read from the screen
+
+Forza Motorsport sends no race length, tire compound or penalty. When RaceIQ reads them from the game screen ([ADR 0038](../adr/0038-read-standings-from-the-screen.md)), the UDP receiver appends the latest accepted values to the game's 331 bytes before the frame is parsed and recorded. `packages/game-fm-2023/src/screen-reading.ts` owns the 17-byte layout: magic `RQSR`, version, total laps, compound, penalty kind and penalty value, each with its own "not known" value.
+
+- The game's bytes do not change, and a frame without any accepted value stays 331 bytes.
+- Every frame carries the values, so a lap that is exported or split alone keeps them.
+- Only the driver's own penalty is stored; nothing about other players is.
+- A frame that may start another race gets no values from the race before it.
+- The Forza parser accepts up to 400 bytes, so older RaceIQ versions read these recordings and ignore the values.
+
 ### F1 channels left out of recordings
 
 New live F1 recordings leave out the MotionEx channels that no RaceIQ code reads. The EA specification says the MotionEx packet exists "with the goal of being able to drive a motion platform setup". `omitF1MotionPlatformChannels()` in `packages/capture-formats/src/f1-2025/stored-frame.ts` changes only the saved copy; live parsing keeps the original packet. Imports, seed conversion and raw UDP dumps save packets as they are.

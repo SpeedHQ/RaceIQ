@@ -14,7 +14,6 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { getRunningGame, setMirroredGameExited, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
-import { answerEngineerQuery, readEngineerBrief, readEngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { setMarkerLapRunner } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
@@ -23,7 +22,7 @@ import { awaitSessionCaptureClosed } from "@raceiq/backend-core/session-capture/
 import { setParentMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import {
   clearStrategyHistory, failOverflowedRecording, flushSessionRecorder, flushSessionRecorderBuffer, handleLiveEngineerMessage,
-  liveEngineerSession, livePipelineState, localNativeBindingCandidates, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, startMaintenanceTasks, stopMaintenanceTasks,
+  livePipelineState, localNativeBindingCandidates, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setRadioOutput, setSessionResultFinalizer, startMaintenanceTasks, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { setSessionSourceMutationObserver } from "@raceiq/backend-core/session-capture/source-mutation-activity";
 import { subscribeOnlineSync } from "@raceiq/online/server/sync-events";
@@ -34,6 +33,7 @@ import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { initServerGameAdapters } from "../games/init";
 import { RadioProducer } from "../radio-worker/producer";
 import { answerCall, createCaller } from "./calls";
+import { engineerCalls } from "./engineer-calls";
 import { createFrameQueue } from "./frame-queue";
 import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
 import { forwardConsole } from "./forward-console";
@@ -41,6 +41,7 @@ import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
 import { createGameSource, type GameSource, type SourceReaders } from "./sources";
 import { registerExperimentRunComparator } from "../runtime/experiment-runs";
+import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { UdpReceiver } from "../runtime/udp-receiver";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/storage-activity";
@@ -69,6 +70,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const send = (message: WorkerToMain): void => port.postMessage(message);
 
   forwardConsole(send);
+  liveScreenStandings.onChange = () => send({ type: "screen-standings-changed" });
 
   const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
   const disconnectLeases = configureDatabaseWriteWorkerTransport({
@@ -236,9 +238,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       return startUdp(address);
     },
     stopUdp,
-    engineerBrief: async (plan) => readEngineerBrief(liveEngineerSession(), plan),
-    engineerQuery: async (tool, args, context) => answerEngineerQuery(liveEngineerSession(), tool, args as never, context),
-    engineerLapInfo: async () => readEngineerLapInfo(liveEngineerSession()),
+    ...engineerCalls,
+    screenStandingsRead: async (read) => liveScreenStandings.read(read),
+    screenStandingsState: async () => liveScreenStandings.state,
+    screenStandingsQuestion: async () => liveScreenStandings.questionAsked(),
   };
 
   const start = async (): Promise<void> => {
@@ -298,7 +301,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
     "relay-ack": (message) => { relay.acknowledge(message.demand); },
     "relay-demand": (message) => { relay.updateDemand(message.demand); },
-    "settings-saved": () => applySettings(),
+    "settings-saved": () => {
+      applySettings();
+      liveScreenStandings.settingsChanged();
+    },
     "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
     "radio-port": (message) => radio.connectPort(message.port),
     "strategy-history": (message) => {

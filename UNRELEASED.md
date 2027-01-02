@@ -3,6 +3,7 @@
 - The desktop app is now the only version of RaceIQ for Windows, macOS and Linux; the browser version continues only as a Docker image. If you still use the browser version on Windows, installing the update replaces it with the desktop app and keeps your laps and settings. On Linux, replace the old AppImage with the new one, or let an AppImage update tool do it.
 - Older versions of RaceIQ cannot open recordings compressed by this version, or F1 25 sessions, which it converts in the background after the update. F1 25 laps you export can still be imported there.
 - The generated lap report (**Analyse Lap**) is gone. Ask **AI chat** about the lap instead.
+- **Export CSV** in Analyse is gone. Exporting a recording still works.
 - The **Community Leaderboard** times in a track's **Laps** tab are gone. The tab now shows your own stats and laps only.
 - The **Pit Crew** page for Forza Motorsport, Forza spec tables, car comparison, F1 team profiles and tire temperature guides are gone. Corner advice moved from a track's **Guides** tab to **Info**.
 
@@ -41,13 +42,28 @@
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are available, car classes show their in-game names, and the Cars page shows a picture of each car.
 - The user documentation now has a macOS installation guide.
 - iRacing and Le Mans Ultimate car pictures are sharper, and iRacing cars stand on the same dark backdrop as Assetto Corsa EVO cars.
+- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read the game screen (OCR)** from **OCR** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, and in Forza Motorsport how many pit stops they have made. In Forza Motorsport it also reads which tires you have fitted, how many laps the race has and how long practice still runs, so RaceIQ can show the laps or time left and the fuel you need to finish, and your recordings keep the race length, your tires and your own penalties: **Sessions** shows the penalty added on each lap, in the timeline and in the lap list, and your tires also show in replays.
+- Race Engineer: in Forza Motorsport, with **Read the game screen (OCR)** on, he now tells you when the gap to the car ahead or behind shrinks or grows.
+- Race Engineer: in Forza Motorsport, he now tells you when you leave the track, once per lap, on tracks where RaceIQ knows the track edges.
+- Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.
+- On the **Tracks** page, your best lap time is now above the map, and **Review best lap** and **Open track** are at the top right of the card.
+- The **Live** page now has one layout for every game: delta, track map, sectors, fuel and tires, laps, the pit call and a race timeline fit on one screen without scrolling. Values that only some games send, such as tire temperatures and weather readings, car damage, race events and the opponent list in Le Mans Ultimate, are no longer on this page. Speed, gear, throttle and brake are no longer on this page either. The separate **Pit Crew** page for Forza Motorsport is gone.
+- The race timeline on the **Live** page marks the lap where your first tire reaches its cliff and the lap where it is dead, in games that send tire wear.
+- The **Live** page shows how many laps your fuel lasts and, in games that send tire wear, how many laps each tire has until its cliff and until it is dead. Tire compounds show as the same icon as on the Sessions page.
+- The pit call on the **Live** page shows a waving finish flag and the laps to go when your fuel and tires last to the end of the race.
+- The **Live** page shows the range of laps to pit in, on the pit call and on the race timeline, also when no race plan is loaded.
+- On the **Home** page, the **Laps this session** chart fills its card.
+- The desktop app opens where you left it, with the same window position and size.
+- Exported recordings include your driver name in `manifest.json`. Recordings you imported from someone else do not get your name.
 
 ### Fixes
 
 - AI corner analysis shows whether braking began before or after corner entry, distinguishes missing data from braking exactly at entry, and ignores small taps and brief pedal releases.
+- Going back to a **Driver**, **Tracks** or **Cars** page from Home, Overlays or Settings no longer replaces the app with "Something went wrong!".
 - **Settings → Storage → Compress now** compresses every older recording, including sessions split into laps and recordings compressed by earlier versions, and says why when it cannot run. The page no longer lists compressed recordings as uncompressed.
 - RaceIQ uses less CPU while you race: processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0 in our tests. It also uses less while idle with a large session library.
 - Pages and live data no longer freeze at the start of a session, while your **Driver** page loads, or while RaceIQ works out line spread, setup evidence or corner coaching.
+- In a track's **Setups** tab for Assetto Corsa Competizione and F1 25, every setup now opens when you click it; some opened another setup by the same author instead.
 - F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
 - Recording no longer stops while a lap is being saved, loses laps or live data when your PC is briefly busy, or splits one session in two on a slow disk. If a recording does fail, RaceIQ now always tells you.
 - Laps saved just before a crash are no longer deleted at the next start, and moving the recordings folder no longer risks losing track of your recordings.
@@ -75,6 +91,7 @@
 - **Settings → AI**: the **Default** model now works in chats and Compare reports, and saving no longer loses a key you are typing or a Gemini thinking budget.
 - Race Engineer warns about low fuel when the fuel-per-lap estimate only becomes available after you start driving, and keeps a question you type while the previous one is being sent. Choosing a voice always plays a line in it.
 - Race Engineer in iRacing calls the final lap when you start it, uses your class position, reads a slow-down penalty correctly instead of as a black flag, and stays quiet about engine warnings in the pits.
+- iRacing: RaceIQ no longer says that some recordings need attention because of imported `.ibt` files that are fine.
 - iRacing: laps use the session's fuel limit, AI analysis reports your real incident count, tire readings from your last pit stop stay visible for the whole stint on the Live page, and the 3D replay shows your car on tracks without a 3D map.
 - Assetto Corsa Competizione: opponents return by themselves after the broadcasting connection drops and no longer show another car's lap times, and older recordings with broadcast data can be split into laps.
 - Assetto Corsa EVO: laps driven on game versions 0.8.0.1, 0.9.1, 0.10.1 and 0.10.2 count as your own, and free-roam laps are compared with the racing line for the route you drove.
@@ -88,6 +105,10 @@
 
 ### Internal
 
+- On Windows, `bun run dev` no longer restarts the desktop app when a program only reads its native source files.
+- `bun run dev` starts a fake RaceIQ Online server on this computer instead of using the hosted development server.
+- RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
+- Integration tests run on two CI runners, and a failed upload of their times no longer fails the job.
 - Code quality checks now run the same Fallow version on a developer's machine and in CI.
 - Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset, larger widgets, an Experiment widget, and Standings and Nearby in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
@@ -111,3 +132,6 @@
 - Documentation: `AGENTS.md` holds only the rules agents need, `docs/` has a new guide for writing tests, and an architecture decision record holds the rules for test tiers and CI jobs.
 - Maintainers on Windows can prepare a checkout to generate OmniVoice clips with one setup script.
 - Removed the trademark note from the RaceRoom logo source file.
+- Online, still off in releases: signing in from the setup wizard or the login page of the desktop app opens your browser, and account actions such as signing out work in the development app. The setup wizard no longer asks for a name once you are signed in.
+- Tests: the first-run and upgrade tests that run before a release match the setup steps and notices of release builds.
+- Tests: the recording tests on `main` pass again; live telemetry adds gaps and race data from the game screen only when the screen is being read.

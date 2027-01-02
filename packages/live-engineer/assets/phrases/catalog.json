@@ -559,6 +559,11 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.standings-penalty",
+      "spokenText": "New penalty on the standings.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.pace-lineup",
       "spokenText": "Line up behind the pace car.",
       "role": "fixed"

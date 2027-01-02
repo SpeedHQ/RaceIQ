@@ -20,7 +20,7 @@ const PRIORITIES = {
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
   "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
-  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
+  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "standings-penalty": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
@@ -40,10 +40,13 @@ const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-")
 
 const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
 
+/** Their detectors already say each thing once. */
+const UNCOOLED_KEYS: ReadonlySet<RaceEventKey> = new Set(["damage-reported", "lap-completed", "lap-pace-neighbour", "incident-limit-near", "standings-penalty"]);
+
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
   priority: PRIORITIES[eventKey],
-  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" || eventKey === "incident-limit-near" ? "none" : "default",
+  cooldown: UNCOOLED_KEYS.has(eventKey) ? "none" : "default",
   expiresMs: DEFAULT_EXPIRES_MS,
 });
 

@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@raceiq/backend-core": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@babel/parser": "^8.1.9",
     "libsql": "^0.5.29",

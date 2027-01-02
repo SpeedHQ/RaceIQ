@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Download, FileDown, NotebookPen, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, NotebookPen, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DockAction } from "@raceiq/lap-replay/ui";
@@ -11,6 +11,7 @@ import { Button } from "@raceiq/client-ui/button";
 import { SearchSelect } from "@raceiq/client-ui/SearchSelect";
 import { FavoriteToggleButton, MotecBadge, MotecImportModal, OwnershipChoice } from "@raceiq/sessions-page/ui";
 import { ProcessingStatus } from "@raceiq/client-ui/ProcessingStatus";
+import { TyreCompoundIcon } from "@raceiq/client-ui/TyreCompoundIcon";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 
 import { buildAnalyseLapOption, lapSessionLabel } from "./lap-options";
@@ -59,7 +60,6 @@ interface Props {
   onTuneChange: (tuneId: number | null) => void;
   onViewTune: (tuneId: number) => void;
   onShowSetup: () => void;
-  onExport: () => void;
   onExportBin: () => void;
   onImportBin: (file: File) => void;
   exportingBin: boolean;
@@ -101,7 +101,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   onViewTune,
   onLapChange,
   onShowSetup,
-  onExport,
   onExportBin,
   onImportBin,
   exportingBin,
@@ -188,6 +187,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
             fallbackLabel={selectedLap ? buildAnalyseLapOption(selectedLap).label : selectedLapId != null ? `Lap ${selectedLapId}` : undefined}
             ariaLabel={m.analyse_search_laps_placeholder()}
           />
+          {selectedLap?.tyreCompound && <TyreCompoundIcon compound={selectedLap.tyreCompound} />}
           {selectedLapId != null && <ProcessingStatus processing={selectedLap?.processing} loading={processingLoading} onRefresh={onRefreshProcessing} />}
           {selectedLap && <FavoriteToggleButton target="lap" id={selectedLap.id} isFavorite={Boolean(selectedLap.isFavorite)} />}
           {selectedLapId != null && selectedLap?.source === "motec" && <MotecBadge />}
@@ -301,16 +301,6 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                       icon: <Trash2 className="size-3.5" />,
                       onClick: onDeleteLap,
                       className: "text-status-danger hover:text-status-danger/80",
-                    },
-                  ]
-                : []),
-              ...(hasTelemetry
-                ? [
-                    {
-                      key: "export-csv",
-                      label: m.analyse_export_csv_button(),
-                      icon: <FileDown className="size-3.5" />,
-                      onClick: onExport,
                     },
                   ]
                 : []),

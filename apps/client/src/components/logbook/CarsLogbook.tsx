@@ -90,7 +90,7 @@ function CarResume({ gameId, car, group, trackOf }: { gameId: GameId; car: Logbo
         {km === null ? m.logbook_visits_last_driven({ visits, when }) : m.logbook_distance_over_visits({ distance: formatDrivenDistance(km, units), visits, when })}
       </p>
       <CarFacts car={car} />
-      <CarActions gameId={gameId} carId={car.id} />
+      <div className="mt-[18px] empty:hidden"><CarActions gameId={gameId} carId={car.id} /></div>
     </DetailCard>
   );
 }

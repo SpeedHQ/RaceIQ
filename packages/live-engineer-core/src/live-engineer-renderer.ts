@@ -7,7 +7,7 @@ import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotte
 import { CALLOUT_LOCALES } from "./callout-locales";
 import { RISKY_DRIVER_REASONS } from "@raceiq/shared/telemetry/live/gap-trend";
 import { EN_ONES, EN_TENS } from "./callout-locales/en";
-import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type BodyworkComponent, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type TrackSide, type Variants } from "./callout-locales/types";
+import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type BodyworkComponent, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type StandingsPenaltyRole, type TrackSide, type Variants } from "./callout-locales/types";
 
 export type LiveEngineerTextKey = `live_engineer_${string}` | "";
 
@@ -36,6 +36,7 @@ export type LiveEngineerEventPhraseId =
   | "multiclass-traffic.behind"
   | "multiclass-traffic.faster-behind"
   | "incident-limit-near"
+  | `standings-penalty.${StandingsPenaltyRole}.${"time" | "drive-through" | "generic"}`
   | `pace-lineup.${"single" | "left" | "right"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
@@ -411,6 +412,15 @@ function incidentLimitVariants(payload: EventPayload, locale: CalloutLocale): Ev
   const words = countWords(remaining, locale);
   return words ? speech("incident-limit-near", locale.incidentLimit(words, remaining === 1)) : undefined;
 }
+function standingsPenaltyVariants({ role, kind, seconds }: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  if (role !== "player" && role !== "ahead" && role !== "behind") return undefined;
+  const lines = locale.standingsPenalty[role];
+  const amount = kind === "time" ? gapDurationSpeech(finiteNumber(seconds) ?? 0, locale) : undefined;
+  if (amount) return speech(`standings-penalty.${role}.time`, lines.time(amount));
+  return kind === "drive-through"
+    ? speech(`standings-penalty.${role}.drive-through`, lines.driveThrough)
+    : speech(`standings-penalty.${role}.generic`, lines.generic);
+}
 function paceLineupVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
   const row = countWords(finiteNumber(payload.row), locale);
   const { lane } = payload;
@@ -448,6 +458,7 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
       : speech("multiclass-traffic.behind", locale.multiclassBehind);
   },
   "incident-limit-near": incidentLimitVariants,
+  "standings-penalty": standingsPenaltyVariants,
   "pace-lineup": paceLineupVariants,
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,

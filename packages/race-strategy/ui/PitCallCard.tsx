@@ -2,6 +2,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
+import { DotFlag } from "@raceiq/client-ui/dot-flag";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
 import { liveMessages } from "./live-messages";
 import type { PitCall, StopService } from "./live-race-line";
@@ -15,6 +16,8 @@ interface CallText {
   words?: string;
   /** There is no number yet: a dash keeps its place and the line says why. */
   missing?: boolean;
+  /** The car reaches the finish without another stop. */
+  toFinish?: boolean;
   line: string | null;
   note: string | null;
   short?: boolean;
@@ -85,8 +88,8 @@ function lastStintCall(laps: number | null, state: LiveStrategyState): CallText 
   if (short) return shortCall(state, short, noStop);
   const margin = state.line.fuelLimit?.margin;
   const note = margin == null ? planNote(state) : m.pit_call_fuel_spare({ laps: margin.toFixed(1) });
-  if (laps == null) return { caption: m.race_status(), missing: true, line: noStop, note };
-  return { caption: m.pit_call_laps_to_go(), value: lapFigure(laps), line: noStop, note };
+  if (laps == null) return { caption: m.race_status(), toFinish: true, line: noStop, note };
+  return { caption: m.pit_call_laps_to_go(), value: lapFigure(laps), toFinish: true, line: noStop, note };
 }
 
 function visitCall({ fuel, changeTires }: StopService): CallText {
@@ -96,11 +99,17 @@ function visitCall({ fuel, changeTires }: StopService): CallText {
   return { caption: m.pit_call_fuel_to_add(), value: { figure, unit }, line, note: null };
 }
 
-function estimateCall({ laps, limitedBy }: Extract<PitCall, { phase: "estimate" }>, { pit, fuel }: LiveStrategyState): CallText {
+function estimateCall({ laps, limitedBy, window }: Extract<PitCall, { phase: "estimate" }>, { pit, fuel, line }: LiveStrategyState): CallText {
   const toAdd = pit?.fuelToAdd;
+  const limiter = limiterText(limitedBy);
+  const fuelNote = toAdd ? liveMessages(m).race_finish_fuel_to_add({ value: fuelValueText(toAdd, strategyFuelUnit(fuel), m) }) : null;
+  const caption = m.pitwindow_in();
+  const value = lapFigure(laps, 1);
+  if (!window) return { caption, value, line: limiter, note: fuelNote };
+  const open = line.lap != null && line.lap >= window.from;
   return {
-    caption: m.pitwindow_in(), value: lapFigure(laps, 1), line: limiterText(limitedBy),
-    note: toAdd ? liveMessages(m).race_finish_fuel_to_add({ value: fuelValueText(toAdd, strategyFuelUnit(fuel), m) }) : null,
+    caption, value, note: [limiter, fuelNote].filter((text) => text != null).join(" · ") || null,
+    line: open ? liveMessages(m).race_adherence_window_open({ last: window.to }) : liveMessages(m).race_adherence_window_upcoming({ first: window.from, last: window.to }),
   };
 }
 
@@ -125,14 +134,15 @@ export function PitCallCard({ view, pit }: { view: LiveTelemetryView; pit: LiveP
   if (!state) return null;
   const { phase } = state.line.call;
   const due = phase === "due";
-  const { caption, value, words, missing, line, note, short } = callText(state);
+  const { caption, value, words, missing, toFinish, line, note, short } = callText(state);
   const quiet = due ? "" : "text-app-text-secondary";
   return (
     <section data-testid="pit-call" data-phase={phase} data-short={short} aria-label={m.label_pit_window()}
       className={`h-full min-h-40 min-w-0 rounded-app-card p-5 transition-colors motion-reduce:transition-none ${due ? "bg-status-warning text-app-on-filled" : "bg-app-card text-app-text"}`}>
       <div className="flex h-full min-h-30 flex-col justify-center gap-1 leading-[1.4] [container-type:size]">
         <p className={`h-[1.4em] shrink-0 truncate ${quiet}`}>{caption}</p>
-        <div className="flex h-[42cqh] shrink-0 items-center overflow-hidden">
+        <div className="flex h-[42cqh] shrink-0 items-center gap-[1em] overflow-hidden">
+          {toFinish && <DotFlag className="text-[length:min(40cqh,20cqw)]" />}
           {value && <p className={`flex items-baseline gap-[0.4em] leading-none ${short ? "text-(--severity-critical)" : ""}`}>
             <span className="inline-flex justify-end text-[length:min(40cqh,22cqw)]" style={{ minWidth: value.figure.includes(".") ? "2.86em" : "1.58em" }}><DotNumber value={value.figure} /></span>
             <span className={`text-[1.15em] ${short ? "" : quiet}`}>{value.unit}</span>

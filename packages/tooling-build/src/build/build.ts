@@ -65,6 +65,7 @@ async function main() {
     compileArgs.push("--define", 'process.env.RACEIQ_RELEASE_BUILD="1"');
   }
 
+
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
     compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
   }

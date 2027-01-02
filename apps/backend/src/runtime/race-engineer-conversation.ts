@@ -49,6 +49,8 @@ export type SynthesizedSpeech =
 
 interface RaceEngineerConversationDeps {
   port: EngineerQueryPort;
+  /** Runs before anything is read for the answer, so that a slow source can start now. */
+  questionAsked(): void;
   answer(request: EngineerAnswerRequest): AsyncIterable<EngineerAnswerEvent>;
   /** Provider and model that would answer now. */
   modelKey(): string;
@@ -169,6 +171,7 @@ export class RaceEngineerConversation {
       this.fail(question, "no-live-session");
       return question.id;
     }
+    this.deps.questionAsked();
     const { checking } = this.lines();
     this.speak("checking", checking[this.checkingLines++ % checking.length]!);
     this.fork(question, this.delay(ENGINEER_ANSWER_TIMEOUT_MS).pipe(Effect.andThen(Effect.sync(() => { if (this.isOpen(question)) this.fail(question, "timeout"); }))));

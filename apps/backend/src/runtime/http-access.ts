@@ -1,5 +1,5 @@
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
+import { LOCAL_ONLY_PATH } from "@raceiq/shared/platform/http/local-only-path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
@@ -52,6 +52,15 @@ function isPublicOverlayAccess(request: Request, pathname: string): boolean {
 function isNativeRadioClient(request: Request, pathname: string): boolean {
   return request.method === "GET" && pathname === RADIO_AUDIO_MAIN_PATH
     && !request.headers.has("origin") && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request);
+}
+
+const STANDINGS_SHELL_REQUESTS = /^(?:GET config|POST reads|PUT problem|PUT edit\/[^/]+)$/;
+const STANDINGS_PATH = "/api/live/screen-standings/";
+
+/** The desktop app reads the standings from the screen outside the webview, so it has no sign-in either. It sends its Origin itself. */
+function isStandingsShell(request: Request, pathname: string): boolean {
+  return pathname.startsWith(STANDINGS_PATH) && STANDINGS_SHELL_REQUESTS.test(`${request.method} ${pathname.slice(STANDINGS_PATH.length)}`)
+    && !request.headers.has("x-raceiq-local-ai-proxy") && isTrustedLocalRequest(request, true);
 }
 
 const API_PATH = /^\/(?:api|studio-api|ws)(?:\/|$)/;
@@ -107,10 +116,10 @@ function trustedLocalOrigin(request: Request): string | null {
     if (!devLocalAiProxyToken || !/^[a-f0-9]{64}$/.test(devLocalAiProxyToken) || !/^[a-f0-9]{64}$/.test(proof)
       || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
     const forwardedHost = request.headers.get("x-forwarded-host");
-    const scene = LOCAL_SCENE_PATH.test(url.pathname);
+    const localOnly = LOCAL_ONLY_PATH.test(url.pathname);
     if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
       || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
-        && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
+        && !(localOnly && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
     return URL.parse(`http://${forwardedHost}`)?.origin ?? null;
   }
 
@@ -292,7 +301,7 @@ function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, ne
     // End preflight here: never forward an unauthenticated OPTIONS request
     // to static-file serving, Studio, or a WebSocket upgrade handler.
     if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) return preflightResponse(request, origin);
-    if (isPublicOverlayAccess(request, url.pathname) || isNativeRadioClient(request, url.pathname)) return;
+    if (isPublicOverlayAccess(request, url.pathname) || isNativeRadioClient(request, url.pathname) || isStandingsShell(request, url.pathname)) return;
     if (auth) return sessionAuthorization(auth, request, url.pathname);
     return password ? passwordDenial(request) : undefined;
   }

@@ -4,7 +4,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import type { RaceIqOnlinePort,OnlineCommandResult } from "../contracts/index";
 import type { OnlineWorkerPort } from "./worker-protocol";
-import { onlineAuthPage } from "./auth-page";
+import { onlineAuthResponse } from "./auth-page";
 import { createOnlineDataRoutes } from "./data-routes";
 import { onlineErrorStatus } from "./errors";
 import { createLeaderboardRoutes } from "./leaderboards";
@@ -32,12 +32,15 @@ function trustedUrl(value: string): boolean {
  * Same-origin desktop traffic and explicitly known local dev origins only.
  * Never reflect arbitrary origins inherited from the app's development CORS.
  */
-function allowsOrigin(origin: string | undefined, requestUrl: URL, isDev: boolean): boolean {
+function allowsOrigin(origin: string | undefined, requestUrl: URL, isDev: boolean, forwardedHost: string | undefined): boolean {
   if (!origin) return true;
   let parsedOrigin: URL;
   try { parsedOrigin = new URL(origin); } catch { throw new HTTPException(400); }
   if (trustedUrl(origin) && parsedOrigin.origin === requestUrl.origin) return true;
-  if (!isDev || parsedOrigin.protocol !== "http:" || parsedOrigin.port !== "1355") return false;
+  if (!isDev || parsedOrigin.protocol !== "http:") return false;
+  // The dev app is served from Vite's port, which names the address the browser used when it proxies here.
+  if (trustedUrl(origin) && parsedOrigin.host === forwardedHost) return true;
+  if (parsedOrigin.port !== "1355") return false;
   const devName = process.env.RACEIQ_DEV_PORTLESS_NAME ?? "raceiq";
   return parsedOrigin.hostname === `${devName}.localhost` || parsedOrigin.hostname.endsWith(`.${devName}.localhost`);
 }
@@ -53,7 +56,7 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
       if (!c.req.path.startsWith("/api/online/") && c.req.path!=="/api/driver-bindings" && c.req.path!=="/api/driver-summary") return next();
       const requestUrl = new URL(c.req.url);
       const fetchSite = c.req.header("Sec-Fetch-Site");
-      const allowedOrigin = allowsOrigin(c.req.header("Origin"), requestUrl, options.isDev);
+      const allowedOrigin = allowsOrigin(c.req.header("Origin"), requestUrl, options.isDev, c.req.header("X-Forwarded-Host"));
       const callbackRequest = c.req.method === "GET" && requestUrl.hostname === "127.0.0.1"
         && Number(requestUrl.port) === options.serverPort
         && requestUrl.pathname === CALLBACK_PATH;
@@ -72,15 +75,11 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
       return c.json({ok:false,error:{code,retryable:code==="service_unavailable",retryAfter:null}},onlineErrorStatus(code));
     })
     .get(CALLBACK_PATH, async (c) => {
-      const nonce = crypto.randomUUID();
-      c.header("Referrer-Policy", "no-referrer");
-      c.header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
-      c.header("X-Content-Type-Options", "nosniff");
       let handled = false;
       if (c.req.header("Host") === `127.0.0.1:${options.serverPort}`) {
         try { handled = await port.handleAuthCallback(c.req.url); } catch { /* Keep browser response generic. */ }
       }
-      return c.html(onlineAuthPage(handled, nonce), handled ? 200 : 400);
+      return onlineAuthResponse(c, handled);
     })
     .get("/api/online/state", async (c) => c.json(await port.getState()))
     .post("/api/online/connect", validate(connect), async (c) => {

@@ -26,7 +26,7 @@ export interface RaceStatusPanelProps {
 }
 
 /** Stint, next stop and warnings of the plan being driven. */
-export function ExecutionStatus({ execution, plan, limits, replacementAction }: Required<Pick<RaceStatusPanelProps, "limits">> & Pick<RaceStatusPanelProps, "replacementAction"> & { execution: RacePlanExecution; plan: RacePlan }) {
+function ExecutionStatus({ execution, plan, limits, replacementAction }: Required<Pick<RaceStatusPanelProps, "limits">> & Pick<RaceStatusPanelProps, "replacementAction"> & { execution: RacePlanExecution; plan: RacePlan }) {
   const lm = liveMessages(m);
   const currentStintIndex = Math.min(Math.max(execution.currentPlanStintIndex, 0), Math.max(plan.stints.length - 1, 0));
   const nextStopLap = upcomingStopLaps(execution)?.[0] ?? null;

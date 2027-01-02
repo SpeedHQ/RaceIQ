@@ -2,19 +2,17 @@ import { expect, test } from "bun:test";
 import { resolveOnlinePlatform, OnlinePlatformConfigurationError } from "../../../src/integrations/online-platform";
 
 const localEnv = { NODE_ENV: "development", RACEIQ_DEV_ONLINE_ORIGIN: "http://127.0.0.1:12345" };
-const developmentServer = "https://raceiq-leaderboard-dev.snazzieops.workers.dev";
 
-test("development stays offline until a loopback or the development server is chosen", () => {
+test("development stays offline until a loopback server is chosen", () => {
   expect(resolveOnlinePlatform({ NODE_ENV: "development" })).toEqual({ kind: "disabled" });
-  for (const origin of [localEnv.RACEIQ_DEV_ONLINE_ORIGIN, "https://localhost:8443", developmentServer]) {
+  for (const origin of [localEnv.RACEIQ_DEV_ONLINE_ORIGIN, "https://localhost:8443"]) {
     expect(resolveOnlinePlatform({ ...localEnv, RACEIQ_DEV_ONLINE_ORIGIN: origin })).toMatchObject({ kind: "local", baseUrl: origin });
   }
 });
 
-test("development never reaches the live server or a look-alike address", () => {
+test("development only reaches servers on this computer", () => {
   for (const origin of [
-    "https://online.getraceiq.com", `${developmentServer}.evil`, `${developmentServer}/path`, `${developmentServer}?query`,
-    developmentServer.replace("https:", "http:"), developmentServer.replace("https://", "https://user@"),
+    "https://online.getraceiq.com",
     "https://example.com", "http://localhost.evil", "http://user@localhost:1234", "http://localhost:1234/path", "http://localhost:1234?query",
     "http://localhost:1234#fragment", "http://127.0.0.1.evil:1234", "file://localhost/tmp", "not a url",
   ]) {
@@ -24,7 +22,7 @@ test("development never reaches the live server or a look-alike address", () => 
 
 test("production uses the live server whatever the environment says and E2E reuses the strict test platform", () => {
   expect(resolveOnlinePlatform({ NODE_ENV: "production", RACEIQ_DEV_ONLINE_ORIGIN: "https://production.example" }))
-    .toEqual({ kind: "production", baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" });
+    .toEqual({ kind: "production", baseUrl: "https://online.getraceiq.com" });
   expect(() => resolveOnlinePlatform({ NODE_ENV: "production", RACEIQ_E2E: "1" })).toThrow();
   expect(resolveOnlinePlatform({ NODE_ENV: "test", RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:22345" }))
     .toMatchObject({ kind: "local", baseUrl: "http://127.0.0.1:22345" });
