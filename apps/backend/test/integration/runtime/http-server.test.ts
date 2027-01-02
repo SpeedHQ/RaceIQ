@@ -85,7 +85,7 @@ describe("HTTP listener access controls", () => {
       const base = `http://127.0.0.1:${server.port}`;
       const workerAnswers: Record<string, unknown> = {
         "POST /v1/auth/token": { token: "session.signature" },
-        "GET /v1/me": { userId: "driver", displayName: "Driver", avatarUrl: null, invited: true, consent: { termsVersion: "1", privacyVersion: "1", acceptedAt: "2026-01-01T00:00:00.000Z" }, sharing: false },
+        "GET /v1/me": { userId: "driver", displayName: "Driver", avatarUrl: null, invited: true, consent: { termsVersion: "1", privacyVersion: "1", acceptedAt: "2026-01-01T00:00:00.000Z" }, sharing: false, shareSetups: false, email: null, signedInWith: "discord", nameChosen: false, nextNameChangeAt: null },
         "GET /v1/policy": { termsVersion: "1", privacyVersion: "1", termsUrl: "https://example.com/terms", privacyUrl: "https://example.com/privacy" },
       };
       const service = createRaceIqOnlineService({

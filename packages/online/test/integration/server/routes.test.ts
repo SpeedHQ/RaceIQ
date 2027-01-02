@@ -64,6 +64,16 @@ describe("Online account route safety", () => {
     expect((await late.json() as OnlineCommandResult).state.uploadAllowed).toBe(false);
   });
 
+  test("the development app on Vite's port can sign out, but another local page cannot", async () => {
+    const { service } = setup();
+    const state = await service.getState();
+    const context = { expectedRevision: state.revision, accountEpoch: state.accountEpoch };
+    const signOut = (isDev: boolean, origin: string) => command(createOnlineRoutes(service, { isDev, serverPort: 3117 }), "/api/online/sign-out", context, { Origin: origin, "X-Forwarded-Host": "127.0.0.1:4131" });
+    expect((await signOut(true, "http://127.0.0.1:9999")).status).toBe(400);
+    expect((await signOut(false, "http://127.0.0.1:4131")).status).toBe(400);
+    expect((await signOut(true, "http://127.0.0.1:4131")).status).toBe(200);
+  });
+
   test("rejects malformed JSON and cross-origin mutations with sanitized failures", async () => {
     const { service, routes } = setup();
     const state = await service.getState();

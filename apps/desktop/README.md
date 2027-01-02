@@ -194,6 +194,7 @@ not rename the asset, or those servers stop finding updates.
 
 ```sh
 bun test apps/backend/test/unit/runtime/desktop-host.test.ts apps/backend/test/integration/runtime/desktop-lifecycle.test.ts --timeout 60000
+bun run --cwd apps/desktop standings:files # text recognition models; without them their fixture test is skipped
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 

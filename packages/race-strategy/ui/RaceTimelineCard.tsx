@@ -3,7 +3,7 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
 import { liveMessages } from "./live-messages";
-import { placeTimelineLabels, type RaceLineStop } from "./live-race-line";
+import { placeTimelineLabels, type RaceLineStop, type TireLimitKind } from "./live-race-line";
 import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
 import { limiterText, missingFuelText, serviceText } from "./PitCallCard";
 import { AutoPlanState } from "./PitEstimate";
@@ -12,6 +12,7 @@ import { useSupportsStrategy } from "./strategy-support";
 /** Label sizes are in em, because the text grows with the page. */
 const MAX_LABEL_EM = 10;
 const LABEL_ROW_EM = 3;
+const LIMIT_ROW_EM = 1.35;
 const UNMEASURED = { width: 640, em: 14 };
 
 interface StopMark { id: string; position: number; title: string; detail: string | null; kind: "done" | "next" | "later" | "finish" }
@@ -30,9 +31,10 @@ function stopMark(stop: RaceLineStop, phase: string, lap: number | null): StopMa
 function stopMarks({ line, pit }: LiveStrategyState): StopMark[] {
   const { phase } = line.call;
   const marks = line.stops.map((stop) => stopMark(stop, phase, line.lap));
+  const lastLap = line.windows.every((shown) => shown.to === line.pitBy);
   if (line.pitBy != null) marks.push({
     id: "pit-by", position: line.pitBy + 1, kind: "next", detail: limiterText(pit?.limitedBy),
-    title: phase === "due" ? m.pit_call_this_lap() : m.race_timeline_pit_by({ lap: line.pitBy }),
+    title: phase === "due" ? m.pit_call_this_lap() : lastLap ? m.race_timeline_pit_by({ lap: line.pitBy }) : m.race_timeline_pit_lap({ lap: line.pitBy }),
   });
   if (line.finishLap != null) marks.push({ id: "finish", position: line.finishLap + 1, kind: "finish", title: m.common_finish(), detail: m.pit_timeline_lap({ lap: line.finishLap }) });
   return marks;
@@ -63,21 +65,46 @@ function MarkAbove({ mark, left, row, due }: { mark: StopMark; left: number; row
   </div>;
 }
 
-function MarkBelow({ left, tone, title, detail, side }: { left: number; tone: string; title: string; detail: string; side: "start" | "end" }) {
-  return <div className={`absolute inset-y-0 w-px bg-current ${tone}`} style={{ left: `${left}%` }}>
+interface LimitMark { id: string; position: number; tone: string; title: string; detail: string }
+
+const TIRE_LIMIT_TONE: Record<TireLimitKind, string> = { cliff: "text-(--severity-caution)", dead: "text-(--severity-critical)" };
+
+const tireLimitTitle = (kind: TireLimitKind) => kind === "cliff" ? m.pit_cliff() : m.pit_dead();
+
+/** Latest first. Each has its own row, so a mark never runs down through the label of another. */
+function limitMarks(state: LiveStrategyState): LimitMark[] {
+  const { finishLap, fuelLimit, tireLimits } = state.line;
+  const afterFinish = (position: number) => finishLap != null && position >= finishLap + 1;
+  const fuel = fuelLimitText(state);
+  const marks = tireLimits.map(({ kind, position, lap }): LimitMark => ({
+    id: kind, position, title: tireLimitTitle(kind), detail: m.pit_timeline_lap({ lap }),
+    tone: afterFinish(position) ? "text-app-text-dim" : TIRE_LIMIT_TONE[kind],
+  }));
+  if (fuel && fuelLimit && !afterFinish(fuelLimit.position)) marks.push({
+    id: "fuel", position: fuelLimit.position, title: m.pit_timeline_fuel_limit(), detail: fuel.text,
+    tone: fuel.short ? "text-(--severity-critical)" : "text-(--severity-caution)",
+  });
+  return marks.reverse().sort((left, right) => right.position - left.position);
+}
+
+function LimitMarkBelow({ mark, left, row }: { mark: LimitMark; left: number; row: number }) {
+  return <div data-testid={`race-timeline-${mark.id}`} className={`absolute top-0 w-px bg-current ${mark.tone}`} style={{ left: `${left}%`, height: `${(row + 1) * LIMIT_ROW_EM}em` }}>
     <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
-    <div className={`absolute bottom-0 w-max max-w-[10em] leading-tight ${side === "start" ? "right-2.5 text-end" : "left-2.5"}`}>
-      <p className="truncate font-semibold text-app-text">{title}</p>
-      <p className={`truncate tabular-nums ${side === "start" ? "text-app-text-secondary" : ""}`}>{detail}</p>
-    </div>
+    <p className="absolute bottom-0 left-2.5 flex w-max max-w-[11em] gap-[0.4em] leading-tight">
+      <span className="truncate font-semibold text-app-text">{mark.title}</span>
+      <span className="shrink-0 tabular-nums">{mark.detail}</span>
+    </p>
   </div>;
 }
 
-function FuelLimitMark({ state, share }: { state: LiveStrategyState; share: (position: number) => number }) {
-  const { finishLap, fuelLimit } = state.line;
-  const fuel = fuelLimitText(state);
-  if (!fuel || !fuelLimit || (finishLap != null && fuelLimit.position >= finishLap + 1)) return null;
-  return <MarkBelow left={share(fuelLimit.position) * 100} tone={fuel.short ? "text-(--severity-critical)" : "text-(--severity-caution)"} title={m.pit_timeline_fuel_limit()} detail={fuel.text} side="end" />;
+function NowMark({ left, lap }: { left: number; lap: number }) {
+  return <div className="absolute inset-y-0 w-px bg-current text-app-accent" style={{ left: `${left}%` }}>
+    <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
+    <div className="absolute bottom-0 right-2.5 w-max max-w-[10em] text-end leading-tight">
+      <p className="truncate font-semibold text-app-text">{m.pit_timeline_now()}</p>
+      <p className="truncate tabular-nums text-app-text-secondary">{m.pit_timeline_lap({ lap })}</p>
+    </div>
+  </div>;
 }
 
 function useTrackSize() {
@@ -104,7 +131,8 @@ function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: re
     firstRow,
   );
   const now = line.position == null ? null : share(line.position) * 100;
-  return <div ref={root} aria-hidden="true" className="ml-[4.5em] mr-[10em] hidden h-full min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(2.5em,42fr)] @min-[768px]/workspace:grid">
+  const limits = limitMarks(state);
+  return <div ref={root} aria-hidden="true" className="ml-[4.5em] mr-[10em] hidden h-full min-h-32 grid-rows-[minmax(5.5em,58fr)_0.25rem_minmax(4.2em,42fr)] @min-[768px]/workspace:grid">
     <div className="relative">
       {marks.map((mark) => <MarkAbove key={mark.id} mark={mark} left={share(mark.position) * 100} row={rows.get(mark.id) ?? null} due={line.call.phase === "due"} />)}
     </div>
@@ -113,8 +141,8 @@ function Track({ state, marks, firstRow }: { state: LiveStrategyState; marks: re
       {line.windows.map((shown) => <span key={shown.from} data-testid="race-timeline-window" className="absolute -inset-y-1 rounded-xs bg-status-info/55" style={{ left: `${share(shown.from) * 100}%`, right: `${100 - share(shown.to + 1) * 100}%` }} />)}
     </div>
     <div className="relative">
-      <FuelLimitMark state={state} share={share} />
-      {now != null && line.lap != null && <MarkBelow left={now} tone="text-app-accent" title={m.pit_timeline_now()} detail={m.pit_timeline_lap({ lap: line.lap })} side="start" />}
+      {limits.map((mark, row) => <LimitMarkBelow key={mark.id} mark={mark} left={share(mark.position) * 100} row={row} />)}
+      {now != null && line.lap != null && <NowMark left={now} lap={line.lap} />}
     </div>
   </div>;
 }
@@ -147,6 +175,7 @@ export function RaceTimelineCard({ view, pit }: { view: LiveTelemetryView; pit: 
         {line.lap != null && <Row kind="now" term={m.pit_timeline_now()}>{m.pit_timeline_lap({ lap: line.lap })}</Row>}
         {line.windows.map((shown) => <Row key={shown.from} kind="window" term={m.label_pit_window()}>{m.race_timeline_laps({ first: shown.from, last: shown.to })}</Row>)}
         {marks.map((mark) => <Row key={mark.id} kind={mark.kind} term={mark.title}>{mark.detail}</Row>)}
+        {line.tireLimits.map(({ kind, lap }) => <Row key={kind} kind={`tire-${kind}`} term={tireLimitTitle(kind)}>{m.pit_timeline_lap({ lap })}</Row>)}
         {(fuel || missingFuel) && <Row kind="fuel" term={m.pit_timeline_fuel_limit()} className={fuel?.short ? "text-(--severity-critical)" : ""}>{fuel?.text ?? missingFuel}</Row>}
       </dl>
     </section>

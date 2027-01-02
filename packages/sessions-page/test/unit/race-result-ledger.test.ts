@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildRaceResultTimeline, formatService } from "../../ui/RaceResultLedger";
+import { m } from "@raceiq/client-platform/messages";
+import { buildRaceResultTimeline, formatService, lapPenalties } from "../../ui/RaceResultLedger";
 const result = {
   id: 1,
   sessionId: 7,
@@ -92,7 +93,39 @@ describe("race result timeline", () => {
       ],
     });
     expect(timeline.map((node) => node.kind)).toEqual(["qualifying", "start", "position", "penalty", "pit", "finish"]);
-    expect(timeline[3]).toMatchObject({ kind: "penalty", sequence: 2, lapNumber: 8, penaltyType: "drive through", penaltyTime: 30 });
+    expect(timeline[3]).toMatchObject({ kind: "penalty", sequence: 2, lapNumber: 8, penaltyType: "drive-through", penaltyTime: 30 });
+  });
+
+  const penalties = (...sources: Array<{ lapNumber: number } & Record<string, unknown>>) => lapPenalties({
+    ...result,
+    events: sources.map(({ lapNumber, ...source }, index) => ({ ...result.events[0], eventType: "penalty" as const, sequence: index + 1, lapNumber, service: "unknown" as const, source })),
+  });
+  const accTotal = { channel: "acc.penalty", penaltyType: "post-race-time" };
+
+  test("an ACC running total counts once on a lap, with or without the added seconds", () => {
+    expect(penalties({ ...accTotal, lapNumber: 3, penaltyTime: 10 }, { ...accTotal, lapNumber: 3, penaltyTime: 20 }).get(3)).toBe("+20s");
+    expect(penalties({ ...accTotal, lapNumber: 3, penaltyTime: 10, penaltyAdded: 10 }, { ...accTotal, lapNumber: 3, penaltyTime: 20, penaltyAdded: 10 }).get(3)).toBe("+20s");
+  });
+
+  test("an ACC running total shows on each lap only what that lap added", () => {
+    expect([...penalties({ ...accTotal, lapNumber: 3, penaltyTime: 10, penaltyAdded: 10 }, { ...accTotal, lapNumber: 4, penaltyTime: 20, penaltyAdded: 10 })]).toEqual([[3, "+10s"], [4, "+10s"]]);
+  });
+
+  test("penalties read from the screen add up on a lap", () => {
+    const screenTime = { channel: "screen.penalty", penaltyType: "time", lapNumber: 3 };
+    expect(penalties({ ...screenTime, penaltyTime: 10 }, { ...screenTime, penaltyTime: 20 }).get(3)).toBe("+30s");
+  });
+
+  test("a penalty without an amount shows its translated type, or the general name when the type is unknown", () => {
+    const labels = penalties(
+      { lapNumber: 1, penaltyType: "drive-through-pit-speeding" },
+      { lapNumber: 2, penaltyType: "stop-and-go-20-cutting" },
+      { lapNumber: 3, penaltyType: "some-new-type" },
+      { lapNumber: 4 },
+    );
+    expect([...labels.values()]).toEqual([
+      m.race_result_penalty_type_drive_through_pit_speeding(), m.race_result_penalty_type_stop_go_cutting({ seconds: 20 }), m.race_result_penalty(), m.race_result_penalty(),
+    ]);
   });
 
 

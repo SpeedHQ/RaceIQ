@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "f0f4894e7d3ea190603a5d077408c28a9b6ef41f259834e20c470306bfe41656"
+    "contentHash": "a45a63c0127680e7b353d9d134cfd89b45c001d52947c85f964720cccbe23762"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -182,6 +182,7 @@
         "diagnostics.regen-kw",
         "diagnostics.result-reason",
         "diagnostics.result-source",
+        "diagnostics.screen-total-laps",
         "diagnostics.sim-build-target",
         "diagnostics.sim-build-type",
         "diagnostics.sim-build-version",
@@ -616,6 +617,7 @@
         "race.result-status",
         "race.safety-car-status",
         "race.safety-car-status-updated-at",
+        "race.screen-penalty",
         "race.session-summary.caution-flags",
         "race.session-summary.caution-laps",
         "race.session-summary.laps-complete",
@@ -1166,6 +1168,7 @@
         "timing.predicted-lap-time",
         "timing.replay-session-time",
         "timing.scoring-current-elapsed-time",
+        "timing.screen-practice-time-left-s",
         "timing.sector2-lap-distance-start",
         "timing.sector3-lap-distance-start",
         "timing.session-average-lap-time",
@@ -1344,6 +1347,7 @@
         "tires.rear-tire-sets-used",
         "tires.right-tire-sets-available",
         "tires.right-tire-sets-used",
+        "tires.screen-tire-compound",
         "tires.slip-vibrations",
         "tires.surface-rumble",
         "tires.temp-cl",
@@ -11825,6 +11829,72 @@
       "valueType": "number",
       "dimensions": [
         "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "diagnostics.screen-total-laps",
+      "label": "Screen Total Laps",
+      "description": "Race length that RaceIQ read from the game screen; the game does not send it.",
+      "parentId": "diagnostics",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "packetFields": [
+        "screenTotalLaps"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -49673,6 +49743,72 @@
       "limitations": []
     },
     {
+      "id": "race.screen-penalty",
+      "label": "Screen Penalty",
+      "description": "The driver's own penalty on the game screen; null when the screen shows none.",
+      "parentId": "race",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "packetFields": [
+        "screenPenalty"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "race.sector-flags",
       "label": "Sector Flags",
       "description": "Native local sector flag reports in track sector order (index 0 is sector 1), matched against slow and stopped cars in committed LMU recordings.",
@@ -72109,6 +72245,72 @@
       "limitations": []
     },
     {
+      "id": "timing.screen-practice-time-left-s",
+      "label": "Screen Practice Time Left S",
+      "description": "Time left of a practice session that RaceIQ read from the game screen; the game does not send it.",
+      "parentId": "timing",
+      "canonicalUnit": "s",
+      "shape": "scalar",
+      "packetFields": [
+        "screenPracticeTimeLeftS"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "time"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "timing.sector.best-times",
       "label": "Best sector times",
       "description": "Fastest observed time for each sector, possibly drawn from different laps.",
@@ -80965,6 +81167,72 @@
           "kind": "unavailable",
           "reason": "source-not-provided",
           "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "tires.screen-tire-compound",
+      "label": "Screen Tire Compound",
+      "description": "Fitted tires that RaceIQ read from the game screen; the game does not send them.",
+      "parentId": "tires",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "packetFields": [
+        "screenTireCompound"
+      ],
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "fm-2023 parser fills this value with a placeholder because source does not provide it."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "f1-2025 parser fills this value with a placeholder because source does not provide it."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "acc parser fills this value with a placeholder because source does not provide it."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "lmu parser fills this value with a placeholder because source does not provide it."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "ams2 parser fills this value with a placeholder because source does not provide it."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "gt7 parser fills this value with a placeholder because source does not provide it."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "parser-placeholder",
+          "description": "raceroom parser fills this value with a placeholder because source does not provide it."
         }
       },
       "valueType": "number",
@@ -120433,8 +120701,8 @@
     ]
   },
   "coverage": {
-    "normalizedPacketFields": 153,
-    "semanticVariables": 935,
+    "normalizedPacketFields": 157,
+    "semanticVariables": 939,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,

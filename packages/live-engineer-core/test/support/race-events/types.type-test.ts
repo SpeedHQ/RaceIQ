@@ -99,9 +99,9 @@ const battle = defineHandler({
   run({ context }) { void context.gapTrend; },
 });
 // fallow-ignore-next-line unused-export -- tsc checks this callout contract at compile time; nothing imports it
-export const hFm: GameCallouts<"fm-2023"> = {
+export const hGt7: GameCallouts<"gt7"> = {
   ...allNotBuilt("no-game-branch", "proof"),
-  // @ts-expect-error (h) gap-trend source is null for fm-2023
+  // @ts-expect-error (h) gap-trend source is null for gt7
   "battle-ahead": supported(battle),
 };
 

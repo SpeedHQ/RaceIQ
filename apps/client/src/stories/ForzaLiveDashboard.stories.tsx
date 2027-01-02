@@ -15,15 +15,15 @@ queryClient.setQueryData(["track-name", "7", "fm-2023"], "Road America");
 queryClient.setQueryData(["car-name", "1742", "fm-2023"], "BMW M4");
 queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
 
-function StoryDecorator({ story }: { story: React.ComponentType }) {
+function StoryDecorator({ story, lasts }: { story: React.ComponentType; lasts: boolean }) {
   const { schema, frame, view } = fakeForzaSemanticFixture;
   telemetryStore.setState({
     connected: true,
     telemetrySchema: schema,
-    telemetryFrame: frame,
+    telemetryFrame: { ...frame, context: { ...frame.context, tireCompound: "medium" } },
     telemetryView: view,
     sectors: { ...fakeSectors, deltaReference: "best" },
-    pit: fakePit,
+    pit: lasts ? { ...fakePit, pitRequired: false, pitInLaps: null, limitedBy: null } : fakePit,
     sessionLaps: fakeSessionLaps,
     isRaceOn: true,
     udpPps: 60,
@@ -47,7 +47,7 @@ function StoryDecorator({ story }: { story: React.ComponentType }) {
 const meta: Meta<typeof LivePage> = {
   title: "Dashboards/ForzaLiveDashboard",
   component: LivePage,
-  decorators: [(Story) => <StoryDecorator story={Story} />],
+  decorators: [(Story, { parameters }) => <StoryDecorator story={Story} lasts={parameters.lastsToFinish === true} />],
   parameters: {
     layout: "fullscreen",
   },
@@ -57,3 +57,4 @@ export default meta;
 type Story = StoryObj<typeof LivePage>;
 
 export const VisualContract: Story = {};
+export const LastsToFinish: Story = { parameters: { lastsToFinish: true } };

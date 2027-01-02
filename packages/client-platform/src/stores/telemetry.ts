@@ -1,3 +1,4 @@
+import { DEFAULT_SCREEN_STANDINGS_SETTINGS } from "@raceiq/shared/telemetry/live/screen-standings";
 import { createStore, useSelector, type StoreActionMap } from "@tanstack/react-store";
 import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -37,6 +38,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   raceEngineerWakeWord: false,
   paintShopProvider: "",
   paintShopModel: "",
+  screenStandings: DEFAULT_SCREEN_STANDINGS_SETTINGS,
   autoTuneProvider: "gemini",
   autoTuneModel: "",
   localEndpoint: "http://localhost:1234/v1",

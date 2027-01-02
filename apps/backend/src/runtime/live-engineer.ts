@@ -151,7 +151,7 @@ export function startRadio(answers: RadioAnswerEvents): void {
 }
 
 const replayTrackCorridor = (gameId: GameId, trackId: string | undefined) => {
-  const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackId) : null;
+  const boundary = gameId === "ac-evo" || gameId === "fm-2023" ? resolveTrackBoundaryReference(gameId, trackId) : null;
   return boundary?.source === "track-data" ? boundary.corridor : null;
 };
 export const liveEngineerReplayRoutes = createLiveEngineerReplayRoutes({

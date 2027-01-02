@@ -1,6 +1,7 @@
 import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import type { TelemetryParser } from "@raceiq/shared/telemetry/parser";
 import { parseForzaPacket } from "./parser";
+import { readScreenReading } from "./screen-reading";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 
 export const forzaParser: TelemetryParser<null> = {
@@ -22,6 +23,7 @@ export const forzaParser: TelemetryParser<null> = {
       TireWearRL: buf.length >= 331 ? buf.readFloatLE(319) : -1, TireWearRR: buf.length >= 331 ? buf.readFloatLE(323) : -1,
       RacePosition: buf.readUInt8(302), WheelOnRumbleStripFL: buf.readInt32LE(116), WheelOnRumbleStripFR: buf.readInt32LE(120),
       WheelOnRumbleStripRL: buf.readInt32LE(124), WheelOnRumbleStripRR: buf.readInt32LE(128),
+      ...readScreenReading(buf),
     };
   },
   primeParserState() {},

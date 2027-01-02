@@ -1,5 +1,5 @@
 import { sceneApis } from "@raceiq/scene-3d/rendering/venue-source";
-import { LOCAL_SCENE_PATH } from "@raceiq/shared/platform/http/local-scene-path";
+import { LOCAL_ONLY_PATH } from "@raceiq/shared/platform/http/local-only-path";
 import { expect, test } from "bun:test";
 import { createWarmSceneryRequest } from "../../ui/replay-scenery-assets";
 import { preloadReplayScenery, takeReplaySceneryPreload } from "../../ui/useReplaySceneryPreload";
@@ -249,8 +249,9 @@ test.each([{ status: 404, failure: "not-found" }, { status: 503, failure: "unava
   },
 );
 
-test("every installed scene and the game folder setting count as local-only routes", () => {
-  for (const api of Object.values(sceneApis)) expect(`${api}/venue?trackId=1`).toMatch(LOCAL_SCENE_PATH);
-  expect("/api/replay/game-installs/lmu").toMatch(LOCAL_SCENE_PATH);
-  expect("/api/laps/48").not.toMatch(LOCAL_SCENE_PATH);
+test("every installed scene, the game folder setting and the standings reader count as local-only routes", () => {
+  for (const api of Object.values(sceneApis)) expect(`${api}/venue?trackId=1`).toMatch(LOCAL_ONLY_PATH);
+  expect("/api/replay/game-installs/lmu").toMatch(LOCAL_ONLY_PATH);
+  expect("/api/live/screen-standings/status?gameId=fm-2023").toMatch(LOCAL_ONLY_PATH);
+  expect("/api/laps/48").not.toMatch(LOCAL_ONLY_PATH);
 });

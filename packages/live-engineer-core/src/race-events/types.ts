@@ -3,11 +3,12 @@ import type { TelemetryAvailableId, TelemetryVariableId } from "@raceiq/shared/t
 import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import type { RaceEngineerEventFamily } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LapTimeSource, RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
-import type { RaceEventContextV1, RaceEventDraftV1, RaceEventValueV1 } from "./contracts";
+import type { RaceEventContextV1, RaceEventDraftV1, RaceEventValueV1, ScreenPenaltyReading } from "./contracts";
 import type { SOURCE_IDS } from "./sources";
 
-export type CalloutSource = "frame" | "gap-trend" | "radar";
+export type CalloutSource = "frame" | "gap-trend" | "radar" | "screen-standings";
 
 const gapVariants = {
   "gap-ahead-closing": {}, "gap-ahead-growing": {},
@@ -39,6 +40,7 @@ export const CALLOUTS = {
   "flag-change": { description: "Calls yellow, blue, green and other flag changes.", family: "FlagsMonitor", source: "frame", variants: { "flag-change": {} } },
   "penalty-issued": { description: "Tells you when you receive a penalty.", family: "Penalties", source: "frame", variants: { "penalty-issued": {} } },
   "track-cut": { description: "Tells you when you cut the track or break track limits, once per lap.", family: "Penalties", source: "frame", variants: { "track-cut": {} } },
+  "standings-penalty": { description: "Tells you when the standings show a new penalty for you or for the car directly ahead or behind.", family: "Penalties", source: "screen-standings", variants: { "standings-penalty": {} } },
   "incident-limit": { description: "Warns when you are close to the incident limit.", family: "Penalties", source: "frame", variants: { "incident-limit-near": {} } },
   "pace-lineup": { description: "Tells you which row and lane to line up in behind the pace car.", family: "FrozenOrderMonitor", source: "frame", variants: { "pace-lineup": {} } },
   "rain-changed": { description: "Calls changes in rain.", family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": {} } },
@@ -79,7 +81,7 @@ export const CALLOUT_AREAS = {
   session: ["position-changed", "race-start", "final-lap", "lap-count", "lap-time", "pace-update", "race-time-remaining", "race-finished", "session-ended"],
   strategy: ["fuel-warning", "fuel-to-finish", "push-now", "pit-lane"],
   "car-health": ["tyre-temperature", "water-temperature", "damage-reported"],
-  "race-control": ["flag-change", "penalty-issued", "track-cut", "incident-limit", "pace-lineup", "drs"],
+  "race-control": ["flag-change", "penalty-issued", "track-cut", "standings-penalty", "incident-limit", "pace-lineup", "drs"],
   conditions: ["rain-changed"],
   opponents: [
     "gap-trend", "battle-ahead", "lap-pace-neighbour", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
@@ -121,6 +123,7 @@ type EventPayloads = DefinePayloads<{
   "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[]; scopedOut?: true; outOfScopeSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
   "track-cut": { "track-cut": { lap: number } };
+  "standings-penalty": { "standings-penalty": { role: ScreenPenaltyReading["role"]; kind: ScreenPenalty["kind"]; seconds: number | null } };
   "incident-limit": { "incident-limit-near": { count: number; limit: number; remaining: number } };
   "pace-lineup": { "pace-lineup": { row: number; lane: "left" | "right" | "single" } };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
@@ -155,11 +158,12 @@ export interface HandlerFrame<Req extends TelemetryVariableId, Opt extends Telem
   resolved<T = unknown>(id: Req | Opt): ResolvedValue<T> | undefined;
 }
 
-/** No `simulator`. `gapTrend` exists only for events whose source is "gap-trend". */
+/** No `simulator`. `gapTrend` and `screenPenalties` exist only for events with that source. */
 export type HandlerContext<E extends CalloutEventId> =
-  Omit<RaceEventContextV1, "simulator" | "gapTrend">
+  Omit<RaceEventContextV1, "simulator" | "gapTrend" | "screenPenalties">
   & { flagSectorScope?: FlagSectorScope }
-  & ((typeof CALLOUTS)[E]["source"] extends "gap-trend" ? Pick<RaceEventContextV1, "gapTrend"> : unknown);
+  & ((typeof CALLOUTS)[E]["source"] extends "gap-trend" ? Pick<RaceEventContextV1, "gapTrend"> : unknown)
+  & ((typeof CALLOUTS)[E]["source"] extends "screen-standings" ? Pick<RaceEventContextV1, "screenPenalties"> : unknown);
 
 /** Type-only view of RaceEventInputV1: same object at runtime. */
 interface HandlerInput<E extends CalloutEventId, Req extends TelemetryVariableId, Opt extends TelemetryVariableId> {

@@ -2,6 +2,7 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { zValidator } from "@hono/zod-validator";
+import { Effect } from "effect";
 import { Hono } from "hono";
 
 import { getGame } from "@raceiq/shared/games/registry";
@@ -19,6 +20,8 @@ import { getMotecTargets } from "@raceiq/backend-core/motec/targets";
 import { initMotecTargets } from "../../games/motec-init";
 import { isSessionIdentityInCatalog } from "../../games/session-identity";
 import { loadStagedMotec, removeStagedMotec, stageMotecArchive } from "@raceiq/backend-core/motec/import-staging";
+import { getOnlineService } from "../../integrations/online";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { ExportZipQuerySchema, IbtCommitSchema, IbtImportTokenSchema, OwnershipSchema } from "./support";
 
 function temporaryDuckDBPath(): string {
@@ -84,6 +87,16 @@ async function readImportUpload(request: { formData(): Promise<FormData> }) {
   return { form, file: file instanceof File ? file : null };
 }
 
+const signedInName = Effect.tryPromise(() => getOnlineService().getState()).pipe(
+  Effect.timeout("3 seconds"),
+  Effect.map(({ connection }) => connection.status === "connected" ? connection.account.displayName : ""),
+  Effect.orElseSucceed(() => ""),
+);
+
+async function exportDriverName(): Promise<string> {
+  return await Effect.runPromise(signedInName) || loadSettings().driverName;
+}
+
 export const transferRoutes = new Hono()
   .get("/api/laps/export-zip", zValidator("query", ExportZipQuerySchema), async (c) => {
     const { ids, sessionIds, opponentLap, opponentRevision } = c.req.valid("query");
@@ -96,7 +109,7 @@ export const transferRoutes = new Hono()
 
     let built: Awaited<ReturnType<typeof buildLapsZip>>;
     try {
-      built = await buildLapsZip([...lapIds], opponentLap && opponentRevision ? { opponentLap, opponentRevision } : undefined);
+      built = await buildLapsZip([...lapIds], opponentLap && opponentRevision ? { opponentLap, opponentRevision } : undefined, await exportDriverName());
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
     }

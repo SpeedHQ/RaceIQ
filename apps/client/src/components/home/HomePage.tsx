@@ -73,8 +73,7 @@ function GameStrip({ response, state, hiddenGames }: { response: DashboardRespon
 }
 
 
-const FASTEST_HEIGHT = 72;
-const SLOWEST_HEIGHT = 22.4;
+const SLOWEST_HEIGHT = 0.31;
 /** Laps slower than this multiple of the fastest share the lowest height, so a pit lap does not flatten the rest. */
 const SLOWEST_SHOWN = 1.15;
 const ALL_NUMBERS_UP_TO = 14;
@@ -86,7 +85,7 @@ function lapHeights(laps: SessionRecap["sparkline"], bestLapSec: number | null):
   return laps.map(({ lapTimeSec }) => {
     if (lapTimeSec <= 0) return SLOWEST_HEIGHT;
     const pace = slowest > fastest ? (slowest - lapTimeSec) / (slowest - fastest) : 1;
-    return SLOWEST_HEIGHT + Math.min(1, Math.max(0, pace)) * (FASTEST_HEIGHT - SLOWEST_HEIGHT);
+    return SLOWEST_HEIGHT + Math.min(1, Math.max(0, pace)) * (1 - SLOWEST_HEIGHT);
   });
 }
 
@@ -109,7 +108,7 @@ function SessionLapsPanel({ latest, state }: { latest: LatestActivity | null; st
         const values = { lap: lap.lapNumber, time: lap.lapTimeSec > 0 ? formatLapTime(lap.lapTimeSec) : NO_VALUE };
         const label = lap.isValid ? m.home_dash_lap_label(values) : m.home_dash_lap_label_invalid(values);
         return <div key={lap.lapId} role="img" aria-label={label} title={label} data-highlight={lap.lapId === recap?.bestLapId || undefined} data-invalid={!lap.isValid || undefined}>
-          <i style={{ height: `${heights[index]}%` }} />
+          <i style={{ "--dash-lap-height": heights[index] } as CSSProperties} />
           <span>{index % numberEvery === 0 ? lap.lapNumber : "\u00a0"}</span>
         </div>;
       })}

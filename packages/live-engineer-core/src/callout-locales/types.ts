@@ -10,6 +10,9 @@ type SideLines = Readonly<Record<TrackSide, string>>;
 export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
+/** Whose penalty the in-game standings show. */
+export type StandingsPenaltyRole = "player" | "ahead" | "behind";
+
 export const FIXED_EVENT_KEYS = [
   "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "track-cut", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
@@ -133,6 +136,8 @@ export interface CalloutLocale {
   multiclassBehind: Variants;
   multiclassFasterBehind: Variants;
   incidentLimit(remaining: string, one: boolean): Variants;
+  /** `amount` is a duration that stands on its own, such as "five seconds". */
+  standingsPenalty: Record<StandingsPenaltyRole, { time(amount: string): Variants; driveThrough: Variants; generic: Variants }>;
   paceLineup: { single(row: string): Variants; left(row: string): Variants; right(row: string): Variants };
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };

@@ -11,7 +11,7 @@ const pit = (overrides: Partial<LivePitData> = {}) => ({
 const pitWindow = (state: AdaptivePitWindow["state"], earliestLap = 4, latestLap = 5) => ({ state, earliestLap, latestLap }) as AdaptivePitWindow;
 const line = (overrides: Partial<RaceLineInput> = {}) => buildRaceLine({
   lap: 3, lapShare: 0.5, race: true, inPit: false, refuels: true, pit: pit(), pitFuelUnit: "tankFraction", plan: racePlan(), planFuel: 0.3,
-  execution: execution(), pitStops: [], window: pitWindow("upcoming"), ...overrides,
+  execution: execution(), pitStops: [], window: pitWindow("upcoming"), tireCliffLaps: null, tireDeadLaps: null, fullTankLaps: null, ...overrides,
 });
 const lastStint = { lap: 7, window: null, execution: execution({ currentPlanStintIndex: 1, stops: [pitStop()], remainingStopLaps: [] }) };
 
@@ -59,6 +59,24 @@ test("without a plan the pit data decides", () => {
   expect(free({ pitInLaps: null, fuelLapsRemaining: null })).toMatchObject({ call: { phase: "unknown" }, fuelLimit: null });
 });
 
+test("without a plan the pit range runs from the tire cliff to the last lap before a tire is dead or the fuel ends", () => {
+  const free = (overrides: Partial<RaceLineInput>, data: Partial<LivePitData> = {}) => line({
+    plan: null, execution: null, window: null, planFuel: null, tireDeadLaps: 12, pit: pit({ pitInLaps: 4, limitedBy: "tires", fuelLapsRemaining: 9, ...data }), ...overrides,
+  });
+  expect(free({})).toMatchObject({ call: { phase: "estimate", laps: 4, window: { from: 6, to: 11 } }, pitBy: 6, windows: [{ from: 6, to: 11 }] });
+  expect(free({ refuels: false }).windows).toEqual([{ from: 6, to: 14 }]);
+  expect(free({}, { raceLapsRemaining: 7 }).windows).toEqual([{ from: 6, to: 8 }]);
+  expect(free({}, { pitInLaps: 0 })).toMatchObject({ call: { phase: "estimate", laps: 8.5 }, pitBy: 11, windows: [{ from: 3, to: 11 }] });
+  expect(free({ tireDeadLaps: 1 }, { pitInLaps: 0 }).call.phase).toBe("due");
+});
+
+test("without a plan the fuel range starts where a full tank reaches the finish", () => {
+  const free = (fullTankLaps: number | null) => line({ plan: null, execution: null, window: null, planFuel: null, fullTankLaps, pit: pit({ pitInLaps: 6, limitedBy: "fuel", raceLapsRemaining: 18 }) });
+  expect(free(15)).toMatchObject({ call: { laps: 6, window: { from: 5, to: 8 } }, pitBy: 8 });
+  expect(free(10).windows).toEqual([]);
+  expect(free(null).windows).toEqual([]);
+});
+
 test("laps to go is the count the race status shows, and the finish mark agrees", () => {
   const { call, finishLap } = line({ plan: null, execution: null, window: null, planFuel: null, pit: pit({ raceLapsRemaining: 3, raceLapsRemainingSource: "laps", pitRequired: false }) });
   expect(call).toEqual({ phase: "last", laps: 3 });
@@ -82,6 +100,11 @@ test("a long race keeps every stop in order", () => {
   const result = line({ plan, execution: execution({ remainingStopLaps: [24, 48, 72, 96] }) });
   expect(result.stops.map(({ lap, state }) => [lap, state])).toEqual([[24, "next"], [48, "later"], [72, "later"], [96, "later"]]);
   expect(result.end).toBe(121);
+});
+
+test("the tire limits are where the first tire reaches each threshold, and the current lap once it has", () => {
+  expect(line({ tireCliffLaps: 2, tireDeadLaps: 4.6 }).tireLimits).toEqual([{ kind: "cliff", position: 5.5, lap: 5 }, { kind: "dead", position: 8.1, lap: 8 }]);
+  expect(line({ tireCliffLaps: 0, tireDeadLaps: null }).tireLimits).toEqual([{ kind: "cliff", position: 3.5, lap: 3 }]);
 });
 
 test("crowded labels use the second row, then only the next stop keeps its label", () => {

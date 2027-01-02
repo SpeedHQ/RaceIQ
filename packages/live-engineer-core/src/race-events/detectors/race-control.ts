@@ -1,6 +1,8 @@
 import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
+import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { enumCode } from "../common";
+import type { RaceEventContextV1, ScreenPenaltyReading } from "../contracts";
 import { IRSDK_FLAGS } from "../status";
 import { defineHandler, type Emit, type HandlerContext, type HandlerFrame, type Payload } from "../types";
 
@@ -43,6 +45,76 @@ export const penaltyIssuedFromCount = defineHandler({
     state.previous = current;
     if (!finite(current) || !finite(previous) || current <= previous) return;
     emit("penalty-issued", { previous, count: current }, ["race.penalties"]);
+  },
+});
+
+interface CalledPenalty { carKey: string | null; position: number; penalty: ScreenPenalty }
+/** `player` is undefined until the first reading: a penalty that is already there when reading starts is not news. */
+interface StandingsPenaltyState { player: ScreenPenalty | null | undefined; cars: CalledPenalty[]; playerPosition?: number }
+
+/** A distance counts down while it is served, so only its appearance is news. */
+const isNewPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): boolean =>
+  called?.kind !== shown.kind || (called.kind === "time" && shown.kind === "time" && shown.seconds > called.seconds);
+
+/** The screen shows the total of all time penalties. */
+const addedPenalty = (called: ScreenPenalty | null, shown: ScreenPenalty): ScreenPenalty =>
+  called?.kind === "time" && shown.kind === "time" ? { ...shown, seconds: Math.round((shown.seconds - called.seconds) * 1000) / 1000 } : shown;
+
+/** Overtaking swaps places with the player, so a car without a known name or number is followed by its place. */
+const followOvertake = (state: StandingsPenaltyState, position: unknown): void => {
+  if (!finite(position)) return;
+  const previous = state.playerPosition;
+  state.playerPosition = position;
+  if (previous === undefined || Math.abs(position - previous) !== 1) return;
+  for (const car of state.cars) if (car.position === position) car.position = previous;
+};
+
+const CAR_NUMBER = /^\d+$/;
+/** A name can be read differently later. A car number is only used once confirmed, so another number is another car. */
+const isRespelled = (called: CalledPenalty, { carKey, position, penalty }: ScreenPenaltyReading): boolean =>
+  called.position === position && !CAR_NUMBER.test(carKey ?? "") && penalty !== null && !isNewPenalty(called.penalty, penalty) && !isNewPenalty(penalty, called.penalty);
+
+const calledCar = (cars: readonly CalledPenalty[], reading: ScreenPenaltyReading): CalledPenalty | undefined => {
+  const { carKey, position } = reading;
+  return cars.find((car) => carKey !== null && car.carKey === carKey) ??
+    cars.find((car) => car.position === position && (carKey === null || car.carKey === null)) ??
+    cars.find((car) => isRespelled(car, reading));
+};
+
+/** Remembers what is shown and returns what the driver has not heard yet: what was added for them, the total for another car. */
+const rememberPenalty = (state: StandingsPenaltyState, reading: ScreenPenaltyReading): ScreenPenalty | null => {
+  const { role, carKey, position, penalty } = reading;
+  if (role === "player") {
+    const called = state.player;
+    state.player = penalty;
+    return called !== undefined && penalty !== null && isNewPenalty(called, penalty) ? addedPenalty(called, penalty) : null;
+  }
+  const called = calledCar(state.cars, reading);
+  if (penalty === null) {
+    state.cars = state.cars.filter((car) => car !== called);
+    return null;
+  }
+  if (!called) {
+    state.cars.push({ carKey, position, penalty });
+    return penalty;
+  }
+  const isNew = isNewPenalty(called.penalty, penalty);
+  Object.assign(called, { carKey: carKey ?? called.carKey, position, penalty });
+  return isNew ? penalty : null;
+};
+
+export const standingsPenaltyFromScreen = defineHandler({
+  event: "standings-penalty", method: "new penalty on the in-game standings read from the screen",
+  requires: ["race.race-position"], readiness: [], optional: [], source: "screen-standings",
+  emits: ["standings-penalty"],
+  createState: (): StandingsPenaltyState => ({ player: undefined, cars: [] }),
+  run({ frame, context }, state, emit) {
+    followOvertake(state, frame.ok("race.race-position"));
+    for (const reading of context.screenPenalties ?? []) {
+      const penalty = rememberPenalty(state, reading);
+      if (penalty === null) continue;
+      emit("standings-penalty", { role: reading.role, kind: penalty.kind, seconds: penalty.kind === "time" ? penalty.seconds : null }, ["race.race-position"]);
+    }
   },
 });
 
@@ -157,6 +229,72 @@ export const trackCutOnInvalidLap = defineHandler({
     if (sessionTimeMs - state.invalidSinceMs < TRACK_CUT_SETTLE_MS) return;
     state.clean = false;
     emit("track-cut", { lap }, ["timing.current-lap-valid", "timing.lap-number"]);
+  },
+});
+
+/** About half a car's width plus the error of the track data, so that a wide line over a kerb is not a cut. */
+const TRACK_EDGE_MARGIN_M = 1.5;
+/** The edges have single wrong points. */
+const TRACK_EDGE_SETTLE_MS = 300;
+
+/** A recorded Forza pit visit kept the car outside the edges for 36 seconds; real cuts took up to 9. */
+const PIT_VISIT_MIN_MS = 10_000;
+
+interface TrackEdgeState {
+  lap?: unknown;
+  reported: boolean;
+  wasOnTrack: boolean;
+  outsideSinceMs?: number;
+  /** A cut on a track without a known pit lane, which may still turn out to be a pit visit. */
+  held?: { lap: number; sinceMs: number };
+}
+type TrackEdgeContext = Pick<RaceEventContextV1, "outsideTrackM" | "pitLane" | "pit" | "formation">;
+
+const isOutsideTrack = ({ outsideTrackM = 0, pit, formation }: TrackEdgeContext): boolean =>
+  outsideTrackM > TRACK_EDGE_MARGIN_M && !pit && !formation;
+
+/** Returns the lap of a held cut once the car is back soon enough for it not to be a pit visit. */
+const returnToTrack = (state: TrackEdgeState, sessionTimeMs: number): number | null => {
+  const { held } = state;
+  state.held = undefined;
+  state.wasOnTrack = true;
+  if (!held || sessionTimeMs - held.sinceMs >= PIT_VISIT_MIN_MS) return null;
+  if (held.lap === state.lap) state.reported = true;
+  return held.lap;
+};
+
+/** Returns the lap of a cut that cannot be the way into the pits. */
+const stayOutside = (state: TrackEdgeState, pitLane: TrackEdgeContext["pitLane"], sessionTimeMs: number): number | null => {
+  state.outsideSinceMs ??= sessionTimeMs;
+  if (pitLane === "near") state.wasOnTrack = false;
+  const isSettled = sessionTimeMs - state.outsideSinceMs >= TRACK_EDGE_SETTLE_MS;
+  if (!isSettled || !state.wasOnTrack || state.reported || !finite(state.lap)) return null;
+  if (pitLane === undefined) {
+    state.held ??= { lap: state.lap, sinceMs: state.outsideSinceMs };
+    return null;
+  }
+  state.reported = true;
+  state.wasOnTrack = false;
+  return state.lap;
+};
+
+export const trackCutFromTrackEdges = defineHandler({
+  event: "track-cut", method: "car centre stays outside the mapped track edges, once per lap",
+  requires: ["motion.position-x", "motion.position-z", "timing.lap-number"], readiness: [], optional: [], gate: "any",
+  emits: ["track-cut"],
+  createState: (): TrackEdgeState => ({ reported: false, wasOnTrack: false }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const lap = frame.ok("timing.lap-number");
+    const hasPosition = finite(frame.ok("motion.position-x")) && finite(frame.ok("motion.position-z"));
+    if (lap !== state.lap) Object.assign(state, { lap, reported: false });
+    if (context.pit || context.formation) state.held = undefined;
+    let cutLap: number | null = null;
+    if (hasPosition && isOutsideTrack(context)) cutLap = stayOutside(state, context.pitLane, sessionTimeMs);
+    else {
+      state.outsideSinceMs = undefined;
+      if (context.outsideTrackM === 0) cutLap = returnToTrack(state, sessionTimeMs);
+    }
+    if (cutLap !== null) emit("track-cut", { lap: cutLap }, ["motion.position-x", "motion.position-z", "timing.lap-number"]);
   },
 });
 

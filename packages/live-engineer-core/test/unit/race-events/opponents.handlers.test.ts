@@ -40,6 +40,7 @@ const GAP_EVIDENCE: Record<string, readonly string[]> = {
   iracing: ["timing.competitor.relative-gap"],
   "f1-2025": ["timing.competitor.gap-to-ahead"],
   lmu: ["timing.gap.car-ahead", "timing.gap.car-behind"],
+  "fm-2023": ["race.race-position"],
 };
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"];
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"];
@@ -59,7 +60,7 @@ const anonymousNeighbourGames: readonly GameId[] = ["ac-evo", "lmu"];
 
 const RACE_BASE: Values = {
   "session.session-type": "race", "session.session-state": 5, "race.pit-status": "out", "race.on-pit-road": false,
-  "race.flag-status": "green", "race.safety-car-status": 0, "session.session-flags": 0x4, "motion.speed": 50, "timing.lap-fraction": 0,
+  "race.flag-status": "green", "race.safety-car-status": 0, "session.session-flags": 0x4, "motion.speed": 50, "timing.lap-fraction": 0, "race.race-position": 5,
 };
 const patch = (base: Values, over: Values): Values => {
   const merged: Values = { ...base, ...over };
@@ -109,10 +110,14 @@ const TIMING_UNKNOWN_SESSION: Closer = { name: "session type is unknown", values
 const TIMING_NOT_RACE: Closer = { name: "the session is not a race", values: { "session.session-type": "qualifying" } };
 const timingClosers = (game: GameId): Closer[] => [
   ...TIMING_COMMON,
-  ...(game === "ac-evo" ? [] : [TIMING_UNKNOWN_SESSION, TIMING_NOT_RACE]),
+  ...(game === "ac-evo" || game === "fm-2023" ? [] : [TIMING_UNKNOWN_SESSION, TIMING_NOT_RACE]),
   ...TIMING_CLOSERS[game]!,
 ];
 const TIMING_CLOSERS: Record<string, Closer[]> = {
+  "fm-2023": [
+    { name: "race position is missing", values: { "race.race-position": undefined } },
+    { name: "the player is in the pits", context: { pit: true } },
+  ],
   acc: [
     { name: "session state is not 5", values: { "session.session-state": 4 } },
     { name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } },
@@ -694,7 +699,7 @@ describe("opponents area: cells", () => {
       "ams2:driver-changed", "ams2:gap-trend", "ams2:hazard", "ams2:heavy-traffic-ahead", "ams2:incident", "ams2:multiclass-traffic",
       "ams2:opponent-lap-completed", "ams2:risky-driver-near",
       "f1-2025:driver-changed",
-      "fm-2023:battle-ahead", "fm-2023:driver-changed", "fm-2023:gap-trend", "fm-2023:hazard", "fm-2023:heavy-traffic-ahead", "fm-2023:incident", "fm-2023:risky-driver-near",
+      "fm-2023:battle-ahead", "fm-2023:driver-changed", "fm-2023:hazard", "fm-2023:heavy-traffic-ahead", "fm-2023:incident", "fm-2023:risky-driver-near",
       "gt7:battle-ahead", "gt7:driver-changed", "gt7:gap-trend", "gt7:hazard", "gt7:heavy-traffic-ahead", "gt7:incident", "gt7:multiclass-traffic",
       "gt7:opponent-lap-completed", "gt7:proximity-spotter", "gt7:risky-driver-near",
       "iracing:driver-changed",

@@ -1,6 +1,6 @@
-import { renderWithQueries, screen, within } from "@raceiq/test-dom";
+import { answerRequests, renderWithQueries, screen, within } from "@raceiq/test-dom";
 import type { ReactNode } from "react";
-import { expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import { GameRouteProvider } from "@raceiq/client-platform/stores/game";
 import type { LapMeta, ProcessingMetadata, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
@@ -17,6 +17,8 @@ const createdAt = "2026-11-11T12:00:00Z";
 const session = (id: number, processing: ProcessingMetadata) => ({ id, createdAt, carId: "car", trackId: "track", gameId: "lmu", lapCount: 1, bestLapTime: 90, processing }) as SessionMeta;
 const lap = (id: number, processing: ProcessingMetadata) => ({ id, sessionId: 1, lapNumber: id, lapTime: 90 + id, isValid: true, createdAt, carId: "car", trackId: "track", processing }) as LapMeta;
 const noop = () => undefined;
+
+afterEach(() => mock.restore());
 
 function open(content: ReactNode) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
@@ -56,6 +58,7 @@ test("a session opens and can be analysed only once its processing is ready", as
 
 test("a lap can be replayed only once its processing is ready", () => {
   const names = Object.keys(STATES);
+  answerRequests({ "GET /api/sessions/1/result": { sessionType: "race", classification: "unknown", events: [] } });
   open(<SessionLapTable session={session(1, STATES.ready!)} laps={names.map((name, index) => lap(index + 1, STATES[name]!))} {...lapTable()} />);
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole<HTMLButtonElement>("button", { name: "Replay" }).disabled)).toEqual([false, true, true, true]);

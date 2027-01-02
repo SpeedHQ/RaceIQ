@@ -4,6 +4,7 @@ const JOURNEYS: Record<string, string> = {
   "apps/e2e/tests/seeded/dash/replay.spec.ts": "Watch live data on a dashboard",
   "apps/e2e/tests/seeded/driver/profile.spec.ts": "Read a driver profile",
   "apps/e2e/tests/seeded/live/race-engineer-answers.spec.ts": "Ask the Race Engineer a question",
+  "apps/e2e/tests/seeded/live/screen-standings.spec.ts": "Read the standings board from the screen",
   "apps/e2e/tests/seeded/routes/health.spec.ts": "Open every page of a game",
   "apps/e2e/tests/tunes/ac-evo.spec.ts": "Create, edit and delete a setup",
   "apps/e2e/tests/tunes/experiments.spec.ts": "Open an experiment started from a setup",

@@ -93,12 +93,18 @@ export function LogbookColumns({ picker, detail, children }: { picker: ReactNode
   );
 }
 
-/** The selected car or track: its name, its picture in the space left over, and its numbers at the bottom. */
-export function DetailCard({ title, facts, picture, children }: { title: string; facts: ReactNode; picture: ReactNode; children: ReactNode }) {
+/** The selected car or track: its name and actions, its lead number, its picture in the space left over, and the rest at the bottom. */
+export function DetailCard({ title, facts, actions, lead, picture, children }: { title: string; facts: ReactNode; actions?: ReactNode; lead?: ReactNode; picture: ReactNode; children: ReactNode }) {
   return (
     <section data-testid="logbook-detail" className="flex min-w-0 flex-col rounded-app-card bg-app-card px-7 pt-[26px] pb-7 @max-[585px]/workspace:px-[22px] @min-[980px]/workspace:sticky @min-[980px]/workspace:top-[14px] @min-[980px]/workspace:h-[calc(100cqh-98px)] @min-[980px]/workspace:overflow-y-auto">
-      <h2 className="mb-1 text-logbook-title leading-[1.1] font-semibold tracking-logbook-title @max-[585px]/workspace:text-logbook-title-compact">{title}</h2>
-      {facts}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <h2 className="mb-1 text-logbook-title leading-[1.1] font-semibold tracking-logbook-title @max-[585px]/workspace:text-logbook-title-compact">{title}</h2>
+          {facts}
+        </div>
+        {actions}
+      </div>
+      {lead && <div className="mt-5">{lead}</div>}
       {picture && <div className="relative my-5 h-[clamp(200px,52cqw,360px)] shrink-0 @min-[980px]/workspace:h-auto @min-[980px]/workspace:min-h-40 @min-[980px]/workspace:flex-1">{picture}</div>}
       <div className="mt-auto">{children}</div>
     </section>
@@ -135,7 +141,7 @@ export function ActionLink({ to, main, children }: { to: string; main?: boolean;
 }
 
 export function ActionRow({ children }: { children: ReactNode }) {
-  return <div className="mt-[18px] flex flex-wrap gap-[10px]">{children}</div>;
+  return <div className="flex flex-wrap gap-[10px]">{children}</div>;
 }
 
 export function BigFigure({ children }: { children: string }) {

@@ -13,7 +13,7 @@ import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { AutoPlanStatusText, PitCallCard, PitEstimate, RacePlanControls, RaceTimelineCard, StrategyDetails, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { AutoPlanStatusText, PitCallCard, PitEstimate, RacePlanControls, RaceTimelineCard, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { m } from "@raceiq/client-platform/messages";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
@@ -625,7 +625,6 @@ function LiveCards({ view, pit, snapshot = null }: { view: LiveTelemetryView; pi
       <PitCallCard view={view} pit={pit} />
       <RaceTimelineCard view={view} pit={pit} />
     </div>
-    <StrategyDetails view={view} pit={pit} />
   </div>;
 }
 

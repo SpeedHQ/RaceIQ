@@ -7,6 +7,7 @@ import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import { DEFAULT_SCREEN_STANDINGS_SETTINGS, ScreenStandingsSettingsSchema } from "@raceiq/shared/telemetry/live/screen-standings";
 import { radioCalloutsForGame, type RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
@@ -104,6 +105,7 @@ const AppSettingsSchema = z.object({
   // An empty provider uses the AI Chat provider and model.
   paintShopProvider: AiProviderSchema.default(""),
   paintShopModel: z.string().default(""),
+  screenStandings: ScreenStandingsSettingsSchema.default(DEFAULT_SCREEN_STANDINGS_SETTINGS),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render
@@ -426,8 +428,16 @@ export function setCommunityTunesSyncState(version: string): void {
   saveSettings(s);
 }
 
+/** A client sends only what it changes, and a default would reset the rest. */
+const partialScreenStandingsGame = ScreenStandingsSettingsSchema.shape["fm-2023"].unwrap().extend({
+  enabled: z.boolean(),
+  region: ScreenStandingsSettingsSchema.shape["fm-2023"].unwrap().shape.region.unwrap(),
+}).partial();
+const PartialScreenStandingsSchema = z.object({ "fm-2023": partialScreenStandingsGame, "ac-evo": partialScreenStandingsGame }).partial();
+export type PartialScreenStandings = z.infer<typeof PartialScreenStandingsSchema>;
+
 /**
  * Schema for partial updates from the API. The server sets `setupVersion` itself. Overlay fields are omitted (and so stripped):
  * only /api/overlays/active-layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ setupVersion: true, overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ setupVersion: true, overlayLayout: true, overlayPresets: true, overlayActiveLayouts: true, overlayLastGameId: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional(), screenStandings: PartialScreenStandingsSchema.optional() });

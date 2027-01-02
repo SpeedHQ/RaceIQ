@@ -1,3 +1,4 @@
+import type { ScreenStandingsSettings } from "../../telemetry/live/screen-standings";
 import type { LiveEngineerCalloutLanguage, LiveEngineerCalloutLanguageSetting } from "../i18n/callout-languages";
 import type { GameId } from "../../games/ids";
 import type { FlagCalloutMode } from "../../racing/flag-sector-scope";
@@ -69,6 +70,8 @@ export interface DisplaySettings {
   /** Empty uses the AI Chat provider and model. */
   paintShopProvider: AiProvider | "";
   paintShopModel: string;
+  /** Reading the in-game standings board from the screen, for each game. */
+  screenStandings: ScreenStandingsSettings;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */

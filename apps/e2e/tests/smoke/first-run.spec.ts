@@ -26,8 +26,12 @@ test("a new driver finishes the setup wizard and reaches the home page while the
     await page.goto(server.baseURL, { waitUntil: "domcontentloaded" });
 
     await page.getByRole("button", { name: "Get Started" }).click({ timeout: 30_000 });
-    await page.getByRole("button", { name: /^Stay offline/ }).click();
-    await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
+    const stayOffline = page.getByRole("button", { name: /^Stay offline/ });
+    const protection = page.getByRole("group", { name: "Password protection", exact: true });
+    // Release builds have RaceIQ Online off, so their wizard starts at password protection.
+    await expect(stayOffline.or(protection)).toBeVisible();
+    if (await stayOffline.isVisible()) await stayOffline.click();
+    await protection.getByRole("button", { name: "Continue without a password" }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Driver name").fill("Smoke Driver");
     let gamesChosen = false;

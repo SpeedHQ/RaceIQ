@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `c7e171a6393e75e64194f21b34887588406ba2fdfd915e77d48eb8ff6fb1e271`
-- Content SHA-256: `f0f4894e7d3ea190603a5d077408c28a9b6ef41f259834e20c470306bfe41656`
+- Content SHA-256: `a45a63c0127680e7b353d9d134cfd89b45c001d52947c85f964720cccbe23762`
 
 ## Coverage
 
@@ -151,6 +151,7 @@
 | `diagnostics.regen-kw` | Regen Kw | number | mass × length^2 × time^-3 | kW | scalar |  |  |  |
 | `diagnostics.result-reason` | Result Reason | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.result-source` | Result Source | number | unit:unitless | unitless | scalar |  |  |  |
+| `diagnostics.screen-total-laps` | Screen Total Laps | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.sim-build-target` | Build Target | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.sim-build-type` | Build Type | string | dimensionless | text | scalar |  |  |  |
 | `diagnostics.sim-build-version` | Simulator build version | string | dimensionless | text | scalar |  |  |  |
@@ -550,6 +551,7 @@
 | `race.safety-car-status` | Safety Car Status | number | dimensionless | count | scalar |  |  |  |
 | `race.safety-car-status-updated-at` | Safety Car Status Updated At | number | dimensionless | count | scalar |  |  |  |
 | `race.scheduled-stops` | Scheduled Stops | number | dimensionless | count | scalar |  |  |  |
+| `race.screen-penalty` | Screen Penalty | number | unit:unitless | unitless | scalar |  |  |  |
 | `race.sector-flags` | Sector Flags | structured | dimensionless | code | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.caution-flags` | Results Num Caution Flags | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |
 | `race.session-summary.caution-laps` | Results Num Caution Laps | structured | dimensionless | count | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:number |  |
@@ -796,6 +798,7 @@
 | `timing.predicted-lap-time` | Predicted lap time | number | time | s | scalar |  |  |  |
 | `timing.replay-session-time` | Replay Session Time | number | time | s | scalar |  |  |  |
 | `timing.scoring-current-elapsed-time` | Scoring Current Elapsed Time | number | time | s | scalar |  |  |  |
+| `timing.screen-practice-time-left-s` | Screen Practice Time Left S | number | time | s | scalar |  |  |  |
 | `timing.sector.best-times` | Best sector times | number | time | s | variable:0-* | source-order |  |  |
 | `timing.sector.competitor-best.s1` | Competitor best S1 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.sector.competitor-best.s2` | Competitor best S2 | structured | time | s | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
@@ -875,6 +878,7 @@
 | `tires.rear-tire-sets-used` | Rear Tire Sets Used | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.right-tire-sets-available` | Right Tire Sets Available | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.right-tire-sets-used` | Right Tire Sets Used | number | unit:unitless | unitless | scalar |  |  |  |
+| `tires.screen-tire-compound` | Screen Tire Compound | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.slip-vibrations` | Slip Vibrations | number | dimensionless | ratio | scalar |  |  |  |
 | `tires.surface-rumble` | Surface rumble | number | unit:unitless | unitless | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.temp-cl` | Temp CL | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |

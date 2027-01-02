@@ -8,7 +8,7 @@ import { withDatabaseTransaction, withDatabaseWrite } from "@raceiq/db/write-coo
 import type { OnlineWorkerPort } from "@raceiq/online/server/worker-protocol";
 
 export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
-type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; callbackOrigin: string; mayClaimOwner: boolean; revision: number; expiresAt: number; complete?: boolean; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
+type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; callbackOrigin: string; mayClaimOwner: boolean; revision: number; expiresAt: number; complete?: boolean; userId?: string; desktop?: boolean; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
 const FLOW_SECONDS = 10 * 60;
 const MAX_DISCORD_ATTEMPTS = 256;
 
@@ -217,7 +217,7 @@ export class DashboardAuth {
   }
   /** `local` means the request was proven to come from this PC. */
   // fallow-ignore-next-line unused-class-member -- auth-routes.ts calls this through getDashboardAuth()
-  async beginDiscordSignIn(input: { callbackUrl: string; flow: string; origin: string; request: Request; local?: boolean; language?: string }) {
+  async beginDiscordSignIn(input: { callbackUrl: string; flow: string; origin: string; request: Request; local?: boolean; desktop?: boolean; language?: string }) {
     const row = await this.read();
     await this.refreshDiscordOwner();
     if (this.envPassword) throw new AccessError("environment_override", 409);
@@ -229,7 +229,7 @@ export class DashboardAuth {
     for (const [id, item] of this.discordAttempts) if (item.expiresAt <= now) this.discordAttempts.delete(id);
     if (this.discordAttempts.size >= MAX_DISCORD_ATTEMPTS) throw new AccessError("try_later", 429);
     const attemptId = randomBytes(32).toString("hex"), callbackId = randomBytes(32).toString("hex");
-    const attempt: DiscordAttempt = { id: attemptId, callbackId, flow: input.flow, origin: input.origin, callbackOrigin: new URL(input.callbackUrl).origin, mayClaimOwner, revision: row.revision, expiresAt: now + FLOW_SECONDS * 1000, language: input.language, sessionHash: passwordSession?.sessionHash, csrf: passwordSession?.csrf };
+    const attempt: DiscordAttempt = { id: attemptId, callbackId, flow: input.flow, origin: input.origin, callbackOrigin: new URL(input.callbackUrl).origin, mayClaimOwner, revision: row.revision, expiresAt: now + FLOW_SECONDS * 1000, desktop: input.desktop, language: input.language, sessionHash: passwordSession?.sessionHash, csrf: passwordSession?.csrf };
     this.discordAttempts.set(attemptId, attempt);
     try {
       const result = await this.online.beginDashboardSignIn({ callbackUrl: `${input.callbackUrl}?flow=${callbackId}` });
