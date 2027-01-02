@@ -58,7 +58,6 @@ const CENTER_CLUSTER: readonly RaceLayoutPlacement[] = [
   { widget: "fuel", enabled: true, x: 2640, y: 1840, width: 400, height: 320, opacity: 1 },
   { widget: "pitwindow", enabled: true, x: 2200, y: 1972, width: 440, height: 188, opacity: 1 },
   { widget: "trackmap", enabled: true, x: 1240, y: 1100, width: 420, height: 420, opacity: 1, mapZoom: "proximity" },
-  { widget: "damage", enabled: true, x: 3540, y: 1840, width: 300, height: 320, opacity: 1 },
   RADAR,
 ];
 
@@ -102,6 +101,7 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
   "ac-evo": [
     ...CENTER_CLUSTER,
     { widget: "racetimeline", enabled: true, x: 1270, y: 324, width: 1296, height: 83, opacity: 1 },
+    { widget: "damage", enabled: true, x: 3540, y: 1840, width: 300, height: 320, opacity: 1 },
     { widget: "pace", enabled: true, x: 3040, y: 1840, width: 500, height: 320, opacity: 1 },
     { widget: "trackmap", enabled: true, x: 0, y: 0, width: 380, height: 380, opacity: 1 },
     ...MENU.map((menu) => ({ ...menu, y: 2104, height: 56 })),
@@ -130,7 +130,8 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
   ],
   lmu: [
     ...CENTER_CLUSTER,
-    { widget: "ers", enabled: true, x: 3040, y: 2050, width: 500, height: 110, opacity: 1 },
+    { widget: "damage", enabled: true, x: 2360, y: 1520, width: 280, height: 264, opacity: 1 },
+    { widget: "ers", enabled: true, x: 760, y: 1520, width: 280, height: 96, opacity: 1 },
     { widget: "racetimeline", enabled: true, x: 1272, y: 240, width: 1296, height: 83, opacity: 1 },
     { widget: "trackmap", enabled: true, x: 0, y: 890, width: 380, height: 380, opacity: 1 },
     // The multi-function display of the game is at the bottom left.

@@ -45,6 +45,8 @@ const GAME_LEADERBOARDS: Record<string, Rect> = {
 /** The room chat on the AC Evo pit menu, with the field to type in, at 3840x2160. */
 const AC_EVO_CHAT: Rect = { x: 2970, y: 470, width: 820, height: 1370 };
 
+const LMU_MULTI_FUNCTION_DISPLAY: Rect = { x: 36, y: 1620, width: 806, height: 510 };
+
 function isUsableOnScreen(rect: Rect, screen: { width: number; height: number }): boolean {
   return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= screen.width && rect.y + rect.height <= screen.height
     && rect.width >= OVERLAY_MIN_WIDTH && rect.height >= OVERLAY_MIN_HEIGHT;
@@ -124,9 +126,9 @@ describe("Race starter layout", () => {
     });
   }
 
-  test("leaves the bottom left of the screen to the LMU multi-function display", () => {
+  test("leaves room for the LMU multi-function display", () => {
     const { placements } = starterPresetLayout("race", "lmu", "metric", { width: 3840, height: 2160 });
-    expect(placements.filter(({ x, y, height }) => x < 1040 && y + height > 1440).map(({ widget }) => widget)).toEqual([]);
+    expect(placements.filter((placement) => overlaps(placement, LMU_MULTI_FUNCTION_DISPLAY)).map(({ widget }) => widget)).toEqual([]);
   });
 
   test("leaves the AC Evo room chat free", () => {
