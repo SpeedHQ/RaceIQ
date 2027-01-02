@@ -40,10 +40,10 @@ const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
 const NEW_REGION = { x: 0.1, y: 0.2, width: 0.18, height: 0.27 };
 const LABELS = { help: "Help", testing: "Testing", testEmpty: "Empty", testError: "Test error", reset: "Reset", cancel: "Cancel", save: "Save", saveError: "Save error" };
 
-type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer">;
-const row = ({ gapColor = null, offLap = null, isPlayer = null, ...cells }: Cells): ScreenRow => {
+type Cells = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "inPit" | "isPlayer">;
+const row = ({ gapColor = null, offLap = null, inPit = null, isPlayer = null, ...cells }: Cells): ScreenRow => {
   const read = (text: string | undefined) => text === undefined ? null : { text, confidence: 0.95 };
-  return { position: read(cells.position), name: read(cells.name), gap: read(cells.gap), carNumber: read(cells.carNumber), penalty: read(cells.penalty), pitStops: read(cells.pitStops), gapColor, offLap, isPlayer };
+  return { position: read(cells.position), name: read(cells.name), gap: read(cells.gap), carNumber: read(cells.carNumber), penalty: read(cells.penalty), pitStops: read(cells.pitStops), gapColor, offLap, inPit, isPlayer };
 };
 
 const forzaBoard = (gapAhead = "+0.1"): ScreenRow[] => [
@@ -157,6 +157,13 @@ test("the engineer knows the stops made in Forza, and says nothing about them in
   const evo = await race("ac-evo", 4);
   await evo.watch(acEvoBoard, acEvoBoard, acEvoBoard);
   expect(evo.ask("next").data).not.toHaveProperty("pitStops");
+});
+
+test("the engineer knows which cars the AC Evo board shows in the pits", async () => {
+  const { watch, ask } = await race("ac-evo", 4);
+  const board = acEvoBoard.map((entry, index) => ({ ...entry, inPit: index === 1 }));
+  await watch(board, board, board);
+  expect([ask("next").data.inPit, ask("behind").data.inPit]).toEqual([true, false]);
 });
 
 test("the lap counter and the tire letter on screen give Forza a race length and a compound", async () => {

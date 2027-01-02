@@ -16,9 +16,9 @@ const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
 const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
 const cell = (text: string | null, confidence = 0.95) => text === null ? null : { text, confidence };
 
-type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer"> & { confidence?: number };
-const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, pitStops = null, gapColor = null, offLap = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
-  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), pitStops: cell(pitStops), gapColor, offLap, isPlayer,
+type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "inPit" | "isPlayer"> & { confidence?: number };
+const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, pitStops = null, gapColor = null, offLap = null, inPit = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
+  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), pitStops: cell(pitStops), gapColor, offLap, inPit, isPlayer,
 });
 
 const forza = (ahead: RowText = {}, behind: RowText = {}): ScreenRow[] => [
@@ -68,8 +68,8 @@ describe("Forza board", () => {
     expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
       gameId: "fm-2023", playerPosition: 9, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
-        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
+        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
+        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
       ],
     });
   });
@@ -314,6 +314,16 @@ describe("Forza board", () => {
 });
 
 describe("AC Evo board", () => {
+  test("says which cars are in the pits, and not for a new car in that place", () => {
+    const { feed } = board("ac-evo", 4);
+    const read = acEvo({ 1: { inPit: true }, 3: { inPit: false } });
+    const pits = (standings: ReturnType<typeof feed>) => standings!.cars.map(({ position, inPit }) => [position, inPit]);
+    expect(pits(feed(read, read))).toEqual([[3, true], [5, false], [6, null], [12, null]]);
+    expect(pits(feed(acEvo(), acEvo()))[0]).toEqual([3, true]);
+    const replaced = acEvo({ 1: { carNumber: "99" } });
+    expect(pits(feed(replaced, replaced))[0]).toEqual([3, null]);
+  });
+
   test("gives race neighbours and traffic with its penalty", () => {
     const { cars } = board("ac-evo", 4).feed(acEvo(), acEvo(), acEvo())!;
     expect(cars.map(({ position, side, gapS, offLap }) => [position, side, gapS, offLap])).toEqual([[3, "ahead", 0.3, false], [5, "behind", 10.1, false], [6, "behind", 14, false], [12, "ahead", 16.6, true]]);

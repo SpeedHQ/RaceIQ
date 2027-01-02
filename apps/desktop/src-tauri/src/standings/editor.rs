@@ -81,7 +81,7 @@ struct Grab {
     start: PixelRect,
 }
 
-/// Position, name, gap, penalty and pit stops.
+/// Position, name, gap, penalty and pit stops, or `P` for a car in the pits.
 type RowText = [String; 5];
 
 enum TestResult {
@@ -679,7 +679,11 @@ fn row_texts(rows: Vec<Row>) -> Vec<RowText> {
                 text(row.name),
                 text(row.gap),
                 text(row.penalty),
-                text(row.pit_stops),
+                if row.in_pit == Some(true) {
+                    "P".into()
+                } else {
+                    text(row.pit_stops)
+                },
             ]
         })
         .filter(|row| row.iter().any(|text| !text.is_empty()))

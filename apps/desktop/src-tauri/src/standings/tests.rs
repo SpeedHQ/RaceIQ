@@ -1,6 +1,6 @@
 use super::board_box::BoxLimits;
 use super::client::{Client, EditRequest};
-use super::colors::{gap_color, red_box, without_crown, GapColor};
+use super::colors::{gap_color, has_pit_box, red_box, without_crown, GapColor};
 use super::edit_window::{EditWindow, Events};
 use super::editor::{EditorEvent, Reply};
 use super::layout::{Areas, Board, Cell, Game, HudPart, PixelRect, Region, Size};
@@ -107,6 +107,7 @@ fn recognizes_every_character_of_both_boards() {
                     text(&row.penalty),
                     text(&row.pit_stops),
                     row.off_lap,
+                    row.in_pit,
                     row.is_player,
                 ])
             })
@@ -124,6 +125,7 @@ fn recognizes_every_character_of_both_boards() {
                 null,
                 "0",
                 null,
+                null,
                 false
             ]),
             json!([
@@ -135,9 +137,21 @@ fn recognizes_every_character_of_both_boards() {
                 "+4.00",
                 "0",
                 null,
+                null,
                 false
             ]),
-            json!(["9", "Test Driver", null, null, null, null, "0", null, true]),
+            json!([
+                "9",
+                "Test Driver",
+                null,
+                null,
+                null,
+                null,
+                "0",
+                null,
+                null,
+                true
+            ]),
             json!([
                 "10",
                 "slowtyre77",
@@ -146,6 +160,7 @@ fn recognizes_every_character_of_both_boards() {
                 null,
                 "0.009 MI",
                 "0",
+                null,
                 null,
                 false
             ]),
@@ -163,6 +178,7 @@ fn recognizes_every_character_of_both_boards() {
                 "+15.0s",
                 null,
                 true,
+                true,
                 false
             ]),
             json!([
@@ -173,6 +189,7 @@ fn recognizes_every_character_of_both_boards() {
                 "green",
                 null,
                 null,
+                false,
                 false,
                 false
             ]),
@@ -185,6 +202,7 @@ fn recognizes_every_character_of_both_boards() {
                 null,
                 null,
                 false,
+                false,
                 false
             ]),
             json!([
@@ -195,6 +213,7 @@ fn recognizes_every_character_of_both_boards() {
                 null,
                 null,
                 null,
+                false,
                 false,
                 true
             ]),
@@ -207,6 +226,7 @@ fn recognizes_every_character_of_both_boards() {
                 "DT",
                 null,
                 false,
+                false,
                 false
             ]),
             json!([
@@ -218,9 +238,10 @@ fn recognizes_every_character_of_both_boards() {
                 "+5.0s",
                 null,
                 true,
+                false,
                 false
             ]),
-            json!(["6", "Sam Demo", "18", "+18.2", "red", null, null, false, false]),
+            json!(["6", "Sam Demo", "18", "+18.2", "red", null, null, false, false, false]),
         ]
     );
 }
@@ -391,6 +412,17 @@ fn the_penalty_box_is_found_beside_the_pit_box() {
     let found = red_box(&cell(penalty)).unwrap();
     assert_eq!(found.width(), 34);
     assert_eq!(*found.get_pixel(0, 0), RED);
+}
+
+#[test]
+fn a_car_is_in_the_pits_when_its_cell_is_filled_with_white() {
+    let mut pit = RgbImage::from_pixel(8, 18, BLACK);
+    fill(&mut pit, (3, 5), (4, 14), WHITE);
+    assert!(!has_pit_box(&cell(pit.clone())));
+
+    fill(&mut pit, (0, 8), (0, 18), WHITE);
+    fill(&mut pit, (3, 5), (4, 14), BLACK);
+    assert!(has_pit_box(&cell(pit)));
 }
 
 #[test]
@@ -623,6 +655,7 @@ impl Reader for FakeReader {
             penalty: None,
             pit_stops: None,
             off_lap: None,
+            in_pit: None,
             is_player: Some(true),
         }])
     }
@@ -762,7 +795,7 @@ fn each_check_is_one_read_and_then_a_pause() {
             "version": 1, "gameId": "ac-evo", "sequence": 1, "capturedAgoMs": captured_ago,
             "rows": [{
                 "position": text("4"), "name": text("Test Driver"), "gap": text("+0.0"), "carNumber": null,
-                "gapColor": "green", "penalty": null, "pitStops": null, "offLap": null, "isPlayer": true,
+                "gapColor": "green", "penalty": null, "pitStops": null, "offLap": null, "inPit": null, "isPlayer": true,
             }],
             "lapCount": text("4/13"), "tire": text("M"),
         })

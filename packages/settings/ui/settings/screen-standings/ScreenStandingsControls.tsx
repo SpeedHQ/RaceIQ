@@ -44,7 +44,7 @@ function CarsTable({ latest, gameId }: { latest: ScreenStandings | null | undefi
   return (
     <StandingsTable
       label={m.settings_standings_cars()}
-      rows={latest.cars.map((car) => ({ position: String(car.position), name: car.name, gap: gapText(car), penalty: penaltyText(car.penalty), ...(gameId === "fm-2023" && { pitStops: car.pitStops }) }))}
+      rows={latest.cars.map((car) => ({ position: String(car.position), name: car.name, gap: gapText(car), penalty: penaltyText(car.penalty), ...(gameId === "fm-2023" ? { pitStops: car.pitStops } : { inPit: car.inPit }) }))}
     />
   );
 }

@@ -56,6 +56,8 @@ const ScreenRowSchema = z.object({
   pitStops: OcrTextSchema.nullable(),
   /** AC Evo purple name; null when unknown, always null for Forza. */
   offLap: z.boolean().nullable(),
+  /** AC Evo `P` box; always null for Forza. */
+  inPit: z.boolean().nullable(),
   /** True for the row the game highlights as the player; null when unclear. */
   isPlayer: z.boolean().nullable(),
 });
@@ -153,6 +155,8 @@ export interface ScreenCar {
   /** Null for AC Evo, whose board does not show it. */
   pitStops: number | null;
   offLap: boolean | null;
+  /** Null for Forza, whose board does not show it. */
+  inPit: boolean | null;
 }
 
 export interface ScreenStandings {

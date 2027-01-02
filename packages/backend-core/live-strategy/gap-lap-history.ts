@@ -269,7 +269,7 @@ const boardEntry = ({ side, didNotFinish, penalty, pitStops, offLap }: ScreenCar
 
 function boardCar(shown: ScreenCar): RaceCar {
   const gapS = shown.gapS === null || shown.side === "ahead" ? shown.gapS : -shown.gapS;
-  return car(`screen:${shown.position}`, false, { name: shown.name, position: shown.position, board: boardEntry(shown, gapS) });
+  return car(`screen:${shown.position}`, false, { name: shown.name, position: shown.position, inPit: shown.inPit, board: boardEntry(shown, gapS) });
 }
 
 const nearestShown = ({ cars }: ScreenStandings, side: CarRelation): ScreenCar | null =>
@@ -286,7 +286,7 @@ function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: Telemetr
     const nearest = known[side];
     if (!shown || !nearest || !isSameGap(shown, neighbourGapS[side])) continue;
     listed.add(shown);
-    known[side] = { ...nearest, name: shown.name, position: shown.position, board: boardEntry(shown, null) };
+    known[side] = { ...nearest, name: shown.name, position: shown.position, inPit: nearest.inPit ?? shown.inPit, board: boardEntry(shown, null) };
   }
   const player = cars.find(({ isPlayer }) => isPlayer) ?? car("player", true, { position: positive(packet.RacePosition) });
   const others = standings.cars.filter((shown) => !listed.has(shown)).map(boardCar);

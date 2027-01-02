@@ -52,6 +52,7 @@ pub struct Row {
     pub penalty: Option<OcrText>,
     pub pit_stops: Option<OcrText>,
     pub off_lap: Option<bool>,
+    pub in_pit: Option<bool>,
     pub is_player: Option<bool>,
 }
 
@@ -158,6 +159,9 @@ impl Reader for Recognizer {
                 };
                 let (car_number, pit_stops) =
                     (number(columns.car_number)?, number(columns.pit_stops)?);
+                let in_pit = columns
+                    .pit_box
+                    .map(|column| colors::has_pit_box(&board.cell(row, column)));
                 Ok(Row {
                     position: self.read(&position.image, CellText::Number)?,
                     name: self.read(&name, CellText::Name)?,
@@ -167,6 +171,7 @@ impl Reader for Recognizer {
                     penalty: penalty.transpose()?.flatten(),
                     pit_stops,
                     off_lap,
+                    in_pit,
                     is_player: player.map(|player| player == row),
                 })
             })

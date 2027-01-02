@@ -52,7 +52,7 @@ function readScreen(datagram: Buffer, tire: string, penalty: boolean): void {
   if (!packet) return;
   const row: ScreenRow = {
     position: text(String(packet.RacePosition)), name: text("Me"), gap: text("--"), penalty: penalty ? text("0.500 MI") : null,
-    carNumber: null, pitStops: null, gapColor: null, offLap: null, isPlayer: true,
+    carNumber: null, pitStops: null, gapColor: null, offLap: null, inPit: null, isPlayer: true,
   };
   for (let reads = 0; reads < 2; reads++) {
     liveScreenStandings.read({ version: 1, gameId: "fm-2023", sequence: sequence++, capturedAgoMs: 0, rows: [row], lapCount: text(`${raceLap(packet)}/13`), tire: text(tire) });

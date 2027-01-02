@@ -9,6 +9,7 @@ const GAP_COLOR_PIXELS: f64 = 8.0;
 const PURPLE_PIXELS: f64 = 15.0;
 const RED_TEXT_PIXELS: f64 = 12.0;
 const PLAYER_CELL_SHARE: f64 = 0.3;
+const PIT_BOX_SHARE: f64 = 0.5;
 const PLAYER_TEXT_SHARE: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -121,7 +122,12 @@ pub fn has_red_text(cell: &Cell) -> bool {
     }) > RED_TEXT_PIXELS
 }
 
-/// Cuts the red AC Evo penalty box out of the cell, wherever a white `P` box pushed it.
+/// AC Evo fills this cell with white behind a `P`.
+pub fn has_pit_box(cell: &Cell) -> bool {
+    share(cell, is_white) >= PIT_BOX_SHARE
+}
+
+/// Cuts the red AC Evo penalty box out of the cell.
 pub fn red_box(cell: &Cell) -> Option<RgbImage> {
     let image = &cell.image;
     let is_box_column = |x: u32| {

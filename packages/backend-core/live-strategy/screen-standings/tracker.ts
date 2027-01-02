@@ -11,6 +11,7 @@ interface CarCells { name: LatestName; penalty: LatestPenalty; pitStops: LatestP
 interface CarState {
   side: Side;
   offLap: boolean | null;
+  inPit: boolean | null;
   didNotFinish: boolean;
   gap: { atMs: number; gapS: number } | null;
   seenAtMs: number;
@@ -85,18 +86,19 @@ export class ScreenStandingsTracker {
     this.cells.delete(key);
   }
 
-  private stateOf({ position, side, offLap }: ValidatedCar, atMs: number): CarState {
+  private stateOf({ position, side, offLap, inPit }: ValidatedCar, atMs: number): CarState {
     let state = this.cars.get(position);
     if (!state || state.side !== side) {
-      state = { side, offLap: null, didNotFinish: false, gap: null, seenAtMs: atMs, carNumber: null, unnumberedReads: 0 };
+      state = { side, offLap: null, inPit: null, didNotFinish: false, gap: null, seenAtMs: atMs, carNumber: null, unnumberedReads: 0 };
       this.cars.set(position, state);
     }
     state.seenAtMs = atMs;
     state.offLap = offLap ?? state.offLap;
+    state.inPit = inPit ?? state.inPit;
     return state;
   }
 
-  private setNumber({ offLap }: ValidatedCar, state: CarState, carNumber: string | null): void {
+  private setNumber({ offLap, inPit }: ValidatedCar, state: CarState, carNumber: string | null): void {
     state.unnumberedReads = carNumber === null ? state.unnumberedReads + 1 : 0;
     // Another car may have taken this place, so it must not keep the old name and penalty.
     const isLost = state.unnumberedReads >= 2;
@@ -104,6 +106,7 @@ export class ScreenStandingsTracker {
     if (carNumber !== null) for (const other of this.cars.values()) if (other.carNumber === carNumber) other.carNumber = null;
     state.carNumber = carNumber;
     state.offLap = offLap;
+    state.inPit = inPit;
   }
 
   private cellsOf(key: string): CarCells {
@@ -138,7 +141,7 @@ export class ScreenStandingsTracker {
       const { gap, didNotFinish } = state;
       const gapS = !didNotFinish && gap && nowMs - gap.atMs <= READ_EXPIRES_MS ? gap.gapS : null;
       const penalty = cells?.penalty.penalty ?? null;
-      return gapS === null && penalty === null && !didNotFinish ? [] : [{ position, name: cells?.name.name ?? null, side: state.side, gapS, didNotFinish, penalty, pitStops: cells?.pitStops.pitStops ?? null, offLap: state.offLap }];
+      return gapS === null && penalty === null && !didNotFinish ? [] : [{ position, name: cells?.name.name ?? null, side: state.side, gapS, didNotFinish, penalty, pitStops: cells?.pitStops.pitStops ?? null, offLap: state.offLap, inPit: state.inPit }];
     });
     const isFresh = nowMs - this.lastReadAtMs <= READ_EXPIRES_MS;
     const playerPenalty = isFresh ? this.playerPenalty.penalty : null;

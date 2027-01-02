@@ -8,9 +8,9 @@
     "tire": { "x": 1563, "y": 1011, "width": 44, "height": 44 }
   },
   "ac-evo": {
-    "window": { "width": 1280, "height": 720 },
-    "region": { "x": 4, "y": 552, "width": 312, "height": 166 },
-    "rows": { "top": 2, "height": 18, "step": 21, "count": 7 },
-    "columns": { "position": [5, 26], "name": [31, 145], "carNumber": [147, 166], "gap": [200, 252], "penalty": [252, 312] }
+    "window": { "width": 1203.2, "height": 676.8 },
+    "region": { "x": 20.7, "y": 489.5, "width": 300, "height": 166 },
+    "rows": { "top": 1, "height": 18, "step": 21, "count": 7 },
+    "columns": { "position": [1.5, 25.5], "name": [30, 144], "carNumber": [144, 165], "gap": [196, 249.5], "pitBox": [251, 259], "penalty": [262, 300] }
   }
 }
