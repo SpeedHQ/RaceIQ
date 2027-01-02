@@ -33,7 +33,7 @@ import {
   ACEVO_CAR_LOCATION,
   ACEVO_STARTING_GRIP_NAMES,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { readAcEvoLaps, readCString, resolveAcEvoSessionType } from "./utils";
+import { holdsPreviousSessionLaps, readCString, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 
@@ -393,6 +393,11 @@ function readAcEvoTyreCompound(graphicsBuf: Buffer): string {
   return compound || "dry_compound";
 }
 
+function resolveAcEvoLapSeconds(rawMs: number): number {
+  const invalid = 0x7fffffff;
+  return rawMs > 0 && rawMs !== invalid ? rawMs / 1000 : 0;
+}
+
 export function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
   if (isInPitBox) return "in_pit";
   if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) return "pit_lane";
@@ -721,9 +726,13 @@ export function parseAcEvoBuffers(
     cache.driverEvidence = createDriverEvidenceState();
     return null;
   }
-  const { completedLaps, currentLapS, lastLapS, bestLapS } = readAcEvoLaps(graphicsBuf);
+  const staleLaps = holdsPreviousSessionLaps(graphicsBuf);
+  const completedLaps = staleLaps ? 0 : graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
   // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
   const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
+  const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset);
+  const iLastTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset);
+  const iBestTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset);
   const currentKm = graphicsBuf.readFloatLE(GRAPHICS_EVO.current_km.offset);
   const carLocation = graphicsBuf.readInt32LE(GRAPHICS_EVO.car_location.offset);
   const flagRaw = graphicsBuf.readInt32LE(GRAPHICS_EVO.flag.offset);
@@ -806,6 +815,9 @@ export function parseAcEvoBuffers(
   const steer = Math.round(steerAngle * 127);
   const speed = speedKmh / 3.6;
 
+  const currentLap = staleLaps ? 0 : resolveAcEvoLapSeconds(iCurrentTime);
+  const lastLap = staleLaps ? 0 : resolveAcEvoLapSeconds(iLastTime);
+  const bestLap = staleLaps ? 0 : resolveAcEvoLapSeconds(iBestTime);
   // Physics-rate distance (see integrateDistance) — fills the 60Hz current_km
   // gaps so distance-keyed charts advance once per ~100Hz frame, not per tick.
   const distanceTraveled = integrateDistance(cache.distanceState, physPacketId, speed, currentKm);
@@ -957,10 +969,10 @@ export function parseAcEvoBuffers(
     Fuel: fuel,
     FuelCapacity: Number.isFinite(maxFuel) && maxFuel > 0 ? maxFuel : undefined,
     DistanceTraveled: distanceTraveled,
-    BestLap: bestLapS,
-    LastLap: lastLapS,
-    CurrentLap: currentLapS,
-    CurrentRaceTime: currentLapS,
+    BestLap: bestLap,
+    LastLap: lastLap,
+    CurrentLap: currentLap,
+    CurrentRaceTime: currentLap,
 
     LapNumber: completedLaps + 1,
     RacePosition: position,

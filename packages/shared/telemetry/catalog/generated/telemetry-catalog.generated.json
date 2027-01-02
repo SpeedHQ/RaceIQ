@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "bee9268262e6a843cf1d01e194d283556ae3029e965a7c82038db6b94355aaa1"
+    "contentHash": "a45a63c0127680e7b353d9d134cfd89b45c001d52947c85f964720cccbe23762"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -65190,14 +65190,14 @@
           "kind": "normalized",
           "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.BestLap"
+            "AC-Evo.Graphics.best_laptime_ms"
           ],
           "freshness": "continuous",
           "normalization": "milliseconds / 1000",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -65206,10 +65206,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.BestLap"
+              "AC-Evo.Graphics.best_laptime_ms"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "0195471fd91f469f61296dbe0856acd5d3a298f8657fffe7347c1a0a4945c16d"
+            "codeHash": "42dc6edd6245594efebc3319c82a06365e4a19fb994e18dfe7ac8eda2b79a1f8"
           }
         },
         "iracing": {
@@ -67086,14 +67086,14 @@
           "kind": "normalized",
           "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.CurrentLap"
+            "AC-Evo.Graphics.current_lap_time_ms"
           ],
           "freshness": "continuous",
           "normalization": "milliseconds / 1000",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -67102,10 +67102,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.CurrentLap"
+              "AC-Evo.Graphics.current_lap_time_ms"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "c56290f4e4b849b4bbe2b988a7ba52bd408b1d02d469ad797baf3dd687b92db8"
+            "codeHash": "6c6ab785fe6c8757c1ff42f4ff6604209d063efdbc4ba9a763d4c5b40fd345db"
           }
         },
         "iracing": {
@@ -70904,15 +70904,15 @@
           "kind": "derived",
           "nativeUnit": "count",
           "sources": [
-            "RaceIQ.ParserState.LapNumber",
+            "AC-Evo.Graphics.total_lap_count",
             "acc.acEvo.sessionCurrentLap"
           ],
           "freshness": "continuous",
           "normalization": "completedLaps + 1",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -70921,11 +70921,11 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.LapNumber",
+              "AC-Evo.Graphics.total_lap_count",
               "acc.acEvo.sessionCurrentLap"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "18812ff64c7d4db46c50b75f973d148df02320fba45eb1c230718196ab218cf8"
+            "codeHash": "1e2cfc3aadd8e781c973d4fbe584ff240b9db39916f565ed9dbf868345700872"
           }
         },
         "iracing": {
@@ -71209,14 +71209,14 @@
           "kind": "normalized",
           "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.LastLap"
+            "AC-Evo.Graphics.last_laptime_ms"
           ],
           "freshness": "continuous",
           "normalization": "milliseconds / 1000",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -71225,10 +71225,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.LastLap"
+              "AC-Evo.Graphics.last_laptime_ms"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "2038a7b270351495e18dca335e90917d7208df4f1e329f8f57af72524d0a6c9d"
+            "codeHash": "0495fc4b46416216884a25de9af7a25d1a32d9abfff677574881fd281e9a07ec"
           }
         },
         "iracing": {
