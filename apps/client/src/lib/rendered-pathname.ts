@@ -1,7 +1,13 @@
 import { useRouterState } from "@tanstack/react-router";
 
-// Async root beforeLoad keeps the previous page mounted while `location` already
-// points at the next URL; game context must follow the page actually rendered.
+// `location` changes before the next page is ready and `resolvedLocation` only after it
+// has rendered; the matches change together with the page, so game context follows them.
 export function useRenderedPathname(): string {
-  return useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname });
+  return useRouterState({
+    select: (state) => {
+      const pathname = state.matches.at(-1)?.pathname ?? state.location.pathname;
+      // Index routes match with a trailing slash that the address does not have.
+      return pathname.replace(/\/+$/, "") || "/";
+    },
+  });
 }
