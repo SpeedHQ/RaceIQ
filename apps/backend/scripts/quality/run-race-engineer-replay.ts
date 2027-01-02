@@ -21,7 +21,7 @@ import type { ScreenRow } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../src/games/init";
 import { answerWithModel, type EngineerExchange } from "../../src/runtime/race-engineer-answer";
-import { createEngineerQueryPort } from "../../src/runtime/race-engineer-queries";
+import { createEngineerQueryPort, engineerCurrentLap } from "../../src/runtime/race-engineer-queries";
 import { workerJobs } from "../../src/worker-pool/jobs";
 import { createEngineerRecord } from "../../src/runtime/race-engineer-record";
 import { readManifestChunks } from "../capture-manifest-chunks";
@@ -119,7 +119,7 @@ async function reportStrategy(): Promise<void> {
 }
 
 const exchanges: EngineerExchange[] = [];
-const record = createEngineerRecord(() => lapDetector.session && { sessionId: lapDetector.session.sessionId, lap: lapDetector.fuelHistory.length + 1 });
+const record = createEngineerRecord(() => lapDetector.session, () => engineerCurrentLap());
 const livePort = createEngineerQueryPort();
 let lastDiscussedCarId: string | null = null;
 let failures = 0;

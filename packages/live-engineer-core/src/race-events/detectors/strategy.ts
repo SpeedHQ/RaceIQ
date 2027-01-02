@@ -295,8 +295,8 @@ type ShortfallVariant = "fuel-save-required" | "fuel-box-required";
 type FuelToFinishEmit = Emit<"fuel-to-finish", ShortfallVariant | "fuel-to-finish">;
 type PushNowEmit = Emit<"push-now", "push-now">;
 
-interface FuelFinishState extends FlagState { shortfall?: ShortfallVariant; said: Set<ShortfallVariant>; saidLastCall: Set<ShortfallVariant> }
-const createFuelFinishState = (): FuelFinishState => ({ ...createFlagState(), said: new Set(), saidLastCall: new Set() });
+interface FuelFinishState extends FlagState { shortfall?: ShortfallVariant; said: Set<ShortfallVariant>; saidLastCall: Set<ShortfallVariant>; lowestFuelLaps: number }
+const createFuelFinishState = (): FuelFinishState => ({ ...createFlagState(), said: new Set(), saidLastCall: new Set(), lowestFuelLaps: Infinity });
 
 const SAVEABLE_LAPS = 1;
 const SHORTFALL_HYSTERESIS_LAPS = 0.5;
@@ -318,8 +318,25 @@ const shortfallVariant = (previous: ShortfallVariant | undefined, reserveLaps: n
   return reserveLaps + possibleExcessLaps < boxBelow ? "fuel-box-required" : "fuel-save-required";
 };
 
+/** Less is only a changed fuel use. */
+const REFUELLED_LAPS = 2;
+
+/** A stop before one full tank reaches the finish only adds another stop, so it waits while the fuel lasts for one more lap after this one. */
+const canStopLater = ({ fuelLapsRemaining, estimatedRaceLapsRemaining }: Projection, tankLaps: number | undefined): boolean => {
+  const lapsAfterThisOne = Math.ceil(estimatedRaceLapsRemaining) - 1;
+  const fuelAtNextLine = fuelLapsRemaining - (estimatedRaceLapsRemaining - lapsAfterThisOne);
+  return tankLaps !== undefined && tankLaps < lapsAfterThisOne && fuelAtNextLine >= 1;
+};
+
+const followRefuelling = (state: FuelFinishState, fuelLaps: number): void => {
+  const refuelled = fuelLaps > state.lowestFuelLaps + REFUELLED_LAPS;
+  if (refuelled) state.saidLastCall.clear();
+  state.lowestFuelLaps = refuelled ? fuelLaps : Math.min(state.lowestFuelLaps, fuelLaps);
+};
+
 const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null, tankLaps: number | undefined, emit: FuelToFinishEmit): void => {
   if (!projection) return disarm(state);
+  followRefuelling(state, projection.fuelLapsRemaining);
   const reserveLaps = projection.fuelLapsRemaining - projection.estimatedRaceLapsRemaining;
   const previous = state.armed ? state.shortfall : undefined;
   const variant = shortfallVariant(previous, reserveLaps, projection.possibleExcessLaps ?? 0);
@@ -329,8 +346,7 @@ const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null,
     state.said.clear();
     state.saidLastCall.clear();
   }
-  // A stop before one full tank reaches the finish only adds another stop.
-  if (variant === "fuel-box-required" && tankLaps !== undefined && tankLaps < projection.estimatedRaceLapsRemaining) return;
+  if (variant === "fuel-box-required" && canStopLater(projection, tankLaps)) return;
   if (variant ? !shouldSayShort(state, variant, projection) : !previous) return;
   const payload = {
     basis: projection.basis,

@@ -2,7 +2,7 @@ import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { microphoneSupported, type SpeechModel, useSpeechModel, voiceCaptureSource } from "@raceiq/voice-input";
+import { isMicrophoneInUse, microphoneSupported, type SpeechModel, subscribeMicrophoneUse, useSpeechModel, voiceCaptureSource } from "@raceiq/voice-input";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useOverlayTalkKeyStatus } from "../overlay-host";
 import { EngineerMic, type EngineerMicSnapshot } from "./engineer-mic";
@@ -10,6 +10,7 @@ import { listenForTalkKey } from "./talk-key";
 
 const WANTED_KEY = "raceiq-engineer-voice";
 const RECONNECT_MS = 3_000;
+const BUSY_RETRY_MS = 10_000;
 
 export interface EngineerVoice {
   mic: EngineerMic;
@@ -38,12 +39,14 @@ function useListening(asks: boolean) {
     setSetupOpen(false);
     mic.start();
   };
+  /** Returns a function that cancels the start while the check still runs. */
   const startIfInstalled = () => {
     if (!microphoneSupported()) return;
     const current = ++attempt.current;
     void model.check().then((status) => {
       if (current === attempt.current && status.state === "installed") begin();
     }, () => {});
+    return () => { if (current === attempt.current) attempt.current += 1; };
   };
   const start = () => {
     if (!microphoneSupported()) return mic.start();
@@ -89,16 +92,23 @@ export function useEngineerVoice(): EngineerVoice {
   controls.current = { startIfInstalled, stop };
   useEffect(() => {
     if (!shouldListen) return;
-    controls.current.startIfInstalled();
     return () => controls.current.stop();
   }, [shouldListen]);
 
-  const isDisconnected = snapshot.phase === "off" && snapshot.error === "connection";
+  // Starting by itself must not take the microphone from AI Chat or the microphone test.
+  const isMicrophoneFree = !useSyncExternalStore(subscribeMicrophoneUse, isMicrophoneInUse, isMicrophoneInUse);
+  const canStart = snapshot.phase === "off" && isMicrophoneFree;
+  const shouldStart = shouldListen && canStart && snapshot.error === null;
+  useEffect(() => shouldStart ? controls.current.startIfInstalled() : undefined, [shouldStart]);
+
+  // Another window or AI Chat has the server's one recognition session; this one listens once it is free.
+  const isWaitingForSession = shouldListen && snapshot.error === "busy";
+  const retryMs = snapshot.error === "connection" ? RECONNECT_MS : isWaitingForSession ? BUSY_RETRY_MS : null;
   useEffect(() => {
-    if (!isDisconnected) return;
-    const retry = setTimeout(() => mic.start(), RECONNECT_MS);
+    if (!canStart || retryMs === null) return;
+    const retry = setTimeout(() => mic.start(), retryMs);
     return () => clearTimeout(retry);
-  }, [mic, isDisconnected]);
+  }, [mic, canStart, retryMs]);
 
   // With the desktop app the server reports the key, whichever window has focus.
   const focusedKey = snapshot.phase === "on" && mode === "push-to-talk" && !desktopHost ? raceEngineerTalkKey : "";
@@ -108,7 +118,7 @@ export function useEngineerVoice(): EngineerVoice {
 
   return {
     mic,
-    snapshot,
+    snapshot: isWaitingForSession ? { ...snapshot, phase: "off", error: null } : snapshot,
     setup,
     start: () => {
       setWanted("on");

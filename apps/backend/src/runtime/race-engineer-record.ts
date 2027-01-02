@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { listEvents, recordEvents } from "@raceiq/event-pipeline";
+import { ENGINEER_QUERY_TIMEOUT_MS } from "@raceiq/shared/racing/live/engineer-questions";
 
 const RECORD_TYPES = ["driver-asked", "engineer-answered", "radio-said"] as const;
 type EngineerRecordType = (typeof RECORD_TYPES)[number];
@@ -21,17 +22,21 @@ export interface EngineerRecord {
 
 const isRecordType = (type: string): type is EngineerRecordType => (RECORD_TYPES as readonly string[]).includes(type);
 
-export function createEngineerRecord(liveSession: () => { sessionId: number; lap: number | null } | null): EngineerRecord {
+export function createEngineerRecord(liveSession: () => { sessionId: number } | null, currentLap: () => Promise<number | null>): EngineerRecord {
   let written: Promise<unknown> = Promise.resolve();
   const warn = (error: unknown) => Effect.sync(() => console.warn("[RaceEngineer] The session record failed:", error));
+  const readLap = (): Promise<number | null> => Effect.runPromise(Effect.tryPromise(currentLap).pipe(
+    Effect.timeout(ENGINEER_QUERY_TIMEOUT_MS),
+    Effect.catch((error) => warn(error).pipe(Effect.as(null))),
+  ));
 
   return {
     add(type, text) {
       const session = liveSession();
       if (!session) return;
-      const event = { source: "race-engineer" as const, type, ...session, dedupeKey: crypto.randomUUID(), payload: { text }, createdAt: new Date().toISOString() };
-      const previous = written;
-      written = Effect.runPromise(Effect.tryPromise(() => previous.then(() => recordEvents([event]))).pipe(Effect.catch(warn)));
+      const event = { source: "race-engineer" as const, type, sessionId: session.sessionId, dedupeKey: crypto.randomUUID(), payload: { text }, createdAt: new Date().toISOString() };
+      const ready = Promise.all([readLap(), written]);
+      written = Effect.runPromise(Effect.tryPromise(() => ready.then(([lap]) => recordEvents([{ ...event, lap }]))).pipe(Effect.catch(warn)));
     },
     async read() {
       const session = liveSession();

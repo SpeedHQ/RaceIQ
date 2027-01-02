@@ -295,11 +295,13 @@ function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: Telemetr
   const listed = new Set<ScreenCar>();
   const known = { ahead: onTrack?.ahead ?? null, behind: onTrack?.behind ?? null };
   for (const side of ["ahead", "behind"] as const) {
-    const shown = nearestShown(standings, side);
     const nearest = known[side];
-    if (!shown || !nearest || !isSameGap(shown, neighbourGapS[side])) continue;
+    if (!nearest) continue;
+    const closest = nearestShown(standings, side);
+    const shown = standings.cars.find(({ name }) => name !== null && name === nearest.name) ?? (closest && isSameGap(closest, neighbourGapS[side]) ? closest : null);
+    if (!shown || listed.has(shown)) continue;
     listed.add(shown);
-    known[side] = { ...nearest, name: shown.name, position: shown.position, inPit: nearest.inPit ?? shown.inPit, board: boardEntry(shown, null) };
+    known[side] = { ...nearest, name: shown.name, position: shown.position, inPit: nearest.inPit ?? shown.inPit, board: boardEntry({ ...shown, side }, null) };
   }
   const player = cars.find(({ isPlayer }) => isPlayer) ?? car("player", true, { position: positive(packet.RacePosition) });
   const others = standings.cars.filter((shown) => !listed.has(shown)).map((shown) => boardCar(shown, named));

@@ -38,6 +38,19 @@ function temperatureText(value: number | null, { tempFn, tempUnit }: Temperature
   return value == null ? unavailable : `${tempFn(value).toFixed(0)}°${tempUnit}`;
 }
 
+function healthText(wear: number, available: boolean, unavailable = "—"): string {
+  return available ? `${((1 - Math.max(0, Math.min(1, wear))) * 100).toFixed(0)}%` : unavailable;
+}
+
+/** Names every reading of a wheel, because a screen reader skips the text inside the drawing. */
+function wheelDescription(label: string, readings: TireTemperatureReading[], scale: TemperatureScale, { brakeTemp, health, pressure }: { brakeTemp?: number; health?: string; pressure?: string }): string {
+  const parts = readings.map(({ kind, value }) => `${kind}: ${temperatureText(value, scale, m.analyse_unavailable())}`);
+  if (brakeTemp != null) parts.push(`${m.wheel_brake_short()}: ${temperatureText(brakeTemp, scale)}`);
+  if (health) parts.push(health);
+  if (pressure) parts.push(`${m.analyse_wheels_pressure()}: ${pressure}`);
+  return `${label} ${parts.join(", ")}`;
+}
+
 function firstReading(readings: TireTemperatureReading[], ...kinds: TemperatureKind[]): number | null {
   return readings.find(({ kind }) => kinds.includes(kind))?.value ?? null;
 }
@@ -218,7 +231,7 @@ function TemperatureReadout({ cx, y, label, display, color, readable, hasProfile
 }
 
 function HealthReadout({ cx, y, caption, wear, available, readable }: { cx: number; y: number; caption: string; wear: number; available: boolean; readable: boolean }) {
-  const display = available ? `${((1 - Math.max(0, Math.min(1, wear))) * 100).toFixed(0)}%` : "—";
+  const display = healthText(wear, available);
   return readable ? <g textAnchor="middle" fill="var(--app-text-muted)" fontFamily="var(--font-mono)">
     <text x={cx} y={y} fontSize={9}>{caption}</text>
     <text x={cx} y={y + 12} fontSize={12}>{display}</text>
@@ -312,11 +325,11 @@ export function WheelCard({
   const { width, height, cx, readingStep, rowsY, healthY, stateY, curbY, wetY } = cardLayout({
     hasProfile, readingRows: rows.length, readable, hasBrake: brakeTemp != null, outerSide, onRumble, puddleDepth,
   });
-  const readingsText = temperatureReadings.map(({ kind, value }) => `${kind}: ${temperatureText(value, scale, m.analyse_unavailable())}`).join(", ");
+  const description = wheelDescription(label, temperatureReadings, scale, { brakeTemp, health: `${healthCaption}: ${healthText(wear, healthAvailable, m.analyse_unavailable())}` });
 
   return (
     <div className="flex flex-col items-center">
-      <svg role="img" aria-label={`${label} ${readingsText}`} viewBox={`0 0 ${width} ${height}`} width={width} height={height}>
+      <svg role="img" aria-label={description} viewBox={`0 0 ${width} ${height}`} width={width} height={height}>
         {/* Use canonical wheel state from vehicle-dynamics */}
         <Tire cx={cx} steerAngle={steerAngle} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={showWheelState ? traction : null} stateColor={tireStatus?.color} />
         {hasProfile && <SurfaceProfileReadout cx={cx} bands={surfaceBands} scale={scale} readable={readable} />}
@@ -381,10 +394,14 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
   const firstRowY = (TILE_TOP_Y + TILE_BOTTOM_Y) / 2 + 6 - ((rows.length - 1) / 2) * TILE_ROW_STEP;
   const top = Math.min(TILE_TOP_Y, firstRowY - 16);
   const bottom = Math.max(TILE_BOTTOM_Y, firstRowY + (rows.length - 1) * TILE_ROW_STEP + 4);
-  const readingsText = temperatureReadings.map(({ kind, value }) => `${kind}: ${temperatureText(value, scale, m.analyse_unavailable())}`).join(", ");
+  const description = wheelDescription(label, temperatureReadings, scale, {
+    brakeTemp: brakeTempC,
+    health: healthPct === undefined ? undefined : `${m.analyse_wheels_health()}: ${healthPct.toFixed(0)}%`,
+    pressure: pressure && `${pressure.value} ${pressure.unit}`,
+  });
 
   return (
-    <svg role="img" aria-label={`${label} ${readingsText}`} viewBox={`0 ${top} ${TILE_WIDTH} ${bottom - top}`} width={TILE_WIDTH} height={bottom - top} fontFamily="var(--font-mono)" fontWeight="var(--font-weight-bold)">
+    <svg role="img" aria-label={description} viewBox={`0 ${top} ${TILE_WIDTH} ${bottom - top}`} width={TILE_WIDTH} height={bottom - top} fontFamily="var(--font-mono)" fontWeight="var(--font-weight-bold)">
       <g transform={`translate(${tireX} ${TIRE_CENTER_Y}) scale(${TILE_TIRE_SCALE}) translate(0 ${-TIRE_CENTER_Y})`}>
         <Tire cx={0} steerAngle={0} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={null} />
       </g>

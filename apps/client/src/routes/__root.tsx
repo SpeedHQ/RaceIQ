@@ -270,7 +270,7 @@ function AppShell() {
 }
 function DashboardConnection() {
   useWebSocket();
-  useSectorSounds(useTelemetryStore((state) => state.sectors));
+  useSectorSounds(useTelemetryStore((state) => state.sectors), useTelemetryStore((state) => state.isSectorSoundOwner));
   return null;
 }
 

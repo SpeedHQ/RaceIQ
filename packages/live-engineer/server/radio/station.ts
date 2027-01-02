@@ -155,8 +155,8 @@ class Station implements RadioStation {
   /** Gives the channel to the current line, passing over lines that may not start. */
   private startCurrentLine(): void {
     if (this.speech?.line) this.stopSpeech();
-    if (this.waitsForAnswer(this.queue.current)) return;
     for (let line = this.queue.current; line; line = this.queue.current) {
+      if (this.waitsForAnswer(line)) return;
       const refusal = this.refusalOf(line);
       if (!refusal) {
         this.stopSpeech();
@@ -169,8 +169,8 @@ class Station implements RadioStation {
     }
   }
 
-  private waitsForAnswer(line: ScheduledRadioLine | null): boolean {
-    return Boolean(this.speech?.answerId && line && !cutsAnswer(line));
+  private waitsForAnswer(line: ScheduledRadioLine): boolean {
+    return Boolean(this.speech?.answerId && !cutsAnswer(line));
   }
 
   private refusalOf(line: ScheduledRadioLine): Refusal | null {

@@ -4,6 +4,8 @@ import {
   GapLapHistory, isLapped, readRaceField, resolveCar, signedGapS, type CarLookup, type RaceCar, type RaceField,
 } from "@raceiq/backend-core/live-strategy/gap-lap-history";
 import type { F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 initGameAdapters();
@@ -230,4 +232,12 @@ test("games without rival data are unavailable", () => {
     const field = readRaceField({ gameId, LapNumber: 5, RacePosition: 4 } as unknown as TelemetryPacket);
     expect(resolveCar(field, "next").status).toBe("unavailable");
   }
+});
+
+test.each([3.1, 3.7, null])("a named AC Evo car next to the player is listed once when the board shows its gap as %p", (gapS) => {
+  const packet = { gameId: "ac-evo", RacePosition: 4, acc: { acEvo: { playerCarIndex: 1 } } } as unknown as TelemetryPacket;
+  const trend = { ahead: { carId: "7", gapS: 3 }, behind: null } as unknown as LiveGapTrendData;
+  const board = { cars: [{ name: "L. Norris", side: "ahead", gapS, position: 3, penalty: null }] } as unknown as ScreenStandings;
+  const field = readRaceField(packet, undefined, trend, board, [{ carId: "7", name: "L. Norris", lastLapS: null, bestLapS: null }]);
+  expect(field.cars.filter(({ isPlayer }) => !isPlayer).map(({ id, name, position }) => ({ id, name, position }))).toEqual([{ id: "7", name: "L. Norris", position: 3 }]);
 });

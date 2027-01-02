@@ -3507,6 +3507,7 @@
   "streaming_session_best": "세션 베스트",
   "streaming_tires_description": "각 타이어의 온도, 마모, 공기압, 브레이크 온도.",
   "streaming_tires_title": "타이어",
+  "streaming_tires_last_pit": "마지막 피트, {age} 동안 변화 없음",
   "streaming_tires_waiting": "타이어 데이터를 기다리는 중.",
   "streaming_track_temp": "노면",
   "streaming_trackmap_description": "차량 위치를 보여주는 실시간 서킷 지도.",

@@ -10,16 +10,16 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { coachingTrace, firstLossWindow, segmentPassage } from "../../ai/coaching-trace";
-import { allowReferenceLap } from "./lap-scope";
+import { allowReferenceLap, scopedLapNumber, scopedSessionLaps } from "./lap-scope";
 
 type Lap = LapMeta & { telemetry: TelemetryPacket[] };
 type ResolveSegments = (track: string, game: string) => Promise<NamedSegment[]>;
 const scopes = new WeakMap<object, { loadLap: () => Promise<Lap | null>; resolveSegments: ResolveSegments }>();
 
-async function fastestReference(target: Lap) {
+async function fastestReference(target: Lap, context?: object) {
   const { gameId, carId, trackId, sessionId } = target;
   if (!gameId || !carId || !trackId) return undefined;
-  const roster = await getSessionLaps(gameId, sessionId);
+  const roster = scopedSessionLaps(context, await getSessionLaps(gameId, sessionId));
   let fastest: (typeof roster)[number] | undefined;
   for (const lap of roster) {
     if (lap.id === target.id || lap.carId !== carId || lap.trackId !== trackId || !isCoachingPaceLap(lap)) continue;
@@ -45,12 +45,12 @@ function focusLine(target: Lap, reference: Lap, corner: NamedSegment) {
     .map(cue => ({ phase: cue.phase, lapMetres: cue.atM, separationM: Math.abs(cue.changeM), referenceLine: Math.abs(cue.changeM) < 0.5 ? "similar" : cue.changeM > 0 ? "wider" : "tighter" }));
 }
 
-async function sessionGaps(target: Lap, resolveSegments: ResolveSegments) {
+async function sessionGaps(target: Lap, resolveSegments: ResolveSegments, context: object) {
   const { gameId, trackId } = target;
   if (!gameId || !target.carId || !trackId) return { available: false, reason: "Missing car or track identity" };
-  const fastest = await fastestReference(target);
+  const fastest = await fastestReference(target, context);
   if (!fastest) return { available: false, reason: "No eligible reference lap with telemetry" };
-  const identity = { targetLap: target.lapNumber, referenceLap: fastest.lapNumber, referenceLapId: fastest.id, practiceComparison: !target.isValid || !fastest.isValid };
+  const identity = { targetLap: scopedLapNumber(context, target), referenceLap: fastest.lapNumber, referenceLapId: fastest.id, practiceComparison: !target.isValid || !fastest.isValid };
   const segments = await resolveSegments(trackId, gameId);
   if (!segments.length) return { ...identity, available: false, reason: "No named segment boundaries" };
   const reference = await getLapById(fastest.id);
@@ -116,7 +116,7 @@ export const getSegmentGapsTool = createTool({
     if (!requestContext || !scope) return { available: false, reason: "No current lap" };
     const lap = await scope.loadLap();
     if (!lap) return { available: false, reason: "Current lap not found" };
-    const gaps = await sessionGaps(lap, scope.resolveSegments);
+    const gaps = await sessionGaps(lap, scope.resolveSegments, requestContext);
     if ("referenceLapId" in gaps) allowReferenceLap(requestContext, gaps.referenceLapId);
     return gaps;
   },

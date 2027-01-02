@@ -9,6 +9,7 @@ import {
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getRemoteLivePipeline } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import { upcomingStopLaps } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { getRacePlanExecution, getStrategyStints } from "@raceiq/race-strategy-core/server";
 import { isDrivenPaceLap, isWholeLap } from "@raceiq/shared/racing/lap-classification";
@@ -25,6 +26,12 @@ let worker: EngineerCalls | null = null;
 export function setEngineerWorker(calls: EngineerCalls | null): void { worker = calls; }
 
 const liveCalls = (): EngineerCalls => worker && getRemoteLivePipeline()?.state.session ? worker : engineerCalls;
+
+/** The lap the driver sees, or null without a live session. */
+export async function engineerCurrentLap(calls: Pick<EngineerCalls, "engineerLapInfo"> = liveCalls()): Promise<number | null> {
+  const info = await calls.engineerLapInfo();
+  return info && raceLap({ gameId: info.gameId, LapNumber: info.currentLap.lap });
+}
 
 const unavailable = (reason: string): { status: "unavailable"; reason: string } => ({ status: "unavailable", reason });
 const NO_SESSION = unavailable("There is no live session.");

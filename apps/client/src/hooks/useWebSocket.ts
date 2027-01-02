@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { client } from "../lib/rpc";
 import { probeMessage } from "../lib/stall-probe";
-import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import { isLiveSocketAdvertisementMessageV1, isSectorSoundOwnerMessageV1, type LiveSocketAttachmentMessageV1, type SectorSoundOutput, type SectorSoundOutputMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
@@ -27,6 +27,8 @@ import { refreshClassificationMigration, acceptClassificationMigrationSnapshot }
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
+import { getSoundEnabled } from "@raceiq/client-platform/settings/settings-storage";
+import { isDesktopApp } from "@raceiq/online/ui";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
@@ -281,7 +283,8 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   if (data.type === "status") {
     const { type: __ignored, ...status } = data;
     telemetryStore.actions.setServerStatus(status as unknown as ServerStatus);
-  } else if (data.type === "telemetry-idle") {
+  } else if (isSectorSoundOwnerMessageV1(data)) telemetryStore.actions.setSectorSoundOwner(data.owner);
+  else if (data.type === "telemetry-idle") {
     telemetryStore.actions.clearTelemetry(true);
     devTelemetryStore.actions.setPacket(null);
   } else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
@@ -292,6 +295,12 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   } else if (data.type === "dev-state") telemetryStore.actions.setDevState(data);
   else return false;
   return true;
+}
+
+function sectorSoundOutput(): SectorSoundOutput | null {
+  if (!getSoundEnabled()) return null;
+  if (isDesktopApp()) return "desktop";
+  return navigator.userActivation?.hasBeenActive ? "browser" : "blocked";
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
@@ -367,6 +376,15 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       const mainUrl = buildWebSocketUrl(window.location, devTarget);
       const ws = new WebSocket(mainUrl);
       wsRef.current = ws;
+      let reportedSoundOutput: SectorSoundOutput | null = null;
+      // The status arrives every second, which is soon enough to notice a first click or a changed sound setting.
+      const reportSoundOutput = (messageType: unknown) => {
+        if (latestFrameOnly || messageType !== "status") return;
+        const output = sectorSoundOutput();
+        if (output === reportedSoundOutput || ws.readyState !== WebSocket.OPEN) return;
+        reportedSoundOutput = output;
+        ws.send(JSON.stringify({ type: "sector-sound-output", output } satisfies SectorSoundOutputMessageV1));
+      };
 
       // Read store actions via stable references — stable, no dependency issues
 
@@ -403,6 +421,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         try {
           const data = JSON.parse(message) as Record<string, unknown>;
           probeMessage(data.type);
+          reportSoundOutput(data.type);
           if (isLiveSocketAdvertisementMessageV1(data)) {
             liveSocket?.advertise(data.port);
             return;
@@ -449,6 +468,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         dropPendingFrame();
         const s = telemetryStore.get();
         telemetryStore.actions.setConnected(false);
+        telemetryStore.actions.setSectorSoundOwner(false);
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         telemetryStore.actions.setBackgroundProcessing(false);

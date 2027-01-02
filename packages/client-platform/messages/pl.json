@@ -3507,6 +3507,7 @@
   "streaming_session_best": "Najlepszy w sesji",
   "streaming_tires_description": "Temperatura, zużycie, ciśnienie i temperatura hamulców każdej opony.",
   "streaming_tires_title": "Opony",
+  "streaming_tires_last_pit": "Ostatni pit, bez zmian {age}",
   "streaming_tires_waiting": "Oczekiwanie na dane opon.",
   "streaming_track_temp": "Tor",
   "streaming_trackmap_description": "Mapa toru na żywo z pozycją twojego auta.",

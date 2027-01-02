@@ -3507,6 +3507,7 @@
   "streaming_session_best": "Найкраще в сесії",
   "streaming_tires_description": "Температура, знос, тиск і температура гальм кожної шини.",
   "streaming_tires_title": "Шини",
+  "streaming_tires_last_pit": "Останній піт, без змін {age}",
   "streaming_tires_waiting": "Очікування даних шин.",
   "streaming_track_temp": "Траса",
   "streaming_trackmap_description": "Карта траси в реальному часі з положенням вашого авто.",

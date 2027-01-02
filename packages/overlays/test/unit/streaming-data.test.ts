@@ -34,6 +34,7 @@ describe("streaming data", () => {
     const schema = makeSchema(["tires.tire-wear"], "iracing");
     const wheels = { fl: 0.25, fr: null, rl: 0.5, rr: 0 };
     const tires = project(schema, makeFrame(schema, [null], { lastPitTires: { wear: { wheels, unchangedForMs: 120_000 } } })).tires;
+    expect(tires?.lastPitUnchangedForMs).toBe(120_000);
     expect(tires?.wheels.fl.healthPct).toBe(75);
     expect(tires?.wheels.fr.healthPct).toBeUndefined();
     expect(tires?.wheels.rl.healthPct).toBe(50);

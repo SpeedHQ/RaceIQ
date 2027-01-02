@@ -43,6 +43,8 @@ const PLAYBACK_ATTEMPTS = 2;
 const RESUME_OVERLAP_MS = 300;
 const REMEMBERED_EXCHANGES = 4;
 const WAKE_WINDOW_MS = 6_000;
+/** Recognition places the start of speech this much too early at most. */
+const WAKE_START_TOLERANCE_MS = 300;
 /** Later than this, too little of the wake window is left for the chime to invite a question. */
 const CHIME_TTL_MS = WAKE_WINDOW_MS / 2;
 /** These read lap files or saved laps, so a slow answer does not mean the live worker is gone. */
@@ -147,8 +149,8 @@ export class RaceEngineerConversation {
   private calloutActive = false;
   /** No listener, muted or no voice: the answer is only shown. */
   private textOnly = false;
-  /** A question may follow the wake phrase as its own sentence until then. */
-  private awakeUntil: number | null = null;
+  /** A question may follow the wake phrase or the talk key as its own sentence when it starts in this window. */
+  private awake: { from: number; until: number } | null = null;
 
   private speed: { modelKey: string; firstSentenceMs: number[] } = { modelKey: "", firstSentenceMs: [] };
 
@@ -202,8 +204,12 @@ export class RaceEngineerConversation {
   /** Opens the same window as the wake phrase on its own. */
   wake(): void {
     if (!this.deps.needsWakePhrase()) return;
-    this.awakeUntil = this.now() + WAKE_WINDOW_MS;
+    this.openWakeWindow(this.now());
     this.chime();
+  }
+
+  private openWakeWindow(from: number): void {
+    this.awake = { from, until: this.now() + WAKE_WINDOW_MS };
   }
 
   private askHeard(question: string): void {
@@ -212,14 +218,17 @@ export class RaceEngineerConversation {
 
   /** Hands-free speech that counts only after the wake phrase. */
   private hearAddressed(text: string, startedAgoMs: number): void {
-    const isAwake = this.awakeUntil !== null && this.now() - startedAgoMs <= this.awakeUntil;
-    this.awakeUntil = null;
+    const startedAt = this.now() - startedAgoMs;
     const question = afterWakePhrase(text, this.deps.language());
+    const { awake } = this;
+    // Speech from before the talk key was pressed is not the question, which may still follow.
+    if (question === null && awake && startedAt < awake.from - WAKE_START_TOLERANCE_MS) return;
+    this.awake = null;
     if (question === null) {
-      if (isAwake) this.askHeard(text);
+      if (awake && startedAt <= awake.until) this.askHeard(text);
       return;
     }
-    if (question === "") this.awakeUntil = this.now() + WAKE_WINDOW_MS;
+    if (question === "") this.openWakeWindow(startedAt);
     else this.askHeard(question);
     // Asking clears everything queued, so the chime comes after it and goes to the front.
     this.chime();

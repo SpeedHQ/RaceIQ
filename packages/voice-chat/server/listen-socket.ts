@@ -46,7 +46,8 @@ export interface RaceEngineerListening {
 }
 
 interface Connection {
-  session: RecognitionSession;
+  /** Set by the start message. */
+  session?: RecognitionSession;
   startTimeout: Fiber.Fiber<void>;
   started: boolean;
   readyAt?: number;
@@ -59,6 +60,10 @@ interface Connection {
 
 export function createListenSocketHandlers(recognizer: Recognizer, models: SpeechModelService, now: () => number = () => performance.now(), raceEngineer?: RaceEngineerListening): ListenSocketHandlers {
   const connections = new WeakMap<ListenSocket, Connection>();
+  /** The socket that holds the recognizer's single session. */
+  let active: ListenSocket | null = null;
+
+  const isEngineerListening = () => active !== null && connections.get(active)?.raceEngineer !== undefined;
 
   const send = (socket: ListenSocket, message: VoiceChatServerMessage) => socket.send(JSON.stringify(message));
 
@@ -66,9 +71,10 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
     const connection = connections.get(socket);
     if (!connection) return;
     connections.delete(socket);
+    if (active === socket) active = null;
     Effect.runFork(Fiber.interrupt(connection.startTimeout));
     connection.raceEngineer?.stop();
-    connection.session.close();
+    connection.session?.close();
   }
 
   function startRaceEngineer(socket: ListenSocket, connection: Connection, engineer: RaceEngineerListening, mode: VoiceChatMode) {
@@ -112,19 +118,25 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
     connection.audioBytes += audio.byteLength;
     const allowedSeconds = (MAX_AUDIO_SPEEDUP * (now() - connection.readyAt)) / 1000 + AUDIO_BURST_SECONDS;
     if (connection.audioBytes > allowedSeconds * AUDIO_BYTES_PER_SECOND) return reject(socket, "audio-overrun");
-    connection.session.audio(audio);
+    connection.session?.audio(audio);
+  }
+
+  function openSession(socket: ListenSocket, connection: Connection): RecognitionSession | null {
+    const session = recognizer.open((message) => {
+      if (message.type === "error") return fail(socket, message.code);
+      if (message.type === "ready") connection.readyAt = now();
+      deliverSpeech(connection, message);
+      send(socket, message);
+    });
+    if (!session) return null;
+    connection.session = session;
+    active = socket;
+    return session;
   }
 
   return {
     open(socket) {
-      const session = recognizer.open((message) => {
-        if (message.type === "error") return fail(socket, message.code);
-        const connection = connections.get(socket);
-        if (message.type === "ready" && connection) connection.readyAt = now();
-        if (connection) deliverSpeech(connection, message);
-        send(socket, message);
-      });
-      if (!session) {
+      if (active && !isEngineerListening()) {
         send(socket, { type: "error", code: "busy" });
         socket.close();
         return;
@@ -132,7 +144,7 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
       const startTimeout = Effect.runFork(
         Effect.sleep(START_TIMEOUT_MS).pipe(Effect.andThen(Effect.sync(() => reject(socket, "start-timeout")))),
       );
-      connections.set(socket, { session, startTimeout, started: false, audioBytes: 0, inContext: AsyncLocalStorage.snapshot(), speechStartedAt: new Map() });
+      connections.set(socket, { startTimeout, started: false, audioBytes: 0, inContext: AsyncLocalStorage.snapshot(), speechStartedAt: new Map() });
     },
     message(socket, message) {
       const connection = connections.get(socket);
@@ -145,13 +157,17 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
       try { json = JSON.parse(message); } catch { json = null; }
       const parsed = clientMessage.safeParse(json);
       if (!parsed.success || (parsed.data.type === "start") === connection.started) return reject(socket, "invalid-message");
-      if (parsed.data.type === "end") return connection.session.end();
+      if (parsed.data.type === "end") return connection.session?.end();
       connection.started = true;
       Effect.runFork(Fiber.interrupt(connection.startTimeout));
       const model = models.installed();
       if (!model) return fail(socket, "model-missing");
+      // The Race Engineer listens by itself, so speech the driver started elsewhere goes first; its client tries again later.
+      if (!parsed.data.purpose && active && isEngineerListening()) fail(active, "busy");
+      const session = openSession(socket, connection);
+      if (!session) return fail(socket, "busy");
       if (parsed.data.purpose && raceEngineer) startRaceEngineer(socket, connection, raceEngineer, parsed.data.mode);
-      connection.session.start({ model, mode: parsed.data.mode, keyTerms: parsed.data.keyTerms });
+      session.start({ model, mode: parsed.data.mode, keyTerms: parsed.data.keyTerms });
     },
     close: release,
   };

@@ -13,9 +13,14 @@ const data: OverlayData = {
 
 test("the tires widget names and converts every probe and keeps the other readings", () => {
   const { container } = render(<TiresWidget data={data} unit="imperial" />);
-  expect(screen.getByRole("img", { name: /^FL/ }).getAttribute("aria-label")).toBe("FL outer: 212°F, middle: 194°F, inner: 176°F, core: 190°F");
-  expect(screen.getByRole("img", { name: /^FR/ }).getAttribute("aria-label")).toBe("FR inner: 176°F, middle: 194°F, outer: 212°F, core: 190°F");
+  expect(screen.getByRole("img", { name: /^FL/ }).getAttribute("aria-label")).toBe("FL outer: 212°F, middle: 194°F, inner: 176°F, core: 190°F, BRK: 752°F, Health: 96%, Pressure: 27.6 psi");
+  expect(screen.getByRole("img", { name: /^FR/ }).getAttribute("aria-label")).toBe("FR inner: 176°F, middle: 194°F, outer: 212°F, core: 190°F, BRK: 752°F, Health: 96%, Pressure: 27.6 psi");
   for (const reading of ["212", "190", "752", "96%HP", "27.6psi"]) expect(container.textContent).toContain(reading);
+});
+
+test("tire health read at a pit stop says how long it has not changed", () => {
+  const tires = { ...data.tires!, lastPitUnchangedForMs: 120_000 };
+  expect(render(<TiresWidget data={{ ...data, tires }} unit="metric" />).container.textContent).toContain("Last pit, unchanged 2:00");
 });
 
 test("the tires widget says when the game has no tire data or has not sent it yet", () => {

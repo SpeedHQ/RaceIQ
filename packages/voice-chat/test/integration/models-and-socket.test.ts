@@ -305,6 +305,38 @@ test("a race engineer socket asks in the context it was opened in and follows th
   recognizer.dispose();
 });
 
+test("voice the driver starts takes recognition from the Race Engineer, which gets it back afterwards", () => {
+  const recognizer = createRecognizer({ spawn: () => ({ postMessage() {}, terminate() {}, onmessage: null, onerror: null }) });
+  const listening: boolean[] = [];
+  const handlers = createListenSocketHandlers(recognizer, { installed: () => ({ directory: "m", vad: "v", runtime: "r" }) } as never, () => 0, {
+    heard() {}, subscribeTalkKey: () => () => {}, listening: (active) => listening.push(active), wake() {},
+  });
+  const listen = (purpose?: "race-engineer") => {
+    const client = socket();
+    handlers.open(client.value);
+    if (!client.closed()) handlers.message(client.value, JSON.stringify({ type: "start", mode: "auto", keyTerms: [], purpose }));
+    return client;
+  };
+  const busy = [{ type: "error", code: "busy" }];
+
+  const engineer = listen("race-engineer");
+  expect(listen("race-engineer").messages).toEqual(busy as never);
+  expect(engineer.closed()).toBe(false);
+
+  const chat = listen();
+  expect(engineer.messages).toEqual(busy as never);
+  expect(engineer.closed()).toBe(true);
+  expect(chat.messages).toEqual([]);
+  expect(listening).toEqual([true, false]);
+  expect(listen("race-engineer").messages).toEqual(busy as never);
+  expect(listen().messages).toEqual(busy as never);
+
+  handlers.close(chat.value);
+  expect(listen("race-engineer").messages).toEqual([]);
+  expect(listening).toEqual([true, false, true]);
+  recognizer.dispose();
+});
+
 test("a question cut off by a new mode is never asked, and the next one is asked in the new mode", () => {
   let session = 0;
   const worker: RecognitionWorker = { postMessage: (command) => { if (command.type === "start") session = command.id; }, terminate() {}, onmessage: null, onerror: null };

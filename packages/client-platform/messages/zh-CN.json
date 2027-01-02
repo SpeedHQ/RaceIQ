@@ -3507,6 +3507,7 @@
   "streaming_session_best": "会话最佳",
   "streaming_tires_description": "每个轮胎的温度、磨损、胎压和刹车温度。",
   "streaming_tires_title": "轮胎",
+  "streaming_tires_last_pit": "上次进站，{age} 未变化",
   "streaming_tires_waiting": "正在等待轮胎数据。",
   "streaming_track_temp": "赛道",
   "streaming_trackmap_description": "显示车辆位置的实时赛道地图。",

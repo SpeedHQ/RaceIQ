@@ -8,7 +8,7 @@ import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { formatTurnNumbers, segmentPromptNames, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { cornerPassJob, cornerPassMetrics, cornerPassRange, type ComparedCorner, type CornerPass, type CornerPassMetric } from "../../ai/corner-passes";
 import { cornerMatchesId, type ResolveLapCorners } from "./corner-metrics";
-import { assertLapInBoundScope } from "./lap-scope";
+import { assertLapInBoundScope, scopedLapNumber } from "./lap-scope";
 
 interface CompareCornerDependencies {
   readonly resolveSegments: (trackId: string, gameId: string) => Promise<readonly NamedSegment[]>;
@@ -90,8 +90,8 @@ function groupLapIds<Item extends { readonly lapId: number }, Key extends object
   return [...groups.values()];
 }
 
-function summarize(outcomes: readonly LapOutcome<CornerPass>[]) {
-  const passes = outcomes.flatMap((outcome) => (outcome.available ? [{ lapId: outcome.lapId, ...outcome.value }] : []));
+function summarize(outcomes: readonly LapOutcome<CornerPass>[], context: object | undefined) {
+  const passes = outcomes.flatMap((outcome) => (outcome.available ? [{ lapId: outcome.lapId, ...outcome.value, lapNumber: scopedLapNumber(context, { id: outcome.lapId, lapNumber: outcome.value.lapNumber }) }] : []));
   const clean = passes.filter(({ unclean }) => unclean.length === 0);
   const best = clean.reduce<(typeof clean)[number] | null>((fastest, pass) => (pass.seconds !== null && (!fastest || pass.seconds < fastest.seconds!) ? pass : fastest), null);
   const middle: Partial<Record<CornerPassMetric, number>> = {}, spread: Partial<Record<CornerPassMetric, number>> = {};
@@ -145,7 +145,7 @@ export function createCompareCornerTool(dependencies: CompareCornerDependencies)
         params: { gameId, trackId, corner, speedUnit, assumedLapMetres },
         signal: ctx?.abortSignal,
       });
-      return { available: true as const, corner: displayName(matches[0]!), speedUnit, ...summarize(rejectPartialLaps(outcomes)) };
+      return { available: true as const, corner: displayName(matches[0]!), speedUnit, ...summarize(rejectPartialLaps(outcomes), ctx?.requestContext) };
     },
   });
 }

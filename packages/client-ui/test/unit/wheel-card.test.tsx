@@ -22,7 +22,7 @@ function show(props: Partial<ComponentProps<typeof WheelCard>> = {}) {
 
 test("one temperature colors the whole tire and is written with the health below it", () => {
   const { card, text, hotParts } = show();
-  expect(card.getAttribute("aria-label")).toBe("FL surface: 95°C");
+  expect(card.getAttribute("aria-label")).toBe("FL surface: 95°C, Health: 75%");
   expect(text()).toEqual(["Temp 95°C", "Health 75%", "—"]);
   expect(hotParts()).toBe(1);
 });
@@ -46,7 +46,7 @@ const PROFILE: ComponentProps<typeof WheelCard>["temperatureReadings"] = [
 ];
 test.each([[false], [true]])("a surface profile writes its three bands, then only the layers inside (large text: %p)", (readable) => {
   const { card, text, hotParts } = show({ temperatureReadings: PROFILE, readable });
-  expect(card.getAttribute("aria-label")).toBe("FL surface: 88°C, outer: 95°C, middle: 85°C, inner: Unavailable, core: 70°C");
+  expect(card.getAttribute("aria-label")).toBe("FL surface: 88°C, outer: 95°C, middle: 85°C, inner: Unavailable, core: 70°C, Health: 75%");
   expect(text().slice(0, 6)).toEqual(["Surface", "95°C", "85°C", "—", "Core", "70°C"]);
   expect(hotParts()).toBe(4);
 });
@@ -74,7 +74,9 @@ test.each([["lockup", 3], ["spin", 2]] as const)("a %s flashes on the tire and t
 });
 
 test.each([[false, "BRK 310°C"], [true, "310°C"]])("the brake temperature stands beside the tire (large text: %p)", (readable, expected) => {
-  expect(show({ brakeTemp: 310, readable }).text()).toContain(expected);
+  const { card, text } = show({ brakeTemp: 310, readable });
+  expect(text()).toContain(expected);
+  expect(card.getAttribute("aria-label")).toBe("FL surface: 95°C, BRK: 310°C, Health: 75%");
 });
 
 test("curb and puddle lines go below the state and stay inside the card", () => {

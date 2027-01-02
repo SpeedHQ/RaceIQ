@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { setTimeout as sleep } from "node:timers/promises";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
+import { openCapture } from "@raceiq/voice-input";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { EngineerVoiceControls } from "../../../ui/radio/EngineerVoiceControls";
 import { EngineerVoiceProvider } from "../../../ui/radio/EngineerVoiceProvider";
@@ -29,7 +30,10 @@ beforeEach(() => {
   });
 });
 
+let restoreTimers = () => {};
+
 afterEach(() => {
+  restoreTimers();
   mock.restore();
   microphone.restore();
 });
@@ -156,6 +160,46 @@ test("voice listens again after the connection to RaceIQ drops", async () => {
   await start(page);
   act(() => microphone.sockets[0]!.close());
   await waitFor(() => expect(microphone.sockets).toHaveLength(2), { timeout: 4_000 });
+  act(() => microphone.ready());
+  expect(status()).toBe(m.ai_voice_state_listening());
+});
+
+test("the Race Engineer listens again once AI Chat gives the microphone back", async () => {
+  driving(true);
+  open();
+  await waitFor(() => expect(microphone.sockets).toHaveLength(1));
+  act(() => microphone.ready());
+  const chat = await act(() => openCapture({ workletUrl: "", signal: new AbortController().signal, onFrame() {}, onEnded() {}, onTaken() {} }));
+  expect(microphone.sockets[0]!.readyState).toBe(3);
+  await act(() => sleep(50));
+  expect(microphone.sockets).toHaveLength(1);
+
+  act(() => chat.close());
+  await waitFor(() => expect(microphone.sockets).toHaveLength(2));
+  act(() => microphone.ready());
+  expect(status()).toBe(m.ai_voice_state_listening());
+});
+
+test("a window without the recognition session stays quiet and tries again until it gets it", async () => {
+  const realSetTimeout = globalThis.setTimeout;
+  const retries: (() => void)[] = [];
+  // A Bun spy would make Testing Library expect fake timers.
+  globalThis.setTimeout = Object.assign((run: () => void, delayMs?: number) => {
+    if (delayMs === 10_000) retries.push(run);
+    return realSetTimeout(run, delayMs);
+  }, realSetTimeout) as typeof setTimeout;
+  restoreTimers = () => { globalThis.setTimeout = realSetTimeout; };
+  driving(true);
+  open();
+  await waitFor(() => expect(microphone.sockets).toHaveLength(1));
+  for (const attempt of [1, 2]) {
+    act(() => microphone.receive({ type: "error", code: "busy" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(retries).toHaveLength(attempt);
+    act(() => retries.at(-1)!());
+    expect(status()).toBe("");
+    await waitFor(() => expect(microphone.sockets).toHaveLength(attempt + 1));
+  }
   act(() => microphone.ready());
   expect(status()).toBe(m.ai_voice_state_listening());
 });

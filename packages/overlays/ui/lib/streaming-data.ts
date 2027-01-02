@@ -41,6 +41,8 @@ interface OverlayWheel {
 interface OverlayTires {
   wheels: Readonly<Record<OverlayCorner, OverlayWheel>>;
   thresholdsC?: { cold: number; warm: number; hot: number };
+  /** Set when tire health is a pit-stop reading instead of a live one. */
+  lastPitUnchangedForMs?: number;
 }
 type OverlayDataAvailability = "available" | "unsupported" | "waiting";
 const MAX_SECTOR_COLUMNS = 8;
@@ -199,7 +201,7 @@ function projectTires(view: LiveTelemetryView, pressureUnit: string | null | und
   const wheels = Object.fromEntries(OVERLAY_CORNERS.map((corner) => [corner, projectWheel(view, corner, pressureUnit, target)])) as Record<OverlayCorner, OverlayWheel>;
   const hasData = OVERLAY_CORNERS.some((corner) => Object.values(wheels[corner]).some((value) => value !== undefined));
   if (!hasData) return undefined;
-  return { wheels, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds };
+  return { wheels, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds, lastPitUnchangedForMs: view.lastPitTires?.wear?.unchangedForMs };
 }
 
 function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"], capacityUnit: string | null | undefined): OverlayFuel | undefined {

@@ -273,9 +273,10 @@ describe("fuel-to-finish handlers", () => {
       expect(run(sure - 2, sure - 2.1)).toEqual([[box(sure - 2)], []]);
       expect(run(s.remaining - 0.5, sure - 1.5)).toEqual([[save(s.remaining - 0.5)], [box(sure - 1.5)]]);
     });
-    test(`${s.game} ${name} holds the box call until one full tank reaches the finish`, () => {
+    test.if(sure - 1.5 >= 2)(`${s.game} ${name} holds the box call until one full tank reaches the finish after this lap`, () => {
+      const nextLine = Math.ceil(s.remaining) - 1;
       const tank = (laps: number): Values => ({ ...input(sure - 1.5), "fuel.fuel-capacity": Math.round(laps * 10) });
-      const steps = withBase({ ...s.base, ...input(10) }, tank(s.remaining - 0.5), tank(s.remaining), tank(s.remaining));
+      const steps = withBase({ ...s.base, ...input(10) }, tank(nextLine - 0.5), tank(nextLine), tank(nextLine));
       expect(drive(s.game, "fuel-to-finish", steps).slice(1)).toEqual([[], [box(sure - 1.5)], []]);
     });
     test(`${s.game} ${name} does not flap between save and box around one lap short`, () => {
@@ -314,9 +315,25 @@ describe("fuel-to-finish handlers", () => {
     expect(forza({ lap: 5, fuel: 2, total: 20 }, { lap: 5, fuel: 1.5, total: 20 }).flat()).toEqual([]);
     expect(forza({ lap: 4, total: 20 }, { lap: 5, fuel: 2, total: 20, driving: false }).flat()).toEqual([]);
   });
-  test("fm-2023 holds the box call until one full tank reaches the finish", () => {
-    expect(forza({ lap: 7, total: 20 }, { lap: 8, fuel: 5, percent: 50, total: 20 }, { lap: 9, fuel: 4, percent: 40, total: 20 }, { lap: 10, fuel: 3, percent: 30, total: 20 }))
-      .toEqual([[], [], [], [forzaDraft("fuel-box-required", 10, 3)]]);
+  const forzaBoxLaps = (tank: number, total: number): number[] => {
+    const steps = Array.from({ length: total }, (_, lap) => {
+      const fuel = tank - lap % Math.floor(tank);
+      return { lap, total, fuel, percent: fuel / tank * 100 };
+    });
+    return forza(...steps).flatMap((drafts, lap) => drafts.some(({ variant }) => variant === "fuel-box-required") ? [lap] : []);
+  };
+  test("fm-2023 calls every stop on the last lap that still ends in the pits", () => {
+    expect(forzaBoxLaps(10.2, 20)).toEqual([9]);
+    expect(forzaBoxLaps(10, 30)).toEqual([9, 19]);
+  });
+  test("ac-evo calls the stop at the start of the lap when a full tank reaches the finish from its end", () => {
+    const at = (lap: number, fraction: number, tank: number): Values => ({
+      ...evoLapRace, "timing.lap-number": lap, "timing.lap-fraction": fraction, "fuel.fuel-capacity": tank * 10, "fuel.remaining-volume": (tank - lap + 1 - fraction) * 10,
+    });
+    for (const tank of [10.05, 10.3]) {
+      const steps = [at(8, 0.5, tank), at(9, 0.5, tank), at(10, 0.05, tank), at(10, 0.5, tank)].map((values) => ({ values }));
+      expect(drive("ac-evo", "fuel-to-finish", steps).findIndex((drafts) => drafts.length > 0)).toBe(2);
+    }
   });
   test("fm-2023 stays silent when the car crosses the line in the pit lane before it refuels", () => {
     expect(forza({ lap: 16, total: 20 }, { lap: 17, fuel: 1.4, total: 20, pitLane: "near" }, { lap: 17, fuel: 1.3, total: 20, pitLane: "clear" }).flat()).toEqual([]);

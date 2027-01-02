@@ -45,12 +45,12 @@
 - Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read the game screen (OCR)** from **OCR** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, in Forza Motorsport how many pit stops they have made, and in Assetto Corsa EVO which of them are in the pits. In Forza Motorsport it also reads which tires you have fitted, how many laps the race has and how long practice still runs, so RaceIQ can show the laps or time left and the fuel you need to finish, and your recordings keep the race length, your tires and your own penalties: **Sessions** shows the penalty added on each lap, in the timeline and in the lap list, and your tires also show in replays.
 - Race Engineer: in Forza Motorsport, with **Read the game screen (OCR)** on, he now tells you when the gap to the car ahead or behind shrinks or grows.
 - Race Engineer: with **Read the game screen (OCR)** on, gap and risk calls say the name of the driver ahead or behind, and in Assetto Corsa EVO you can choose the car number instead with **Say drivers by**.
-- Race Engineer: tells you early in the race when your fuel will not last to the finish, and again while you still have about three laps of fuel left. Up to one lap short, he asks you to save fuel; further short, he calls you to the pits once one full tank reaches the finish. In Forza Motorsport this needs **Read the game screen (OCR)**.
+- Race Engineer: tells you early in the race when your fuel will not last to the finish, and again while you still have about three laps of fuel left. Up to one lap short, he asks you to save fuel; further short, he calls you to the pits once one full tank reaches the finish, or when your fuel lasts only to the end of the lap. In Forza Motorsport this needs **Read the game screen (OCR)**.
 - Race Engineer: calls you to the pits for a tire only when its measured wear reaches your cliff or dead limit, in F1 25, Assetto Corsa EVO, Le Mans Ultimate, Automobilista 2 and Forza Motorsport. For damage he calls you in only for suspension damage, a puncture or a lost wheel.
 - Race Engineer: no longer warns about the risk of a car that is pulling away ahead, and a white flag call says only "White flag".
 - Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and you can press your talk key instead of saying it.
 - Overlays: the brake point countdown beeps are louder and easier to hear over the engine.
-- Race Engineer: voice starts by itself while your game runs and works on every page, not only the Live page.
+- Race Engineer: after you first start voice, or turn on the wake word or a talk key, it starts by itself while your game runs and works on every page, not only the Live page.
 - Race Engineer: choose your microphone and test it in **Settings** > **Race Engineer**.
 - Race Engineer: remembers everything you asked and he said during the session, also after RaceIQ restarts.
 - Race Engineer: ask how your car balance or your driving is, and he names the corner that costs most, such as understeer or scrubbed front tires in turn 13.
@@ -58,15 +58,16 @@
 - Race Engineer: in Assetto Corsa EVO, ask for the last or best lap time of other cars, which RaceIQ now times itself after their first full lap.
 - Race Engineer: with **Read the game screen (OCR)** on in Assetto Corsa EVO, the names of drivers who were next to you are kept with the session.
 - Race Engineer: laps that were invalid for track limits now count when you ask about balance, pace or lost time, and he says when your fastest lap was invalid.
-- Race Engineer: says lap times correctly in minutes and seconds, and uses the lap numbers you see in the game.
+- Race Engineer: says lap times correctly in minutes and seconds, and uses the lap numbers you see in the game, also after a session restart.
 - Settings: the Race Engineer now says that it needs a fast provider and a model with tool calling, and the other AI features say that they need tool calling.
 - Race strategy: a part of a lap no longer sets the pace, so timed AC Evo races get the right number of laps, stops and time gains.
 - Race Engineer: he says that he is checking only after your question is on its way to the AI.
 - Race Engineer: routine calls wait until he finishes a sentence of his answer, and an answer cut off by an urgent call goes on where it stopped instead of starting again.
 - Race Engineer: gap and risk calls say a driver's name without the initial.
 - Race Engineer: answers to your questions are shorter and only give what you asked for.
-- Sector blips play on every page, not only the Live page.
+- Sector blips play on every page, not only the Live page, and only once when RaceIQ is open in more than one window.
 - Overlays: the brake temperature in the tires widget has no degree sign and sits next to the brake.
+- Overlays: the tires widget no longer shows the tire compound, and the lap pace panel is gone.
 - Sector blips and brake countdown beeps come back by themselves when sound output stops or the sound device changes, without a restart.
 - **AI chat** uses the model you chose: a choice made just before leaving Settings is kept, a change in the chat shows in Settings, and with a remote OpenAI-compatible server RaceIQ asks you to pick a model instead of using "local-model".
 - The live lap time chart shows the last 7 laps, including invalid laps and laps through the pits, and uses its full width.

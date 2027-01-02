@@ -26,6 +26,8 @@ function runCornerCoaching(input: CornerCoachingInput): Promise<CornerCoachingAn
 
 export function bindCornerCoaching(context: RequestContext, scope: Scope) {
   const roster = "branchLaps" in scope ? scope.branchLaps : scope.sessionLaps;
+  // The live engineer's roster is numbered as the game counts, while the worker reads the saved numbers.
+  const lapNumberOf = (lapId: number, saved: number) => roster.find(({ id }) => id === lapId)?.lapNumber ?? saved;
   const evidence = new Map<number, Promise<CornerCoachingAnalysis>>();
   function readTarget(id: number): Promise<CornerCoachingAnalysis> {
     return Effect.runPromise(Effect.tryPromise({
@@ -48,8 +50,10 @@ export function bindCornerCoaching(context: RequestContext, scope: Scope) {
     if (!read) evidence.set(id, read = readTarget(id));
     const result = await read;
     if (!result.available) return result;
-    const { targetLap, coasts } = result;
-    const corners = result.references[kind].map(({ reference, start, ...segment }) => {
+    const { coasts } = result;
+    const targetLap = lapNumberOf(id, result.targetLap);
+    const corners = result.references[kind].map(({ reference: saved, start, ...segment }) => {
+      const reference = saved && { ...saved, lapNumber: lapNumberOf(saved.lapId, saved.lapNumber) };
       const cue = reference?.cue;
       const direction = cue && (kind === "brake" ? cue.changeM > 0 ? "later" : "earlier" : cue.changeM > 0 ? "wider" : "tighter");
       const coast = kind === "brake" && coasts.has(start);

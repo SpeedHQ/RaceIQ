@@ -7,32 +7,33 @@ import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
 
-/** Mount once per window: every mounted copy plays its own blips. */
-export function useSectorSounds(sectors: LiveSectorData | null) {
+/** Mount once per window. A window that is not the owner keeps following the sectors, so it can take over at any time. */
+export function useSectorSounds(sectors: LiveSectorData | null, isOwner: boolean) {
   const prevSectorRef = useRef<number>(-1);
   const prevLapTimeRef = useRef<number>(0);
 
   // Play sounds on sector/lap transitions
   useEffect(() => {
     if (!sectors) return;
+    const isAudible = isOwner && getSoundEnabled();
 
     // Sector boundary blip
     if (prevSectorRef.current >= 0 && sectors.currentSector !== prevSectorRef.current) {
       if (sectors.currentSector > prevSectorRef.current) {
-        if (getSoundEnabled()) playBlip(1.5);
+        if (isAudible) playBlip(1.5);
       } else {
         // Sector went from 2→0 = new lap
-        if (getSoundEnabled()) playBlip(1.0);
+        if (isAudible) playBlip(1.0);
       }
     }
     prevSectorRef.current = sectors.currentSector;
 
     // Lap completion blip
     if (sectors.lastLapTime > 0 && sectors.lastLapTime !== prevLapTimeRef.current) {
-      if (prevLapTimeRef.current > 0 && getSoundEnabled()) playBlip(1.0);
+      if (prevLapTimeRef.current > 0 && isAudible) playBlip(1.0);
       prevLapTimeRef.current = sectors.lastLapTime;
     }
-  }, [sectors]);
+  }, [sectors, isOwner]);
 }
 
 export function sectorNames(count: number): string[] {

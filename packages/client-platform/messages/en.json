@@ -3686,6 +3686,7 @@
   "streaming_tc_cut": "TC cut",
   "streaming_tires_description": "Temperature, wear, pressure and brake temperature for each tire.",
   "streaming_tires_title": "Tires",
+  "streaming_tires_last_pit": "Last pit, unchanged {age}",
   "streaming_tires_waiting": "Waiting for tire data.",
   "streaming_track_temp": "Track",
   "streaming_trackmap_description": "Live map of the circuit with your car's position.",

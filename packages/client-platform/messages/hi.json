@@ -3507,6 +3507,7 @@
   "streaming_session_best": "सत्र सर्वश्रेष्ठ",
   "streaming_tires_description": "हर टायर का तापमान, घिसाव, प्रेशर और ब्रेक तापमान।",
   "streaming_tires_title": "टायर",
+  "streaming_tires_last_pit": "पिछली पिट, {age} से अपरिवर्तित",
   "streaming_tires_waiting": "टायर डेटा की प्रतीक्षा।",
   "streaming_track_temp": "ट्रैक",
   "streaming_trackmap_description": "आपकी कार की स्थिति के साथ लाइव सर्किट मैप।",

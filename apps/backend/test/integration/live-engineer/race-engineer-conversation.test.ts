@@ -602,6 +602,22 @@ function wakeable(...scripts: Script[]) {
   return { ...engineer, hear };
 }
 
+test("speech from before the talk key was pressed leaves the window open for the question", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  const hear = async (text: string, startedAgoMs: number) => {
+    engineer.conversation.hear({ text, startedAgoMs, mode: "auto" });
+    await engineer.clock.settle();
+  };
+  await engineer.clock.advance(10_000);
+  engineer.conversation.wake();
+  await engineer.clock.advance(1_000);
+  await hear("the weather looks bad", 1_301);
+  expect(engineer.requests).toEqual([]);
+  await hear("how is my pace", 1_300);
+  await hear("what a lovely day", 100);
+  expect(engineer.requests.map(({ text }) => text)).toEqual(["how is my pace"]);
+});
+
 test("the wake phrase alone chimes once and asks nothing, and the follow-up does not chime", async () => {
   const engineer = wakeable(say("Two seconds."));
   await engineer.hear("Hey engineer.");

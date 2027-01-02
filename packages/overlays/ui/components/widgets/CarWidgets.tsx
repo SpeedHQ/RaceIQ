@@ -1,5 +1,6 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
+import { formatClock } from "../../lib/overlay-widgets/timing-common";
 import { formatFuelCapacity, formatPressureValue, fuelForDisplay, temperatureReadings, type DisplayFuel } from "./widget-format";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData } from "../../lib/streaming-data";
@@ -45,6 +46,7 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
         <FitToViewport padding={4} maxScale={5}>
           <div className="grid w-max grid-cols-2 gap-x-3 gap-y-2">
             {CORNERS.map((corner) => <TireCorner key={corner} corner={corner} tires={tires} unit={unit} />)}
+            {tires.lastPitUnchangedForMs !== undefined && <p className="col-span-2 text-center font-mono text-app-caption text-app-text-muted">{m.streaming_tires_last_pit({ age: formatClock(tires.lastPitUnchangedForMs / 1000) })}</p>}
           </div>
         </FitToViewport>
       )}

@@ -5,16 +5,13 @@ import { hasRadioListener, liveEngineerTtsEngine, type startRadio } from "./live
 import { answerWithModel, engineerModelKey } from "./race-engineer-answer";
 import { RaceEngineerConversation } from "./race-engineer-conversation";
 import { createEngineerRecord } from "./race-engineer-record";
-import { createEngineerQueryPort } from "./race-engineer-queries";
+import { createEngineerQueryPort, engineerCurrentLap } from "./race-engineer-queries";
 import { radioWorker } from "./radio";
 import { standingsQuestionAsked } from "./screen-standings";
 
 export const raceEngineerConversation = new RaceEngineerConversation({
   port: createEngineerQueryPort(),
-  record: createEngineerRecord(() => {
-    const { session, fuelHistory } = lapDetector;
-    return session ? { sessionId: session.sessionId, lap: fuelHistory.length > 0 ? fuelHistory.at(-1)!.lap + 1 : null } : null;
-  }),
+  record: createEngineerRecord(() => lapDetector.session, () => engineerCurrentLap()),
   questionAsked: standingsQuestionAsked,
   answer: answerWithModel,
   modelKey: engineerModelKey,

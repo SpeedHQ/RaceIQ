@@ -90,6 +90,21 @@ test("other callouts wait until the sentence being answered is over", async () =
   expect(statuses).toEqual(["gap:started", "gap:completed", "lap:started", "lap:completed"]);
 });
 
+test("a refused spotter line does not let a waiting callout cut the answer", async () => {
+  const { station, time, callouts, answers, statuses } = radioHarness({ settings: { radioSpotterEnabled: false } });
+  station.playAnswer("one", speech(1_000));
+  await time.advance(100);
+  station.receiveLine(voiceLine("gap"));
+  station.receiveLine(voiceLine("lap", { segmentIds: ["race-engineer.damage-front-wing"] }));
+  station.receiveLine(voiceLine("left", { family: "spotter" }));
+  await time.advance(500);
+  expect(statuses).toContain("left:muted:radio-disabled");
+  expect(callouts).toEqual([]);
+  await time.advance(3_000);
+  expect(answers).toEqual(["one:finished"]);
+  expect(callouts).toEqual(["lap text", null]);
+});
+
 test("an answer can start partway through", async () => {
   const { station, time, answers } = radioHarness();
   station.playAnswer("one", speech(2_000), 1_800);

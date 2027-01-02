@@ -49,7 +49,8 @@ export class EngineerMic implements InputLevelSource {
     if (!microphoneSupported()) return this.update({ error: "insecure" });
     const controller = new AbortController();
     this.controller = controller;
-    this.update({ phase: "starting", heard: "", error: null });
+    // A refused slot stays known until the server grants it, so a quiet retry can stay quiet.
+    this.update({ phase: "starting", heard: "", error: this.snapshot.error === "busy" ? "busy" : null });
     void this.connect(controller.signal);
   }
 
@@ -96,7 +97,7 @@ export class EngineerMic implements InputLevelSource {
 
   private readMessage(message: VoiceChatServerMessage): void {
     switch (message.type) {
-      case "ready": return this.update({ phase: "on" });
+      case "ready": return this.update({ phase: "on", error: null });
       case "error": return this.end(message.code);
       case "talk": return this.setTalking(message.held);
       case "partial": return this.update({ partial: message.text });

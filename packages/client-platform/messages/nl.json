@@ -3507,6 +3507,7 @@
   "streaming_session_best": "Sessiebeste",
   "streaming_tires_description": "Temperatuur, slijtage, druk en remtemperatuur van elke band.",
   "streaming_tires_title": "Banden",
+  "streaming_tires_last_pit": "Laatste pit, ongewijzigd {age}",
   "streaming_tires_waiting": "Wachten op bandengegevens.",
   "streaming_track_temp": "Baan",
   "streaming_trackmap_description": "Live circuitkaart met de positie van je auto.",

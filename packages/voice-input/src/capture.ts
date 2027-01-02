@@ -21,16 +21,30 @@ export function microphoneError(error: unknown): MicrophoneError {
 interface MicrophoneClaim { signal: AbortSignal; onTaken: () => void }
 
 let owner: MicrophoneClaim | null = null;
+const ownerListeners = new Set<() => void>();
+
+const notifyOwnerChanged = () => { for (const listener of ownerListeners) listener(); };
+
+/** Runs the listener when a feature takes the microphone or gives it back. */
+export function subscribeMicrophoneUse(listener: () => void): () => void {
+  ownerListeners.add(listener);
+  return () => { ownerListeners.delete(listener); };
+}
+
+export const isMicrophoneInUse = () => owner !== null && !owner.signal.aborted;
 
 function claimMicrophone(claim: MicrophoneClaim): void {
   const previous = owner;
   owner = claim;
   // An aborted claim can still be waiting for permission; its feature may already be opening this one.
   if (previous && !previous.signal.aborted) previous.onTaken();
+  notifyOwnerChanged();
 }
 
 function releaseMicrophone(claim: MicrophoneClaim): void {
-  if (owner === claim) owner = null;
+  if (owner !== claim) return;
+  owner = null;
+  notifyOwnerChanged();
 }
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
