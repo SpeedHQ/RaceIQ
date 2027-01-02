@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { useVisibleExperimentRun } from "../hooks/useExperimentPanel";
@@ -38,7 +38,7 @@ function cssRect(rect: CanvasRect, dpr: number) {
   return { left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr };
 }
 
-export function OverlayMenu({ rect, monitor, dpr, unit, onClose }: { rect: CanvasRect; monitor: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
+export function OverlayMenu({ rect, monitor, dpr, unit, onEdit, onClose }: { rect: CanvasRect; monitor: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onEdit: () => void; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const racePlanner = useFeatureFlag("racePlanner");
   const experimentActions = useFeatureFlag("experimentOverlayActions");
@@ -75,7 +75,10 @@ export function OverlayMenu({ rect, monitor, dpr, unit, onClose }: { rect: Canva
                 {racePlanner && <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>}
                 {experimentRun && <TabsTrigger value="experiment" variant="pills">{m.overlays_menu_tab_experiment()}</TabsTrigger>}
               </TabsList>
-              <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button type="button" size="sm" variant="app-outline" onClick={onEdit}><Pencil />{m.overlays_shell_edit()}</Button>
+                <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
+              </div>
             </div>
             <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto p-3"><FuelCalculatorTab unit={unit} /></TabsContent>
             {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>}

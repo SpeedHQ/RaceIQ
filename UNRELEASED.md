@@ -134,6 +134,7 @@
 - Overlays: the **Pit window** widget is half as high and looks like the card on the Live page, and **Flags** sits above it in the Assetto Corsa EVO race layout.
 - Overlays and Live page: fuel shows a gauge with the current amount, usage per lap and laps left.
 - Overlays: the fuel, electronics, car damage and full track map widgets have no header, and segment and electronics text is larger.
+- Overlays: the overlay menu has an **Edit layout** button, so you can move widgets without leaving your game.
 - Overlays: each segment shows its name and the time you gain or lose, and your car is a cyan dot on the track map.
 
 ### Internal

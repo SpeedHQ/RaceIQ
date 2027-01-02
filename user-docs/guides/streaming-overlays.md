@@ -88,7 +88,7 @@ If you pick another game or layout with unsaved changes, RaceIQ asks whether to 
 
 ### What the starters contain
 
-The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen.
+The starters only contain widgets that work for that game. Both include a menu button that opens the fuel calculator in the middle of the screen. Select **Edit layout** in that menu to move and resize the widgets over your game.
 
 The **Race starter** is made for each game and replaces the game's own on-screen display, so turn that display off in the game's settings. The widgets sit along the bottom of the screen so the road stays clear, with a zoomed map of the road around your car just above them, left of centre, and the radar in the centre in games that support it. It scales to fit your main monitor and sits in the centre of an ultrawide.
 

@@ -43,12 +43,17 @@ function fixedArea(element: HTMLElement, monitors: readonly CanvasMonitor[], dpr
   return { x: 0, y: 0, width: Math.max(...monitors.map((monitor) => monitor.x + monitor.width)), height: Math.max(...monitors.map((monitor) => monitor.y + monitor.height)) };
 }
 
-async function openTimeline(monitors: CanvasMonitor[], menuMonitor: CanvasMonitor) {
+async function openMenu(monitors: CanvasMonitor[], menuMonitor: CanvasMonitor) {
   api.activate(GAME, "Layout", layoutOf({ ...placement("menu", 100, 100, 200, 60), monitor: menuMonitor.id }));
   const root = createRootRoute({ component: () => <ControlLabelsProvider labels={controlLabels}><OverlayCanvas monitors={monitors} /></ControlLabelsProvider> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory() });
   const { user } = renderWithQueries(<RouterProvider router={router as never} />, testQueryClient());
   await user.click(await waitFor(() => screen.getByRole("button", { name: "Open menu" })));
+  return { user };
+}
+
+async function openTimeline(monitors: CanvasMonitor[], menuMonitor: CanvasMonitor) {
+  const { user } = await openMenu(monitors, menuMonitor);
   await user.click(screen.getByRole("tab", { name: "Race planner" }));
   await user.click(screen.getByRole("button", { name: "Open strategy timeline" }));
   const timeline = await waitFor(() => {
@@ -77,6 +82,13 @@ describe("popups of the overlay menu", () => {
       expect(timeline.className).not.toContain("dvh");
     });
   }
+
+  test("Edit layout closes the menu and starts editing on screen", async () => {
+    const { user } = await openMenu([TOP, BOTTOM], BOTTOM);
+    await user.click(screen.getByRole("button", { name: "Edit layout" }));
+    await waitFor(() => expect(api.sent("POST", "/api/overlays/host/editing").map(({ body }) => body)).toEqual([{ editing: true }]));
+    expect(screen.queryByRole("dialog", { name: "RaceIQ menu" })).toBeNull();
+  });
 
   test("closing the timeline leaves the menu open", async () => {
     const { user } = await openTimeline([TOP, BOTTOM], BOTTOM);
