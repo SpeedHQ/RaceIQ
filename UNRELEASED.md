@@ -62,6 +62,7 @@
 - Race strategy: a part of a lap no longer sets the pace, so timed AC Evo races get the right number of laps, stops and time gains.
 - Race Engineer: he says that he is checking only after your question is on its way to the AI.
 - Race Engineer: routine calls wait until he finishes a sentence of his answer, and an answer cut off by an urgent call goes on where it stopped instead of starting again.
+- Race Engineer: gap calls say the name of the driver ahead or behind in F1 25, Assetto Corsa Competizione, iRacing and Le Mans Ultimate too, without reading the game screen.
 - Race Engineer: gap and risk calls say a driver's name without the initial.
 - Race Engineer: answers to your questions are shorter and only give what you asked for.
 - Sector blips play on every page, not only the Live page, and only once when RaceIQ is open in more than one window.

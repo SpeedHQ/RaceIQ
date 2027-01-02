@@ -123,6 +123,9 @@ const boardDriverOf = (boardDrivers: LiveGapTrendData["boardDrivers"], side: Gap
   return { boardName: driver && "name" in driver ? driver.name : null, boardNumber: driver && "number" in driver ? driver.number : null };
 };
 
+const rivalNameOf = (boardDrivers: LiveGapTrendData["boardDrivers"], side: GapSide, { driverName }: Neighbour): { driverName?: string; boardName?: string | null; boardNumber?: string | null } =>
+  boardDrivers || !driverName ? boardDriverOf(boardDrivers, side) : { driverName };
+
 const announceSide = (
   side: GapSide,
   neighbour: Neighbour,
@@ -147,7 +150,7 @@ const announceSide = (
   const risky = found && isCalloutRiskLevel(found.level) && neighbour.gapS <= MAX_RISK_CALLOUT_GAP_S ? { ...found, level: found.level } : undefined;
   emit(
     GAP_VARIANTS[side][stage][trend],
-    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null, ...boardDriverOf(boardDrivers, side) },
+    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null, ...rivalNameOf(boardDrivers, side, neighbour) },
     evidence,
     `${side}:${neighbour.carId ?? "unknown"}`,
   );

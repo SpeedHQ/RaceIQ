@@ -18,6 +18,8 @@ export interface LiveGapTrendNeighbour {
   closingSPerS: number | null;
   /** Lap times of this same car; null when the source has no per-car lap timing. */
   pace: LiveLapPace | null;
+  /** Absent or null when the game sends no driver names. */
+  driverName?: string | null;
 }
 
 /** "native": reported by the game. "derived": timed by RaceIQ from car positions (AC Evo). */

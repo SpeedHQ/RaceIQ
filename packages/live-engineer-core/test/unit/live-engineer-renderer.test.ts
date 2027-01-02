@@ -329,6 +329,12 @@ test("callouts use the name or number from the standings board, never the lobby 
   expect(text("gap-ahead-growing", { ...gap, boardName: null })).not.toContain("null");
 });
 
+test("gap calls say the driver's name from telemetry when no standings board is read", () => {
+  const text = (driverName: string | null) => render("gap-behind-closing", { gapSeconds: 1.2, driverName })?.text;
+  expect(text("Kevin Estre")).toContain("Kevin Estre");
+  expect(text(null)).not.toContain("null");
+});
+
 test("a driver is called without the initials in front of the name", () => {
   const spoken = (boardName: string) => render("risky-driver-ahead", { carId: "7", driverName: null, carNumber: "7", reason: "incidents", level: "medium", boardName, boardNumber: null })?.text;
   expect(spoken("A. Cooper")).toBe("Orange risk, Cooper ahead.");

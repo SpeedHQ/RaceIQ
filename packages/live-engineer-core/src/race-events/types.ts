@@ -102,7 +102,7 @@ export type FamilyEventOrder = Partial<Record<RaceEngineerEventFamily, readonly 
 export type AreaCallouts<G extends GameId, A extends CalloutArea> = Pick<GameCallouts<G>, (typeof CALLOUT_AREAS)[A][number]>;
 
 type Scalar = RaceEventValueV1;
-type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null; boardName?: string | null; boardNumber?: string | null };
+type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null; driverName?: string; boardName?: string | null; boardNumber?: string | null };
 type Finish = { basis: Scalar; estimatedRaceLapsRemaining: number; fuelLapsRemaining: number; reserveLaps: number };
 type FuelRemaining = { remainingLaps: number; remainingVolume?: number; fuelPerLap?: number };
 type Tyre = { lap: number; temperature: number; sector?: number };

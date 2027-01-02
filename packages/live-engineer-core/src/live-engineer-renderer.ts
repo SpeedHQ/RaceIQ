@@ -317,13 +317,13 @@ const fillLine = (template: string, values: Readonly<Record<string, string>>): s
 };
 const boardText = (value: unknown): string | undefined => typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 const LEADING_INITIALS = /^(?:\p{L}(?:\.\s*|\s+))+(?=\p{L}{2})/u;
-const boardName = (value: unknown): string | undefined => boardText(value)?.replace(LEADING_INITIALS, "");
-const boardCarWords = (payload: EventPayload, { gapNamed }: CalloutLocale): string | undefined => {
+const spokenName = (value: unknown): string | undefined => boardText(value)?.replace(LEADING_INITIALS, "");
+const rivalWords = (payload: EventPayload, { gapNamed }: CalloutLocale): string | undefined => {
   const number = boardText(payload.boardNumber);
-  return boardName(payload.boardName) ?? (number && gapNamed.carNumbered.replace("{number}", number));
+  return spokenName(payload.boardName ?? payload.driverName) ?? (number && gapNamed.carNumbered.replace("{number}", number));
 };
 function namedGapLine(key: GapEventKey, payload: EventPayload, gap: string | undefined, locale: CalloutLocale): string | undefined {
-  const name = boardCarWords(payload, locale);
+  const name = rivalWords(payload, locale);
   if (!name || !gap) return undefined;
   const { gapNamed } = locale;
   const trend = gapTrendKey(key);
@@ -395,7 +395,7 @@ const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale)
   const named = (name: string) => speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, level));
   const numbered = (number: string) => speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number, ahead, level));
   const readsBoard = payload.boardName !== undefined;
-  const name = boardName(readsBoard ? payload.boardName : payload.driverName);
+  const name = spokenName(readsBoard ? payload.boardName : payload.driverName);
   if (name) return named(name);
   if (!readsBoard) return numbered(boardText(typeof payload.carNumber === "number" ? String(payload.carNumber) : payload.carNumber) ?? String(payload.carId));
   const number = boardText(payload.boardNumber);

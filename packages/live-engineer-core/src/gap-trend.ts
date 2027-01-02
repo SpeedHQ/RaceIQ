@@ -9,7 +9,6 @@ import {
   type LiveGapTrendData,
   type LiveGapTrendNeighbour,
   type LiveFastestLap,
-  type LiveLapPace,
   type LiveRiskyCar,
   type LiveTrackedCar,
   riskLevelFor,
@@ -95,6 +94,9 @@ const lmuTrafficHazard = (car: number, distanceM: number, speedMps: number, play
 };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** F1 25 sends this for every online driver who hides their name. */
+const HIDDEN_DRIVER_NAME = "Player";
 
 function labelOf(value: unknown): string | null {
   if (typeof value === "string") return value.trim() || null;
@@ -326,12 +328,15 @@ export class GapTrendTracker {
     const ahead = this.ahead.update(this.aheadId, this.aheadGap, sessionTimeMs, playerPit || this.aheadBlocked, referenceLapS);
     const behind = this.behind.update(this.behindId, this.behindGap, sessionTimeMs, playerPit || this.behindBlocked, referenceLapS);
     const book = this.paceBook(frame);
-    const paceOfSide = (id: string | null): LiveLapPace | null => id === null || !book ? null : paceOf(book.rows.get(id), book.player);
+    const rivalOf = (id: string | null): Pick<LiveGapTrendNeighbour, "pace" | "driverName"> => {
+      const row = id === null ? undefined : book?.rows.get(id);
+      return { pace: book && id !== null ? paceOf(row, book.player) : null, driverName: row?.name === HIDDEN_DRIVER_NAME ? null : row?.name ?? null };
+    };
     return {
       version: 1,
       state: ahead || behind ? "live" : "waiting",
-      ahead: ahead && { ...ahead, pace: paceOfSide(this.aheadId ?? this.aheadPaceId) },
-      behind: behind && { ...behind, pace: paceOfSide(this.behindId ?? this.behindPaceId) },
+      ahead: ahead && { ...ahead, ...rivalOf(this.aheadId ?? this.aheadPaceId) },
+      behind: behind && { ...behind, ...rivalOf(this.behindId ?? this.behindPaceId) },
       carsAhead: ahead ? this.carsAhead : NO_CARS,
       trafficAhead: this.trafficAhead,
       carsCloseAhead: this.carsCloseAhead,
