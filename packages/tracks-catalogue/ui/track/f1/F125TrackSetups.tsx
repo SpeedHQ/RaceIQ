@@ -3,9 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { SessionTypeBadge } from "@raceiq/client-ui/session-type-badge";
 import { ProviderBadge } from "./ProviderBadge";
 import { F125SetupRanges } from "./F125SetupRanges";
-import { setupId } from "./setup-utils";
 import { compareSetupLapTime } from "../compare-setup-lap-time";
-import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
+import { useF125TrackSetups } from "./use-f125-track-data";
 import { getYouTubeVideoId } from "@raceiq/shared/core/youtube";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { Button } from "@raceiq/client-ui/button";
@@ -67,8 +66,7 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
   const [filterWeather, setFilterWeather] = useState<"" | "Dry" | "Wet">("");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
 
-  const trackSlug = useF125TrackSlug(trackId);
-  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
+  const { trackData, isLoading, ids, trackSlug } = useF125TrackSetups(trackId);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const filteredSetups = useMemo(() => {
@@ -82,13 +80,13 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
   // Resolve setup from URL param
   useEffect(() => {
     if (!search.setup || filteredSetups.length === 0) return;
-    const idx = filteredSetups.findIndex((s) => setupId(s) === search.setup);
+    const idx = filteredSetups.findIndex((s) => ids.get(s) === search.setup);
     if (idx >= 0 && idx !== selectedIdx) setSelectedIdx(idx);
-  }, [search.setup, filteredSetups]);
+  }, [search.setup, filteredSetups, ids]);
 
   const syncSetupUrl = (i: number) => {
     const s = filteredSetups[i];
-    if (s) navigate({ search: ((prev: Record<string, unknown>) => ({ ...prev, setup: setupId(s) })) as never, replace: true });
+    if (s) navigate({ search: ((prev: Record<string, unknown>) => ({ ...prev, setup: ids.get(s) })) as never, replace: true });
   };
   const selectSetup = (i: number) => {
     setSelectedIdx(i);
@@ -165,7 +163,7 @@ function F125TrackSetups({ trackId }: { trackId: string }) {
               variant="plain"
               size="content"
               type="button"
-              key={setupId(s)}
+              key={ids.get(s)}
               onClick={() => selectSetup(i)}
               className={`flex w-full items-center gap-1.5 px-2 py-1.5 text-left cursor-pointer border-b border-app-border/10 transition-colors ${
                 selectedIdx === i ? "bg-app-accent/10" : "hover:bg-app-surface-hover/30"

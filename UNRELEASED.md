@@ -62,6 +62,7 @@
 - **Settings → Storage → Compress now** compresses every older recording, including sessions split into laps and recordings compressed by earlier versions, and says why when it cannot run. The page no longer lists compressed recordings as uncompressed.
 - RaceIQ uses less CPU while you race: processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0 in our tests. It also uses less while idle with a large session library.
 - Pages and live data no longer freeze at the start of a session, while your **Driver** page loads, or while RaceIQ works out line spread, setup evidence or corner coaching.
+- In a track's **Setups** tab for Assetto Corsa Competizione and F1 25, every setup now opens when you click it; some opened another setup by the same author instead.
 - F1 25 laps open about twice as fast: 76 to 135 instead of 168 to 323 milliseconds in our tests.
 - Recording no longer stops while a lap is being saved, loses laps or live data when your PC is briefly busy, or splits one session in two on a slow disk. If a recording does fail, RaceIQ now always tells you.
 - Laps saved just before a crash are no longer deleted at the next start, and moving the recordings folder no longer risks losing track of your recordings.

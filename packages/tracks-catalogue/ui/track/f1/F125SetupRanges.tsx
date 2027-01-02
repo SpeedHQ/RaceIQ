@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProviderBadge } from "./ProviderBadge";
-import { setupId } from "./setup-utils";
 import { compareSetupLapTime } from "../compare-setup-lap-time";
-import { useF125TrackData, useF125TrackSlug } from "./use-f125-track-data";
+import { useF125TrackSetups } from "./use-f125-track-data";
 import { SETUP_GROUPS } from "./f125-setup-groups";
 import { SetupRangeBar } from "@raceiq/client-ui/setup-range-bar";
 import { Button } from "@raceiq/client-ui/button";
@@ -37,8 +36,7 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
     return () => carouselEl.removeEventListener("scroll", onScroll);
   }, [carouselEl]);
 
-  const trackSlug = useF125TrackSlug(trackId);
-  const { data: trackData, isLoading } = useF125TrackData(trackSlug);
+  const { trackData, isLoading, ids, trackSlug } = useF125TrackSetups(trackId);
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const allWeatherSetups = useMemo(() => {
@@ -266,7 +264,7 @@ export function F125SetupRanges({ trackId }: { trackId: string }) {
                     variant="plain"
                     size="content"
                     type="button"
-                    key={setupId(s)}
+                    key={ids.get(s)}
                     data-setup-idx={i}
                     onContextMenu={(e) => e.preventDefault()}
                     style={{ WebkitTouchCallout: "none" }}
