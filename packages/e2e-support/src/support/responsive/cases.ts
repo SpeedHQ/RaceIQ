@@ -57,6 +57,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "acc-landing", path: "/acc", viewports: DESKTOP_ONLY },
   { name: "ac-evo-landing", path: "/ac-evo", viewports: DESKTOP_ONLY },
   { name: "ac-evo-paint-shop", path: "/ac-evo/paint-shop" },
+  { name: "ac-evo-paint-shop-editor", path: "/ac-evo/paint-shop/screenshot-design" },
   { name: "iracing-landing", path: "/iracing", viewports: DESKTOP_ONLY },
   { name: "raceroom-landing", path: "/raceroom", viewports: DESKTOP_ONLY },
   { name: "f125-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "f1-2025" },

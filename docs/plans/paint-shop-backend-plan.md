@@ -23,3 +23,11 @@ Package tests through the real routes and a scripted model: P4, P5, E1 to E5, E7
 ## Export
 
 Read livery slots from the game package, list saved cars and write the livery folder in one step (P6, E8 to E11).
+
+## Gallery
+
+Table `paint_previews` in an appended migration, the gallery list without documents, and the picture routes (P10, P11, E14). Tests through the real routes.
+
+## AI model
+
+`paintShop` joins `AI_FEATURES` with `chat` as its fallback, and the chat route uses it (P13).

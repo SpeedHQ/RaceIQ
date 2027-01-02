@@ -3,22 +3,28 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { readPaintSurface, type ExportSheet, type PaintDocument, type PaintSide, type PaintSurface } from "../../contracts";
+import { nearestSide } from "../place-layer";
 import { LiveryPainter } from "./livery-painter";
 
 export interface PaintStage {
   surface: PaintSurface;
   show(design: PaintDocument, images?: ReadonlyMap<string, CanvasImageSource>): void;
-  look(side: PaintSide): void;
+  /** The side of the car in view. */
+  facing(): PaintSide;
+  /** Turns the view round the car, in radians. */
+  turn(left: number, up: number): void;
   /** The paintable point under a pointer, in car metres. */
   pick(event: { clientX: number; clientY: number }): THREE.Vector3 | null;
   /** The files of the design shown last. Later paint waits until they are written. */
   exportSheets(): Promise<Record<ExportSheet, Blob>>;
+  /** A still of the design shown last, taken before this returns. Null while that design cannot be painted. */
+  snapshot(): Promise<Blob | null>;
   dispose(): void;
 }
 
-const VIEWS: Record<PaintSide, [number, number, number]> = {
-  left: [0.01, 0.25, -1], right: [0.01, 0.25, 1], top: [0, 1, -0.01], front: [1, 0.3, 0], rear: [-1, 0.3, 0],
-};
+/** Three quarters from the front left, a little above the car. */
+const FRONT_LEFT = new THREE.Vector3(0.8, 0.32, -1).normalize();
+const SNAPSHOT = { width: 640, height: 400, oversample: 2, fill: 0.94 };
 
 /** The sheet is one texture on the GPU, so every painted part reads it through the same coordinate set. */
 const SHEET_CHANNEL = 3;
@@ -37,11 +43,31 @@ function paintMaterial(original: THREE.Material, painter: LiveryPainter): THREE.
   return material;
 }
 
-/** Shows the installed car in `host` wearing a design. Returns undefined when the car has no paintable bodywork. */
 const VERTICAL_FOV = 30;
 /** Horizontal degrees a whole car fills from the side, so a narrow stage still shows nose and wing. */
 const CAR_FOV = 44;
 
+/** Looks from the front left at a distance where the whole box fits the picture. */
+function snapshotCamera(box: THREE.Box3): THREE.PerspectiveCamera {
+  const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, SNAPSHOT.width / SNAPSHOT.height, 0.1, 60);
+  const middle = box.getCenter(new THREE.Vector3());
+  camera.position.copy(middle).add(FRONT_LEFT);
+  camera.lookAt(middle);
+  camera.updateMatrixWorld();
+  const [right, up, toward] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  camera.matrixWorld.extractBasis(right, up, toward);
+  const tall = Math.tan(THREE.MathUtils.degToRad(VERTICAL_FOV / 2)) * SNAPSHOT.fill;
+  const wide = tall * camera.aspect;
+  let distance = 0;
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+    const corner = new THREE.Vector3(x, y, z).sub(middle);
+    distance = Math.max(distance, corner.dot(toward) + Math.max(Math.abs(corner.dot(right)) / wide, Math.abs(corner.dot(up)) / tall));
+  }
+  camera.position.copy(middle).addScaledVector(toward, distance);
+  return camera;
+}
+
+/** Shows the installed car in `host` wearing a design. Returns undefined when the car has no paintable bodywork. */
 export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Promise<PaintStage | undefined> {
   const surface = readPaintSurface(new Uint8Array(glb));
   if (!surface) return;
@@ -109,12 +135,9 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   });
   resize.observe(host);
 
-  const look = (side: PaintSide) => {
-    camera.position.copy(middle).add(new THREE.Vector3(...VIEWS[side]).normalize().multiplyScalar(length * 1.6));
-    controls.update();
-    redraw();
-  };
-  look("left");
+  camera.position.copy(middle).addScaledVector(FRONT_LEFT, length * 1.6);
+  controls.update();
+  redraw();
 
   const repaint = () => {
     stale = true;
@@ -129,10 +152,18 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
   };
   renderer.domElement.addEventListener("webglcontextrestored", restored);
   const ray = new THREE.Raycaster();
+  const stillCamera = snapshotCamera(box);
 
   return {
     surface,
-    look,
+    facing() {
+      const { x, y, z } = camera.position.clone().sub(controls.target).normalize();
+      return nearestSide([x, y, z]);
+    },
+    turn(left, up) {
+      controls.rotateLeft(left);
+      controls.rotateUp(up);
+    },
     show(design, images) {
       shown = [design, images];
       repaint();
@@ -151,6 +182,25 @@ export async function createPaintStage(host: HTMLElement, glb: ArrayBuffer): Pro
         exporting = false;
         if (stale) redraw();
       }
+    },
+    async snapshot() {
+      paint();
+      if (!shown || stale || renderer.getContext().isContextLost()) return null;
+      const still = document.createElement("canvas");
+      still.width = SNAPSHOT.width;
+      still.height = SNAPSHOT.height;
+      const context = still.getContext("2d")!;
+      context.imageSmoothingQuality = "high";
+      const size = renderer.getSize(new THREE.Vector2());
+      const pixelRatio = renderer.getPixelRatio();
+      // Drawn on the page's own canvas, because tone mapping skips render targets. The browser shows only the last drawing of a task.
+      renderer.setDrawingBufferSize(SNAPSHOT.width, SNAPSHOT.height, SNAPSHOT.oversample);
+      renderer.render(scene, stillCamera);
+      context.drawImage(renderer.domElement, 0, 0, SNAPSHOT.width, SNAPSHOT.height);
+      renderer.setDrawingBufferSize(size.x, size.y, pixelRatio);
+      renderer.render(scene, camera);
+      if (renderer.getContext().isContextLost()) return null;
+      return new Promise<Blob | null>(resolve => { still.toBlob(resolve, "image/webp", 0.9); });
     },
     dispose() {
       cancelAnimationFrame(frame);

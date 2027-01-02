@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { PaintDesign } from "../../contracts";
+import { PREVIEW_MAX_BYTES, type DesignSummary, type PaintDesign } from "../../contracts";
 import { newDesign, postJson, readDesign, sendChange, sponsor, withGame, withoutGame } from "../support/paint-api";
 
 const app = withGame();
@@ -20,6 +20,27 @@ function upload(bytes: Uint8Array<ArrayBuffer>) {
   return app.request("/api/paint-shop/assets", { method: "POST", body });
 }
 
+const previewPath = (id: string) => `/api/paint-shop/designs/${id}/preview`;
+
+function putPreview(id: string, file: Uint8Array<ArrayBuffer> | undefined, revision: number | string = 0) {
+  const body = new FormData();
+  if (file) body.set("file", new File([file], "preview.png", { type: "image/png" }));
+  body.set("revision", String(revision));
+  return app.request(previewPath(id), { method: "PUT", body });
+}
+
+async function gallery(...wanted: PaintDesign[]) {
+  const { designs } = await (await app.request("/api/paint-shop/gallery")).json() as { designs: DesignSummary[] };
+  return designs.filter(({ id }) => wanted.some(design => design.id === id));
+}
+
+const summary = ({ id, carId, name, updatedAt }: PaintDesign, previewRevision: number | null): DesignSummary => ({ id, carId, name, updatedAt, previewRevision });
+
+async function refusal(pending: Response | Promise<Response>) {
+  const response = await pending;
+  return [response.status, (await response.json() as { code: string }).code];
+}
+
 describe("paint designs", () => {
   test("a new design is white gloss and is found again after a restart", async () => {
     const response = await postJson(app, "/designs", { carId: "box", name: "Endurance" });
@@ -33,13 +54,13 @@ describe("paint designs", () => {
     expect(body.design).toMatchObject({ revision: 1, document: { layers: [{ text: "RACEIQ" }] } });
   });
 
-  test("lists the newest design of the asked car first", async () => {
+  test("the gallery lists the designs of every car, newest first, and a picture does not reorder them", async () => {
     const first = await newDesign(app, "repeating", "First");
-    const second = await newDesign(app, "repeating", "Second");
-    await newDesign(app, "box", "Other car");
-    const response = await app.request("/api/paint-shop/designs?carId=repeating");
-    const { designs } = await response.json() as { designs: PaintDesign[] };
-    expect(designs.map(({ id }) => id)).toEqual([second.id, first.id]);
+    const second = await newDesign(app, "box", "Second");
+    expect(await gallery(first, second)).toEqual([summary(second, null), summary(first, null)]);
+
+    expect((await putPreview(first.id, png(640, 360))).status).toBe(204);
+    expect(await gallery(first, second)).toEqual([summary(second, null), summary(first, 0)]);
   });
 
   test("a deleted design is gone", async () => {
@@ -136,6 +157,43 @@ describe("paint designs", () => {
     expect(whole.body.feedback).toEqual({ paintedPercent: 100, clippedPercent: 0, warnings: [] });
     const repeating = await sendChange(app, await newDesign(app, "repeating"), { type: "add_layer", layer: sponsor() });
     expect(repeating).toMatchObject({ status: 200, body: { design: { revision: 1 }, feedback: { warnings: ["livery_repeats"] } } });
+  });
+});
+
+describe("gallery pictures", () => {
+  test("a picture comes back unchanged, and one of an older revision is ignored", async () => {
+    const design = await newDesign(app);
+    expect(await refusal(app.request(previewPath(design.id)))).toEqual([404, "design_not_found"]);
+
+    const [newer, older, retaken] = [png(1024, 576), png(320, 180), png(640, 360)];
+    for (const [picture, revision, kept] of [[newer, 2, newer], [older, 1, newer], [retaken, 2, retaken]] as const) {
+      expect((await putPreview(design.id, picture, revision)).status).toBe(204);
+      const stored = await app.request(previewPath(design.id));
+      expect(stored.headers.get("Content-Type")).toBe("image/png");
+      expect(stored.headers.get("Cache-Control")).toContain("immutable");
+      expect(new Uint8Array(await stored.arrayBuffer())).toEqual(kept);
+      expect(await gallery(design)).toEqual([summary(design, 2)]);
+    }
+  });
+
+  test("refuses other files, pictures over 1 MB or 1024 pixels, and a missing file or revision", async () => {
+    const design = await newDesign(app);
+    const text = new TextEncoder().encode("not a picture");
+    for (const file of [text, png(10, 10, PREVIEW_MAX_BYTES + 1), png(10, 10, 2 * PREVIEW_MAX_BYTES), png(1025, 10), png(10, 1025), undefined]) {
+      expect(await refusal(putPreview(design.id, file))).toEqual([422, "unsupported_image"]);
+    }
+    expect(await refusal(putPreview(design.id, png(10, 10), "latest"))).toEqual([422, "invalid_change"]);
+    expect(await gallery(design)).toEqual([summary(design, null)]);
+  });
+
+  test("deleting a design removes its picture, and a late one is not kept", async () => {
+    const design = await newDesign(app);
+    await putPreview(design.id, png(640, 360));
+    expect((await app.request(`/api/paint-shop/designs/${design.id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await refusal(app.request(previewPath(design.id)))).toEqual([404, "design_not_found"]);
+    expect(await refusal(putPreview(design.id, png(640, 360), 1))).toEqual([404, "design_not_found"]);
+    expect(await refusal(app.request(previewPath(design.id)))).toEqual([404, "design_not_found"]);
+    expect(await gallery(design)).toEqual([]);
   });
 });
 

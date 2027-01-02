@@ -84,14 +84,24 @@ export class DesignSession {
     return promise;
   }
 
+  /** Waits until nothing is left to save, whether each edit was accepted or refused. */
+  async whenIdle(): Promise<void> {
+    this.settle();
+    while (this.sending) await this.whenSaved().catch(() => {});
+  }
+
   /** Reads the design again after someone else changed it. Calls made together read it once. */
   refresh(): void {
     if (this.refreshing) return;
     this.refreshing = true;
     queueMicrotask(() => {
       this.refreshing = false;
-      paintShopApi.getDesign(this.view.saved.id).then((design) => this.sync(design), () => {});
+      this.reload().catch(() => {});
     });
+  }
+
+  async reload(): Promise<void> {
+    this.sync(await paintShopApi.getDesign(this.view.saved.id));
   }
 
   /** Takes over a newer version read elsewhere. */

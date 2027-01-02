@@ -3,9 +3,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
-import type { PaintChange, PaintDesign, PaintDocument, PaintLayer, SavedCar } from "@raceiq/paint-shop/contracts";
+import type { DesignSummary, PaintChange, PaintDesign, PaintDocument, PaintLayer, SavedCar } from "@raceiq/paint-shop/contracts";
 import {
-  AddLayerBar, BasePaintEditor, CarStageView, DesignPicker, LayerEditor, LayerList, NewDesignForm, PaintShopPage, PaintToolCall, type PaintShopSelection,
+  AddLayerBar, BasePaintEditor, CarStageView, LayerEditor, LayerList, NewDesignDialog, PaintShopEditor, PaintShopGallery, PaintToolCall,
 } from "@raceiq/paint-shop/ui";
 import colors from "./fixtures/paint-shop-colors.json";
 import { useSettingsQueryClient } from "./settings-query-client";
@@ -40,8 +40,20 @@ const savedDesign = (layers: PaintLayer[], id = "design-1", name = "Team colours
   document: { base: { color: colors.body, finish: "gloss" }, layers },
 });
 
+const summary = (id: string, name: string, changes: Partial<DesignSummary> = {}): DesignSummary => ({
+  id, name, carId: CAR, updatedAt: "2026-01-01T00:00:00.000Z", previewRevision: 3, ...changes,
+});
+
+/** A drawn car side in place of the saved picture, because a story's server cannot answer an image request. */
+const drawnPicture = (designId: string) => {
+  const body = designId === "design-2" ? colors.newerBody : colors.body;
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><path d="M70 260q20-60 130-70l80-60h150l80 65 70 20v55z" fill="${body}"/><path d="M90 225h480v20H75z" fill="${colors.stripe}"/><circle cx="175" cy="265" r="42" fill="${colors.number}"/><circle cx="480" cy="265" r="42" fill="${colors.number}"/></svg>`)}`;
+};
+
+const turned = fn();
+
 /** Shows the paint as flat blocks, because the real car comes from the installed game. */
-const paintedBlocks: NonNullable<ComponentProps<typeof PaintShopPage>["createStage"]> = async (host) => {
+const paintedBlocks: NonNullable<ComponentProps<typeof PaintShopEditor>["createStage"]> = async (host) => {
   const board = document.createElement("div");
   board.dataset.testid = "painted-blocks";
   board.className = "absolute inset-8 flex flex-wrap content-center justify-center gap-4 rounded-3xl p-6";
@@ -59,8 +71,10 @@ const paintedBlocks: NonNullable<ComponentProps<typeof PaintShopPage>["createSta
         return block;
       }));
     },
-    look() {},
+    facing: () => "left",
+    turn: turned,
     pick: () => null,
+    snapshot: async () => null,
     exportSheets: async () => ({ color: new Blob(), roughness: new Blob(), metalness: new Blob(), clearcoat: new Blob() }),
     dispose: () => board.remove(),
   };
@@ -86,13 +100,15 @@ function changedDocument(document: PaintDocument, change: PaintChange): PaintDoc
 interface StoryServer {
   designs: PaintDesign[];
   carModel?: () => Response | Promise<Response>;
-  listDesigns?: () => Response | Promise<Response>;
+  gallery?: () => Response | Promise<Response>;
+  readDesign?: () => Response | Promise<Response>;
+  create?: () => Response;
   change?: () => Response;
   savedCars?: () => Response | Promise<Response>;
   exportLivery?: () => Response | Promise<Response>;
 }
 
-function paintApi({ designs, carModel, listDesigns, change, savedCars, exportLivery }: StoryServer) {
+function paintApi({ designs, carModel, gallery, readDesign, create, change, savedCars, exportLivery }: StoryServer) {
   let saved = designs;
   const changes = async (request: Request, id: string) => {
     if (change) return change();
@@ -102,19 +118,21 @@ function paintApi({ designs, carModel, listDesigns, change, savedCars, exportLiv
     saved = saved.map((design) => design.id === id ? next : design);
     return Response.json({ design: next, ...(body.change.type === "add_layer" && { layer: next.document.layers.at(-1) }) });
   };
-  const create = async (request: Request) => {
+  const createDesign = async (request: Request) => {
+    if (create) return create();
     const { name } = await request.json() as { name: string };
     const design = { ...savedDesign([], `design-${saved.length + 1}`, name), revision: 0, canUndo: false };
     saved = [design, ...saved];
     return Response.json(design, { status: 201 });
   };
-  const list = () => listDesigns?.() ?? Response.json({ designs: saved });
   const routes: Record<string, (request: Request) => Response | Promise<Response>> = {
     "/api/ac-evo/cars": () => Response.json([{ id: CAR, name: "Aston Martin Vantage GT3 Evo" }, { id: "ks_volkswagen_golf_gti_mk8", name: "Volkswagen Golf GTI Mk8" }]),
     "/api/replay/evo-scene/car.glb": () => carModel?.() ?? new Response(new ArrayBuffer(8)),
-    [DESIGNS]: (request) => request.method === "POST" ? create(request) : list(),
+    "/api/paint-shop/gallery": () => gallery?.() ?? Response.json({ designs: saved.map(({ id, name, updatedAt }) => summary(id, name, { updatedAt })) }),
+    [DESIGNS]: createDesign,
   };
   const designRoutes: Record<string, ((request: Request, id: string) => Response | Promise<Response>) | undefined> = {
+    "": (_, id) => readDesign?.() ?? Response.json(saved.find((design) => design.id === id)),
     changes,
     chat: () => Response.json({ messages: [] }),
     "saved-cars": savedCars,
@@ -139,26 +157,77 @@ function StoryScope({ server, children }: { server: StoryServer; children: React
   return <QueryClientProvider client={queryClient}><div className="min-h-screen bg-app-bg p-4 text-app-text"><RouterProvider router={router} /></div></QueryClientProvider>;
 }
 
-function PageStory({ car = CAR, createStage = paintedBlocks }: { car?: string | null; createStage?: typeof paintedBlocks }) {
-  const [selection, setSelection] = useState<PaintShopSelection>({ carId: car, designId: null });
-  return <PaintShopPage selection={selection} onSelectionChange={setSelection} createStage={createStage} />;
-}
-
-const page = (server: StoryServer, props: ComponentProps<typeof PageStory> = {}) => () => <StoryScope server={server}><PageStory {...props} /></StoryScope>;
+const page = (server: StoryServer, createStage = paintedBlocks) => () => <StoryScope server={server}><PaintShopEditor designId="design-1" createStage={createStage} /></StoryScope>;
+const galleryPage = (server: Partial<StoryServer>, pictureUrl = drawnPicture) => () => <StoryScope server={{ designs: [], ...server }}><PaintShopGallery pictureUrl={pictureUrl} /></StoryScope>;
 const part = (children: ReactNode) => () => <StoryScope server={{ designs: [] }}><div className="max-w-sm">{children}</div></StoryScope>;
 const never = () => new Promise<Response>(() => {});
 
 const meta = {
-  component: PaintShopPage,
-  args: { selection: { carId: CAR, designId: null }, onSelectionChange: fn() },
+  component: PaintShopEditor,
+  args: { designId: "design-1" },
   parameters: { layout: "fullscreen" },
-} satisfies Meta<typeof PaintShopPage>;
+} satisfies Meta<typeof PaintShopEditor>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const savedDesigns = () => Response.json({
+  designs: [summary("design-1", "Team colours"), summary("design-2", "Endurance"), summary("design-3", "A very long design name that has to fit on its card", { previewRevision: null })],
+});
+
+export const Gallery: Story = {
+  render: galleryPage({ gallery: savedDesigns }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("link", { name: /^Team colours/ })).toHaveAttribute("href", "/ac-evo/paint-shop/design-1");
+    await userEvent.click(canvas.getByRole("button", { name: "Delete Team colours" }));
+    await expect(await screen.findByRole("dialog", { name: "Delete Team colours" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+};
+export const GalleryPhone: Story = { ...Gallery, globals: { viewport: { value: "iphone14" } } };
+
+export const GalleryNoPicture: Story = {
+  render: galleryPage({ gallery: () => Response.json({ designs: [summary("design-1", "Team colours", { previewRevision: null, carId: "unknown_car" })] }) }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("design-no-picture")).toBeVisible();
+  },
+};
+
+export const GalleryEmpty: Story = {
+  render: galleryPage({}),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("heading", { name: "No designs yet" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "New design" }));
+    await expect(await screen.findByRole("dialog", { name: "New design" })).toBeVisible();
+  },
+};
+
+export const GalleryLoading: Story = { render: galleryPage({ gallery: never }) };
+
+export const GalleryFailed: Story = { render: galleryPage({ gallery: () => Response.json({ error: "Broken" }, { status: 500 }) }) };
+
+const newDesign = (server: Partial<StoryServer> = {}) => () => <StoryScope server={{ designs: [], ...server }}><NewDesignDialog open initialName="Design 3" onOpenChange={fn()} /></StoryScope>;
+const pickCar: NonNullable<Story["play"]> = async ({ userEvent }) => {
+  const car = await screen.findByRole("combobox", { name: "Car" });
+  await waitFor(() => expect(car).toBeEnabled());
+  await expect(screen.getByRole("button", { name: "Create design" })).toBeDisabled();
+  await userEvent.click(car);
+  await userEvent.click(await screen.findByRole("option", { name: "Volkswagen Golf GTI Mk8" }));
+  await expect(screen.getByRole("button", { name: "Create design" })).toBeEnabled();
+};
+export const NewDesign: Story = { render: newDesign(), play: pickCar };
+export const NewDesignRefused: Story = {
+  render: newDesign({ create: () => Response.json({ error: "No paint area", code: "car_not_paintable" }, { status: 422 }) }),
+  play: async (context) => {
+    await pickCar(context);
+    await context.userEvent.click(screen.getByRole("button", { name: "Create design" }));
+    await expect(await screen.findByText(/cannot be painted/)).toBeVisible();
+  },
+};
+
 /** No AI provider is set up in these stories, so the chat asks for one while painting by hand works. */
 export const Painting: Story = {
-  render: page({ designs: [savedDesign([stripe, number, text, shape]), savedDesign([], "design-2", "Endurance")] }),
+  render: page({ designs: [savedDesign([stripe, number, text, shape])] }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^Door number/ }));
     const field = canvas.getByRole("textbox", { name: "Number" });
@@ -176,33 +245,30 @@ export const Phone: Story = {
   globals: { viewport: { value: "iphone14" } },
 };
 
-export const NoCarPicked: Story = { render: page({ designs: [] }, { car: null }) };
-
 export const LoadingCar: Story = { render: page({ designs: [savedDesign([stripe])], carModel: never }) };
 
-export const LoadingDesigns: Story = { render: page({ designs: [], listDesigns: never }) };
-
-export const NoDesigns: Story = {
-  render: page({ designs: [] }),
-  play: async ({ canvas, userEvent }) => {
-    const create = await canvas.findByRole("button", { name: "Create design" });
-    await waitFor(() => expect(create).toBeEnabled());
-    await userEvent.click(create);
-    await expect(await canvas.findByRole("combobox", { name: "Design" })).toHaveDisplayValue("Design 1");
-  },
-};
+export const LoadingDesign: Story = { render: page({ designs: [], readDesign: never }) };
 
 export const GameNotInstalled: Story = {
   render: page({ designs: [savedDesign([stripe])], carModel: () => Response.json({ error: "No installed EVO car" }, { status: 404 }) }),
 };
 
-export const UnsupportedCar: Story = { render: page({ designs: [] }, { car: "ks_volkswagen_golf_gti_mk8", createStage: async () => undefined }) };
+export const UnsupportedCar: Story = { render: page({ designs: [savedDesign([])] }, async () => undefined) };
 
 export const CarFailed: Story = {
   render: page({ designs: [savedDesign([stripe])], carModel: () => Response.json({ error: "Cannot decode" }, { status: 422 }) }),
 };
 
-export const DesignsFailed: Story = { render: page({ designs: [], listDesigns: () => Response.json({ error: "Broken" }, { status: 500 }) }) };
+export const DesignFailed: Story = { render: page({ designs: [], readDesign: () => Response.json({ error: "Broken" }, { status: 500 }) }) };
+
+/** The code sits on a status the story's server answers itself; a 404 would go to the network. */
+export const DesignGone: Story = {
+  render: page({ designs: [], readDesign: () => Response.json({ error: "Gone", code: "design_not_found" }, { status: 410 }) }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("This design no longer exists.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "All designs" })).toBeVisible();
+  },
+};
 
 const savedCar = (digit: number, changes: Partial<SavedCar> = {}): SavedCar => ({
   id: `${digit}`.repeat(8) + "-0000-0000-0000-000000000000", savedAt: `2026-01-0${digit}T18:30:00.000Z`, takesLivery: true, otherLivery: null, ...changes,
@@ -330,26 +396,28 @@ export const BasePaint: Story = {
 
 const added = fn();
 export const AddLayer: Story = {
-  render: part(<AddLayerBar side="left" disabled={false} onAdd={added} />),
+  render: part(<AddLayerBar facing={() => "left"} disabled={false} onAdd={added} />),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Number" }));
     await expect(added).toHaveBeenCalledWith(expect.objectContaining({ kind: "number", placement: expect.objectContaining({ side: "left", mirror: "readable" }) }));
   },
 };
-export const AddLayerDisabled: Story = { render: part(<AddLayerBar side="left" disabled onAdd={fn()} />) };
-
-const deleted = fn();
-export const Designs: Story = {
-  render: part(<DesignPicker designs={[savedDesign([]), savedDesign([], "design-2", "Endurance")]} design={savedDesign([])} canCreate onPick={fn()} onCreate={fn()} onDelete={deleted} />),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Delete Team colours" }));
-    await expect(deleted).not.toHaveBeenCalled();
-  },
-};
-export const NewDesign: Story = { render: part(<NewDesignForm initialName="Design 3" disabled={false} onCreate={fn()} onCancel={fn()} />) };
+export const AddLayerDisabled: Story = { render: part(<AddLayerBar facing={() => "left"} disabled onAdd={fn()} />) };
 
 export const CarView: Story = {
-  render: part(<CarStageView car={{ status: "failed", setHost: fn(), retry: fn() }} onLook={fn()} onPoint={fn()} />),
+  render: part(<CarStageView car={{ status: "failed", setHost: fn(), retry: fn() }} onPoint={fn()} />),
+};
+export const CarViewReady: Story = {
+  render: page({ designs: [savedDesign([stripe])] }),
+  play: async ({ canvas, userEvent }) => {
+    turned.mockClear();
+    await expect(await canvas.findByText("Drag to rotate, scroll to zoom")).toBeVisible();
+    const car = canvas.getByRole("application", { name: "Car" });
+    car.focus();
+    await expect(car).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(turned).toHaveBeenCalledOnce();
+  },
 };
 
 export const ToolResults: Story = {

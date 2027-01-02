@@ -3,7 +3,7 @@ import { Effect, Semaphore } from "effect";
 import type { Context } from "hono";
 import { z } from "zod";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { resolveAi, selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
 import {
   CHAT_RESOURCE_ID, chatMemoryMessagesToUiMessages, ensureSystemPrompt, getChatMemory, listThreadGenerations, resolveActiveThread,
 } from "@raceiq/assistant/ai/chat-agent";
@@ -45,6 +45,8 @@ const attempt = <T>(action: string, run: () => Promise<T>) => Effect.tryPromise(
 
 /** Turns still answering, so clearing a chat stops them before they write to it again. */
 const answering = new Map<string, Set<AbortController>>();
+
+export const isAnswering = (designId: string) => answering.has(designId);
 
 function startTurn(designId: string): AbortController {
   const turn = new AbortController();
@@ -95,9 +97,9 @@ export const readPaintChat = (designId: string) => attempt("load the chat", asyn
 
 export function sendPaintChat(c: Context, design: PaintDesign, body: z.infer<typeof PaintChatBody>, { agent, loadSettings, shop }: ChatServices) {
   const settings = loadSettings();
-  const provider = settings.chatProvider;
+  const { provider, model: chosenModel } = selectedAiSettings(settings, "paintShop");
   if (!provider) return Effect.succeed(c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400));
-  const model = settings.chatModel || defaultModelFor(provider);
+  const model = chosenModel || defaultModelFor(provider);
   const answer = startTurn(design.id);
   return attempt("answer", async () => {
     await configureAiProviderEnvironment(provider, settings.localEndpoint || "http://localhost:1234/v1");
@@ -110,7 +112,7 @@ export function sendPaintChat(c: Context, design: PaintDesign, body: z.infer<typ
     requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
     requestContext.set(CHAT_TURN_MESSAGES_KEY, body.messages);
     const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = provider === "chatgpt-subscription" ? [] : undefined;
-    if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, usage => subscriptionUsage.push(usage)), requestContext);
+    if (subscriptionUsage) createModelContext(await resolveAi("paintShop", settings, undefined, usage => subscriptionUsage.push(usage)), requestContext);
     const agentStream = await (agent as unknown as AgentStreamBoundary).stream(body.messages, {
       requestContext,
       abortSignal: answer.signal,

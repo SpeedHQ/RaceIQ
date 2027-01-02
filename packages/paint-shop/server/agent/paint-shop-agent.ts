@@ -82,7 +82,7 @@ export const paintShopAgent = new Agent({
     const context = getChatTurnContext(requestContext);
     return `${INSTRUCTIONS}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
   },
-  model: ({ requestContext }) => getModel("chat", requestContext),
+  model: ({ requestContext }) => getModel("paintShop", requestContext),
   defaultOptions: () => ({ ...DEEPSEEK_AGENT_DEFAULTS, maxSteps: MAX_STEPS }),
   tools: paintShopTools,
   memory: () => getChatMemory(),

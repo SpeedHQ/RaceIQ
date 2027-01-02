@@ -3180,6 +3180,15 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    version: 126,
+    name: "persist gallery pictures of car paint designs",
+    sql: [
+      `CREATE TABLE paint_previews (
+        design_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, media_type TEXT NOT NULL, bytes BLOB NOT NULL
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

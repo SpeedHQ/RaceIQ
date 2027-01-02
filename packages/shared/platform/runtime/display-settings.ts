@@ -66,6 +66,9 @@ export interface DisplaySettings {
   raceEngineerTalkKey: string;
   /** Applies while the voice mode is hands-free. */
   raceEngineerWakeWord: boolean;
+  /** Empty uses the AI Chat provider and model. */
+  paintShopProvider: AiProvider | "";
+  paintShopModel: string;
   localEndpoint: string;
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */

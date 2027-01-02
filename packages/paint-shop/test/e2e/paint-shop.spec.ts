@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { IsolatedServer } from "@raceiq/e2e-support/server/isolated-server";
 import { writePaintedInstall } from "./painted-install";
 
@@ -42,6 +42,35 @@ async function startFakeModel() {
 }
 const closeServer = (server: Server) => new Promise<void>((accept) => { server.close(() => accept()); server.closeAllConnections(); });
 
+const START_ANGLE = Math.atan(0.8);
+
+/** Drags the car from the editor's first view until its left side is straight ahead. */
+async function dragToLeftSide(page: Page, stage: Locator) {
+  const box = (await stage.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x - Math.round(START_ANGLE / (2 * Math.PI) * box.height), middle.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+/** What the card's picture shows once it has loaded. */
+async function pictureOnCard(card: Locator): Promise<{ source: string | null; blue: boolean; clearCorner: boolean } | "loading"> {
+  return card.locator("img").evaluate((element) => {
+    const image = element as HTMLImageElement;
+    if (!image.complete || !image.naturalWidth) return "loading" as const;
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let blue = 0;
+    for (let at = 0; at < data.length; at += 4) if (data[at + 3]! > 200 && data[at + 2]! > 60 && data[at + 2]! > data[at]! * 2) blue++;
+    return { source: image.getAttribute("src"), blue: blue > 500, clearCorner: data[3] === 0 };
+  });
+}
+
 /** The pure colours around the middle of the car's side, where it has a texture seam. */
 async function carColor(stage: Locator): Promise<string> {
   const shot = (await stage.screenshot()).toString("base64");
@@ -76,10 +105,14 @@ test("a driver paints a car by hand, asks the AI for a stripe and finds both aft
   const page = await context.newPage();
   try {
     expect((await api.put("/api/settings", { data: { chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: model.endpoint } })).ok()).toBe(true);
-    await page.goto(`${runtime.baseURL}/ac-evo/paint-shop?car=${encodeURIComponent(CAR)}`);
+    await page.goto(`${runtime.baseURL}/ac-evo/paint-shop`);
+    await page.getByRole("button", { name: "New design", exact: true }).click();
+    await page.getByRole("combobox", { name: "Car", exact: true }).fill(CAR);
+    await page.getByRole("option", { name: CAR, exact: true }).click();
+    await page.getByRole("button", { name: "Create design", exact: true }).click();
     const stage = page.getByTestId("paint-stage");
     await expect(stage).toHaveAttribute("data-status", "ready");
-    await page.getByRole("button", { name: "Create design", exact: true }).click();
+    await dragToLeftSide(page, stage);
 
     const color = page.getByRole("region", { name: "Base paint", exact: true }).getByLabel("Colour");
     await color.fill("#ff0000");
@@ -93,10 +126,18 @@ test("a driver paints a car by hand, asks the AI for a stripe and finds both aft
     await expect.poll(() => carColor(stage)).toBe("blue");
     expect([...model.tools].sort()).toEqual(PAINT_TOOLS);
 
+    await page.getByRole("link", { name: "All designs", exact: true }).click();
+    const card = page.getByRole("link", { name: /^Design 1/ });
+    const painted = { source: expect.stringMatching(/\/preview\?revision=2$/), blue: true, clearCorner: true };
+    await expect.poll(() => pictureOnCard(card)).toEqual(painted);
+
     await runtime.restart();
     await page.reload();
+    await expect.poll(() => pictureOnCard(card)).toEqual(painted);
+    await card.click();
     await expect(stage).toHaveAttribute("data-status", "ready");
     await expect(page.getByText("Centre stripe").first()).toBeVisible();
+    await dragToLeftSide(page, stage);
     await expect.poll(() => carColor(stage)).toBe("blue");
     await expect(page.getByText(ANSWER)).toBeVisible();
   } finally {

@@ -35,6 +35,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   raceEngineerModel: "",
   raceEngineerTalkKey: "",
   raceEngineerWakeWord: false,
+  paintShopProvider: "",
+  paintShopModel: "",
   autoTuneProvider: "gemini",
   autoTuneModel: "",
   localEndpoint: "http://localhost:1234/v1",

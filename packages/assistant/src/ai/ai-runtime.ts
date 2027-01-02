@@ -40,7 +40,7 @@ function sectionFor(feature: AiFeature): "Chat" | "Analysis" {
 }
 
 export function selectedAiSettings(settings: AppSettings, feature: AiFeature): {
-  provider: string;
+  provider: AiProvider | "";
   model: string;
   thinkingBudget: number | null;
 } {
@@ -81,7 +81,7 @@ type SubscriptionOptions = NonNullable<ConstructorParameters<typeof ChatGptSubsc
 function subscriptionOptions(feature: AiFeature, model: string, settings: AppSettings, onUsage: SubscriptionOptions["onUsage"]): SubscriptionOptions | undefined {
   const levels = chatGptReasoningLevels(model);
   if (feature === "raceEngineer") return { onUsage, reasoningEffort: levels[0] };
-  if (feature !== "chat") return undefined;
+  if (feature !== "chat" && feature !== "paintShop") return undefined;
   const effort = settings.chatSubscriptionReasoningLevel;
   return { onUsage, reasoningEffort: effort && levels.includes(effort) ? effort : undefined };
 }

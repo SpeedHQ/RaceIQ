@@ -1,4 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
+import { PaintRequestError } from "./rpc";
 import type { PaintWarning, NewPaintLayer, PaintErrorCode, PaintFinish, PaintSide, Placement } from "../contracts";
 
 export const SIDE_LABELS: Record<PaintSide, () => string> = {
@@ -45,3 +46,5 @@ export const WARNING_LABELS: Record<PaintWarning, () => string> = {
 };
 
 export const paintErrorText = (code: PaintErrorCode | undefined) => (code && ERROR_LABELS[code] ? ERROR_LABELS[code]() : m.paint_shop_error_failed());
+
+export const requestErrorText = (error: Error) => paintErrorText(error instanceof PaintRequestError ? error.failure.code : undefined);

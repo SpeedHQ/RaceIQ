@@ -1442,6 +1442,13 @@ export const paintDesigns = sqliteTable("paint_designs", {
 	updatedAt: text("updated_at").notNull(),
 }, (table) => [index("paint_designs_car_updated_idx").on(table.carId, table.updatedAt)]);
 
+export const paintPreviews = sqliteTable("paint_previews", {
+	designId: text("design_id").primaryKey(),
+	revision: integer("revision").notNull(),
+	mediaType: text("media_type").notNull(),
+	bytes: blob("bytes", { mode: "buffer" }).notNull(),
+});
+
 export const paintAssets = sqliteTable("paint_assets", {
 	id: text("id").primaryKey(),
 	mediaType: text("media_type").notNull(),

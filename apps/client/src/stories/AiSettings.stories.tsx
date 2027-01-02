@@ -51,6 +51,14 @@ export const Subscription: Story = {
   },
 };
 
+/** Paint Shop has its own model; Race Engineer uses the AI Chat settings. */
+export const PaintShopModel: Story = {
+  args: {
+    settings: { openaiApiKeySet: true, chatProvider: "openai", chatModel: "gpt-5.4-mini", paintShopProvider: "openai", paintShopModel: "gpt-5.4" },
+    models: { ...NO_MODELS, openai: [{ id: "gpt-5.4-mini", name: "GPT-5.4 mini" }, { id: "gpt-5.4", name: "GPT-5.4" }] },
+  },
+};
+
 export const ModelsUnavailable: Story = {
   args: {
     settings: { openaiApiKeySet: true, aiProvider: "openai", chatProvider: "openai" },

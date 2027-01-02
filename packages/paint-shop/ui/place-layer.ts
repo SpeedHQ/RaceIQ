@@ -16,11 +16,14 @@ function normalAt({ positions, normals }: PaintSurface, { x, y, z }: Point): Vec
   return [normals[nearest]!, normals[nearest + 1]!, normals[nearest + 2]!];
 }
 
+/** The side of the car that faces a direction best; `tied` wins when another side faces it equally well. */
+export const nearestSide = (direction: Vec3, tied: PaintSide = "left"): PaintSide =>
+  PAINT_SIDES.reduce((best, side) => sideFacing(side, direction) > sideFacing(best, direction) ? side : best, tied);
+
 /** The side to paint a point from: the layer's own side while the surface still faces it. */
 function sideFor(surface: PaintSurface, point: Point, current: PaintSide): PaintSide {
   const normal = normalAt(surface, point);
-  if (sideFacing(current, normal) >= MIN_FACING) return current;
-  return PAINT_SIDES.reduce((best, side) => sideFacing(side, normal) > sideFacing(best, normal) ? side : best, current);
+  return sideFacing(current, normal) >= MIN_FACING ? current : nearestSide(normal, current);
 }
 
 /** Where a point on the body lies in placement fractions; the inverse of the contract's bounding box point. */

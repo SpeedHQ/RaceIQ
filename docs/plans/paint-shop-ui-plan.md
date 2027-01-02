@@ -23,3 +23,15 @@ Component tests for P2, E1, E2, E4, E5; stories for each state. Cross-layer: the
 ## Export
 
 Read the sheets from the painter, list saved cars, export, and tell the driver to restart the game (P6, E8 to E10).
+
+## Gallery and editor pages
+
+1. Gallery at `/ac-evo/paint-shop`, editor at `/ac-evo/paint-shop/$designId` (P10, E13, E16). The car and design pickers go away.
+2. The editor takes the gallery picture once the car is ready and again after each saved revision, without moving the driver's view (P11, E12, E15).
+3. Remove the view buttons; take a new layer's side from the camera (P12).
+
+Component tests for P10 to P12, E12, E13, E15 and E16. The journey covers P10 and P11.
+
+## AI model
+
+A model picker of its own in the Paint Shop chat and in Settings (P13).

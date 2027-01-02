@@ -1,8 +1,9 @@
-export { PaintShopPage, type PaintShopSelection } from "./PaintShopPage";
+export { PaintShopEditor } from "./PaintShopEditor";
+export { PaintShopGallery } from "./PaintShopGallery";
 export { AddLayerBar } from "./AddLayerBar";
 export { BasePaintEditor } from "./BasePaintEditor";
 export { CarStageView } from "./CarStageView";
-export { DesignPicker, NewDesignForm } from "./DesignPicker";
+export { NewDesignDialog } from "./NewDesignDialog";
 export { LayerEditor } from "./LayerEditor";
 export { LayerList } from "./LayerList";
 export { PaintToolCall } from "./PaintChat";

@@ -101,6 +101,9 @@ const AppSettingsSchema = z.object({
   raceEngineerModel: z.string().default(""),
   raceEngineerTalkKey: z.string().default(""),
   raceEngineerWakeWord: z.boolean().default(false),
+  // An empty provider uses the AI Chat provider and model.
+  paintShopProvider: AiProviderSchema.default(""),
+  paintShopModel: z.string().default(""),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
   // Max render rate for the 3D wireframe Canvas. Throttles gl.render

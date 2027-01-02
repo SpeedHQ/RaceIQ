@@ -1,9 +1,9 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { db } from "@raceiq/db";
-import { paintAssets, paintDesigns } from "@raceiq/db/schema";
+import { paintAssets, paintDesigns, paintPreviews } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { PaintDocumentSchema, type PaintDesign, type PaintDocument } from "../contracts";
+import { PaintDocumentSchema, type DesignSummary, type PaintDesign, type PaintDocument } from "../contracts";
 import type { PaintImage } from "./image";
 import { PaintFailure } from "./failure";
 
@@ -28,13 +28,18 @@ function storedDesign(row: typeof paintDesigns.$inferSelect): StoredDesign {
 
 const write = <T>(operation: () => Promise<T>) => Effect.promise(() => withDatabaseWrite(operation, undefined, "paint-shop.write"));
 
-export const listDesigns = (carId: string) => Effect.promise(async () =>
-  (await db.select().from(paintDesigns).where(eq(paintDesigns.carId, carId))
-    .orderBy(desc(paintDesigns.updatedAt), desc(sql`rowid`))).map(row => storedDesign(row).design));
+export const listDesigns = () => Effect.promise(async (): Promise<DesignSummary[]> =>
+  db.select({
+    id: paintDesigns.id, carId: paintDesigns.carId, name: paintDesigns.name, updatedAt: paintDesigns.updatedAt,
+    previewRevision: paintPreviews.revision,
+  }).from(paintDesigns).leftJoin(paintPreviews, eq(paintPreviews.designId, paintDesigns.id))
+    .orderBy(desc(paintDesigns.updatedAt), desc(sql`${paintDesigns}.rowid`)));
+
+const designNotFound = () => new PaintFailure({ code: "design_not_found", message: "This design no longer exists." });
 
 export const readDesign = (id: string) => Effect.gen(function* () {
   const [row] = yield* Effect.promise(async () => db.select().from(paintDesigns).where(eq(paintDesigns.id, id)));
-  if (!row) return yield* new PaintFailure({ code: "design_not_found", message: "This design no longer exists." });
+  if (!row) return yield* designNotFound();
   return storedDesign(row);
 });
 
@@ -60,14 +65,38 @@ export const saveRevision = ({ design: { id, revision } }: StoredDesign, next: P
 });
 
 export const removeDesign = (id: string) => Effect.gen(function* () {
-  const removed = yield* write(async () => db.delete(paintDesigns).where(eq(paintDesigns.id, id)).returning({ id: paintDesigns.id }));
-  if (!removed.length) return yield* new PaintFailure({ code: "design_not_found", message: "This design no longer exists." });
+  const removed = yield* write(() => db.transaction(async tx => {
+    await tx.delete(paintPreviews).where(eq(paintPreviews.designId, id));
+    return tx.delete(paintDesigns).where(eq(paintDesigns.id, id)).returning({ id: paintDesigns.id });
+  }));
+  if (!removed.length) return yield* designNotFound();
+});
+
+const stored = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+/** Keeps the picture of the newest revision, whatever order they arrive in. */
+export const savePreview = (designId: string, revision: number, bytes: Uint8Array, { mediaType }: PaintImage) => Effect.gen(function* () {
+  const picture = { revision, mediaType, bytes: stored(bytes) };
+  const found = yield* write(() => db.transaction(async tx => {
+    const designs = await tx.select({ id: paintDesigns.id }).from(paintDesigns).where(eq(paintDesigns.id, designId));
+    if (!designs.length) return false;
+    await tx.insert(paintPreviews).values({ designId, ...picture })
+      .onConflictDoUpdate({ target: paintPreviews.designId, set: picture, setWhere: lte(paintPreviews.revision, revision) });
+    return true;
+  }));
+  if (!found) return yield* designNotFound();
+});
+
+export const readPreview = (designId: string) => Effect.gen(function* () {
+  const [row] = yield* Effect.promise(async () =>
+    db.select({ mediaType: paintPreviews.mediaType, bytes: paintPreviews.bytes }).from(paintPreviews).where(eq(paintPreviews.designId, designId)));
+  return row ?? (yield* designNotFound());
 });
 
 export const insertAsset = (bytes: Uint8Array, { mediaType, width, height }: PaintImage) => Effect.gen(function* () {
   const id = crypto.randomUUID();
   yield* write(async () => db.insert(paintAssets).values({
-    id, mediaType, width, height, bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), createdAt: new Date().toISOString(),
+    id, mediaType, width, height, bytes: stored(bytes), createdAt: new Date().toISOString(),
   }));
   return { assetId: id, width, height };
 });

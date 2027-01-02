@@ -5,11 +5,15 @@ import { newDesign, postJson, readDesign, sendChange, sponsor, withGame } from "
 import { scriptModel } from "../support/scripted-model";
 
 const settings = { ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1" } as ReturnType<typeof settingsModule.loadSettings>;
-const app = withGame({ loadSettings: () => settings });
+let saved = settings;
+const app = withGame({ loadSettings: () => saved });
 
 let settingsSpy: { mockRestore(): void };
 let model: ReturnType<typeof scriptModel> | undefined;
-beforeEach(() => { settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue(settings); });
+beforeEach(() => {
+  saved = settings;
+  settingsSpy = spyOn(settingsModule, "loadSettings").mockImplementation(() => saved);
+});
 afterEach(() => {
   model?.restore();
   settingsSpy.mockRestore();
@@ -122,7 +126,7 @@ test("clearing the chat keeps the design, and deleting the design deletes its ch
   const thread = () => getChatMemory().getThreadById({ threadId: `paint-design-${design.id}` });
   await ask(design.id, "Hello", ["Hi."]);
   expect(await (await app.request(`${path}/chat`, { method: "DELETE" })).json()).toEqual({ ok: true });
-  expect(await (await app.request(`${path}/chat`)).json()).toEqual({ messages: [] });
+  expect(await (await app.request(`${path}/chat`)).json()).toEqual({ messages: [], answering: false });
   model?.restore();
   await ask(design.id, "Hello again", ["Hi."]);
   expect(await thread()).not.toBeNull();
@@ -139,6 +143,20 @@ test("deleting a design while the AI answers leaves no chat behind", async () =>
   gate.resolve("Painted.");
   await answer;
   expect(await getChatMemory().getThreadById({ threadId: `paint-design-${design.id}` })).toBeNull();
+});
+
+test("the chat answers with the Paint Shop model when one is set, and with the AI Chat model otherwise", async () => {
+  const design = await newDesign(app);
+  const modelsAsked = async () => {
+    const { status, requests } = await ask(design.id, "Hello", ["Hi."]);
+    model?.restore();
+    return { status, models: [...new Set(requests.map((request) => (request as unknown as { model: string }).model))] };
+  };
+  expect(await modelsAsked()).toEqual({ status: 200, models: ["fake"] });
+  saved = { ...settings, paintShopProvider: "openai-compatible", paintShopModel: "painter" };
+  expect(await modelsAsked()).toEqual({ status: 200, models: ["painter"] });
+  saved = { ...saved, chatProvider: "", chatModel: "" };
+  expect(await modelsAsked()).toEqual({ status: 200, models: ["painter"] });
 });
 
 test("without an AI provider the chat says so and manual edits still work", async () => {

@@ -1,13 +1,13 @@
 import { answerRequests, controlLabels, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { useState } from "react";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from "@tanstack/react-router";
 import { Vector3 } from "three";
 import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
-import type { PaintDesign, PaintDocument, PaintLayer, SavedCar } from "../../contracts";
-import { PaintShopPage, type PaintShopSelection } from "../../ui/PaintShopPage";
+import type { DesignSummary, PaintDesign, PaintDocument, PaintLayer, SavedCar } from "../../contracts";
+import { PaintShopEditor } from "../../ui/PaintShopEditor";
+import { PaintShopGallery } from "../../ui/PaintShopGallery";
 import type { CreatePaintStage } from "../../ui/useCarStage";
 import { fakeStage } from "../support/ui-stage";
 
@@ -15,6 +15,7 @@ afterEach(() => { mock.restore(); });
 
 const CAR = "ks_test_gt3";
 const CHANGES = "/api/paint-shop/designs/design-1/changes";
+const PREVIEW = "/api/paint-shop/designs/design-1/preview";
 const SAVED_CARS = "/api/paint-shop/designs/design-1/saved-cars";
 const EXPORT = "/api/paint-shop/designs/design-1/export";
 
@@ -32,27 +33,42 @@ const savedCar = (digit: number, changes: Partial<SavedCar> = {}): SavedCar => (
   id: `${digit}`.repeat(8) + "-0000-0000-0000-000000000000", savedAt: `2026-01-0${digit}T12:00:00.000Z`, takesLivery: true, otherLivery: null, ...changes,
 });
 
+const summary = (changes: Partial<DesignSummary> = {}): DesignSummary => ({
+  id: "design-1", carId: CAR, name: "Team colours", updatedAt: "2026-01-01T00:00:00.000Z", previewRevision: null, ...changes,
+});
+
 type Routes = Parameters<typeof answerRequests>[0];
 
-function openPaintShop(routes: Routes, createStage: CreatePaintStage) {
+function openPaintShop(routes: Routes, createStage: CreatePaintStage, path = "/ac-evo/paint-shop/design-1") {
   const calls = answerRequests({
-    "GET /api/ac-evo/cars": [{ id: CAR, name: "Test GT3" }],
-    "GET /api/paint-shop/designs": { designs: [design(0, "#ffffff", [stripe])] },
+    "GET /api/ac-evo/cars": [{ id: CAR, name: "Test GT3", imageModel: "test_gt3" }],
+    "GET /api/paint-shop/gallery": { designs: [summary()] },
+    "GET /api/paint-shop/designs/design-1": design(0, "#ffffff", [stripe]),
     "GET /api/paint-shop/designs/design-1/chat": { messages: [] },
     "GET /api/replay/evo-scene/car.glb": () => new Response(new ArrayBuffer(8)),
     ...routes,
   });
-  function Page() {
-    const [selection, setSelection] = useState<PaintShopSelection>({ carId: CAR, designId: null });
-    return <ControlLabelsProvider labels={controlLabels}><PaintShopPage selection={selection} onSelectionChange={setSelection} createStage={createStage} /></ControlLabelsProvider>;
+  function EditorRoute() {
+    const { designId } = useParams({ strict: false }) as { designId: string };
+    return <PaintShopEditor designId={designId} createStage={createStage} />;
   }
-  const router = createRouter({ routeTree: createRootRoute({ component: Page }), history: createMemoryHistory() });
+  const root = createRootRoute({ component: () => <ControlLabelsProvider labels={controlLabels}><Outlet /></ControlLabelsProvider> });
+  const gallery = createRoute({ getParentRoute: () => root, path: "/ac-evo/paint-shop", component: () => <PaintShopGallery /> });
+  const editor = createRoute({ getParentRoute: () => root, path: "/ac-evo/paint-shop/$designId", component: EditorRoute });
+  const router = createRouter({ routeTree: root.addChildren([gallery, editor]), history: createMemoryHistory({ initialEntries: [path] }) });
   const queryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
   renderWithQueries(<RouterProvider router={router as never} />, queryClient);
-  const posted = (route: string) => calls.filter(({ method, path }) => method === "POST" && path === route).map(({ body }) => body);
-  return { changes: () => posted(CHANGES), exports: () => posted(EXPORT) as FormData[] };
+  const sent = (method: string, route: string) => calls.filter((call) => call.method === method && call.path === route);
+  return {
+    sent,
+    changes: () => sent("POST", CHANGES).map(({ body }) => body),
+    exports: () => sent("POST", EXPORT).map(({ body }) => body as FormData),
+    pictures: () => sent("PUT", PREVIEW).map(({ body }) => body as FormData),
+  };
 }
+
+const openGallery = (routes: Routes = {}, createStage = fakeStage().createStage) => openPaintShop(routes, createStage, "/ac-evo/paint-shop");
 
 function setValue(field: HTMLElement, value: string) {
   fireEvent.focus(field);
@@ -125,7 +141,7 @@ test("E4 a change that lost to another edit takes over the newest design and say
   await waitFor(() => expect(changes().at(-1)).toMatchObject({ baseRevision: 5 }));
 });
 
-test("a click on the car moves the selected layer to that point, a drag does not", async () => {
+test("P12 a click on the car moves the selected layer to that point, a drag does not", async () => {
   const { createStage, shown } = fakeStage(new Vector3(1, 0.6, 1));
   const { changes } = openPaintShop({ [`POST ${CHANGES}`]: () => new Promise(() => {}) }, createStage);
   fireEvent.click(await screen.findByRole("button", { name: /^Centre stripe/ }));
@@ -134,7 +150,9 @@ test("a click on the car moves the selected layer to that point, a drag does not
   const press = { isPrimary: true, button: 0, clientX: 10, clientY: 10 };
 
   fireEvent.pointerDown(stage, press);
-  fireEvent.pointerUp(stage, { ...press, clientX: 60 });
+  fireEvent.pointerMove(stage, { ...press, clientX: 60 });
+  fireEvent.pointerMove(stage, press);
+  fireEvent.pointerUp(stage, press);
   expect(changes()).toEqual([]);
 
   fireEvent.pointerDown(stage, press);
@@ -146,19 +164,206 @@ test("a click on the car moves the selected layer to that point, a drag does not
   expect(placement.y).toBeCloseTo(0.5);
 });
 
-test("E1 without the game's car the page says so and still lists saved designs", async () => {
+test("P12 a new layer goes on the side in view when it is added, and the arrow keys turn the car", async () => {
+  const { createStage, turns, camera } = fakeStage();
+  const { changes } = openPaintShop({ [`POST ${CHANGES}`]: () => new Promise(() => {}) }, createStage);
+  await screen.findByRole("heading", { name: "Team colours" });
+  await carReady();
+  const stage = screen.getByRole("application", { name: "Car" });
+  expect(fireEvent.keyDown(stage, { key: "ArrowLeft" })).toBe(false);
+  expect(fireEvent.keyDown(stage, { key: "Tab" })).toBe(true);
+  expect(fireEvent.keyDown(stage, { key: "ArrowLeft", altKey: true })).toBe(true);
+  expect(turns).toHaveLength(1);
+  expect(turns[0]![0]).toBeGreaterThan(0);
+
+  camera.facing = "rear";
+  fireEvent.click(screen.getByRole("button", { name: "Stripe" }));
+  await waitFor(() => expect(changes()).toMatchObject([{ change: { type: "add_layer", layer: { placement: { side: "rear" } } } }]));
+});
+
+test("E1 without the game's car the editor says so and base paint can still be changed", async () => {
   const { createStage } = fakeStage();
   openPaintShop({ "GET /api/replay/evo-scene/car.glb": () => Response.json({ error: "No installed EVO car" }, { status: 404 }) }, createStage);
   expect(await screen.findByText(/was not found on this PC/)).toBeTruthy();
-  expect(await screen.findByRole("option", { name: "Team colours" })).toBeTruthy();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "New design" }).disabled).toBe(true);
+  expect(await baseColor()).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Stripe" }).disabled).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Use in game" }).disabled).toBe(true);
 });
 
 test("E2 a car without a paint area is marked as unsupported", async () => {
-  openPaintShop({ "GET /api/paint-shop/designs": { designs: [] } }, async () => undefined);
+  openPaintShop({}, async () => undefined);
   expect(await screen.findByText(/cannot be painted/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Create design" })).toBeNull();
+});
+
+test("E13 a design that no longer exists says so and links to the gallery", async () => {
+  openPaintShop({
+    "GET /api/paint-shop/designs/design-1": () => Response.json({ error: "Gone", code: "design_not_found" }, { status: 404 }),
+  }, fakeStage().createStage);
+  expect((await screen.findByRole("alert")).textContent).toBe("This design no longer exists.");
+  fireEvent.click(screen.getByRole("link", { name: "All designs" }));
+  expect(await screen.findByRole("link", { name: /Team colours/ })).toBeTruthy();
+});
+
+test("P10 the gallery shows every design as a picture card without loading a car, and a card opens its design", async () => {
+  const { sent } = openGallery({
+    "GET /api/paint-shop/gallery": { designs: [summary({ previewRevision: 4 }), summary({ id: "design-2", name: "Endurance" }), summary({ id: "design-3", name: "Unknown", carId: "gone" })] },
+  });
+  const card = (name: RegExp) => screen.findByRole("link", { name });
+  const source = async (name: RegExp) => (await card(name)).querySelector("img")?.getAttribute("src");
+  expect((await card(/Team colours/)).getAttribute("href")).toBe("/ac-evo/paint-shop/design-1");
+  await waitFor(async () => expect(await source(/Endurance/)).toBe("/game-images/ac-evo/cars/ac-evo-test_gt3.png"));
+  expect(await source(/Team colours/)).toBe("/api/paint-shop/designs/design-1/preview?revision=4");
+  expect((await card(/Team colours/)).textContent).toContain("Test GT3");
+  expect(await source(/Unknown/)).toBeUndefined();
+
+  fireEvent.error((await card(/Team colours/)).querySelector("img")!);
+  expect(await source(/Team colours/)).toBe("/game-images/ac-evo/cars/ac-evo-test_gt3.png");
+  expect(sent("GET", "/api/replay/evo-scene/car.glb")).toEqual([]);
+
+  fireEvent.click(await card(/Team colours/));
+  expect(await screen.findByRole("heading", { name: "Team colours" })).toBeTruthy();
+  await carReady();
+});
+
+test("P10 a design is deleted only after the driver confirms", async () => {
+  let designs = [summary()];
+  const { sent } = openGallery({
+    "GET /api/paint-shop/gallery": () => ({ designs }),
+    "DELETE /api/paint-shop/designs/design-1": () => { designs = []; return new Response(null, { status: 204 }); },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Team colours" }));
+  expect(sent("DELETE", "/api/paint-shop/designs/design-1")).toEqual([]);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("No designs yet")).toBeTruthy();
+});
+
+test("E16 an empty gallery offers a new design, which opens once the server accepts it", async () => {
+  let tries = 0;
+  const { sent } = openGallery({
+    "GET /api/paint-shop/gallery": { designs: [] },
+    "POST /api/paint-shop/designs": () => ++tries === 1
+      ? Response.json({ error: "No paint", code: "car_not_paintable" }, { status: 422 })
+      : Response.json(design(0, "#ffffff"), { status: 201 }),
+  });
+  expect(await screen.findByText("No designs yet")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "New design" }));
+  const create = await screen.findByRole<HTMLButtonElement>("button", { name: "Create design" });
+  expect(create.disabled).toBe(true);
+  const car = screen.getByRole<HTMLInputElement>("combobox", { name: "Car" });
+  await waitFor(() => expect(car.disabled).toBe(false));
+  fireEvent.click(car);
+  fireEvent.click(await screen.findByRole("option", { name: "Test GT3" }));
+  fireEvent.click(create);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be painted/);
+
+  fireEvent.click(create);
+  expect(await screen.findByRole("heading", { name: "Team colours" })).toBeTruthy();
+  expect(sent("POST", "/api/paint-shop/designs").map(({ body }) => body).at(-1)).toEqual({ carId: CAR, name: "Design 1" });
+});
+
+test("a gallery that fails to load can be asked for again", async () => {
+  let reads = 0;
+  openGallery({ "GET /api/paint-shop/gallery": () => ++reads === 1 ? Response.json({ error: "Broken" }, { status: 500 }) : { designs: [summary()] } });
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("link", { name: /Team colours/ })).toBeTruthy();
+});
+
+const PICTURE_WAIT = { timeout: 3_000 };
+
+test("P11 a saved edit is photographed with its revision, and a move that is not saved yet is not", async () => {
+  const { createStage } = fakeStage();
+  const save = Promise.withResolvers<object>();
+  const { pictures } = openPaintShop({
+    [`POST ${CHANGES}`]: () => save.promise,
+    [`PUT ${PREVIEW}`]: () => new Response(null, { status: 204 }),
+  }, createStage);
+  const color = await baseColor();
+  await carReady();
+  await waitFor(() => expect(pictures()).toHaveLength(1), PICTURE_WAIT);
+
+  setValue(color, "#0000ff");
+  fireEvent.blur(color);
+  await Bun.sleep(600);
+  expect(pictures()).toHaveLength(1);
+
+  save.resolve({ design: design(1, "#0000ff", [stripe]) });
+  await waitFor(() => expect(pictures()).toHaveLength(2), PICTURE_WAIT);
+  expect(pictures().map((form) => form.get("revision"))).toEqual(["0", "1"]);
+  expect(await Promise.all(pictures().map((form) => (form.get("file") as File).text()))).toEqual(["#ffffff", "#0000ff"]);
+});
+
+test("P11, E12 leaving right after an edit still saves it, and the gallery shows its picture", async () => {
+  const { createStage } = fakeStage();
+  let previewRevision: number | null = null;
+  const { changes, pictures } = openPaintShop({
+    "GET /api/paint-shop/gallery": () => ({ designs: [summary({ previewRevision })] }),
+    [`POST ${CHANGES}`]: { design: design(1, "#0000ff", [stripe]) },
+    [`PUT ${PREVIEW}`]: ({ body }) => { previewRevision = Number((body as FormData).get("revision")); return new Response(null, { status: 204 }); },
+  }, createStage);
+  const color = await baseColor();
+  await carReady();
+  setValue(color, "#0000ff");
+  fireEvent.click(screen.getByRole("link", { name: "All designs" }));
+
+  const card = await screen.findByRole("link", { name: /Team colours/ });
+  await waitFor(() => expect(card.querySelector("img")?.getAttribute("src")).toBe(`${PREVIEW}?revision=1`), PICTURE_WAIT);
+  expect(changes()).toHaveLength(1);
+  expect(await (pictures().at(-1)!.get("file") as File).text()).toBe("#0000ff");
+});
+
+test("P11, E12 paint the AI adds after the driver left is photographed when it is done", async () => {
+  const { createStage } = fakeStage();
+  let newest = design(0, "#ffffff", [stripe]);
+  let answering = true;
+  const { pictures } = openPaintShop({
+    "GET /api/paint-shop/designs/design-1": () => newest,
+    "GET /api/paint-shop/designs/design-1/chat": () => ({ messages: [], answering }),
+  }, createStage);
+  await baseColor();
+  await carReady();
+  fireEvent.click(screen.getByRole("link", { name: "All designs" }));
+  await waitFor(() => expect(pictures()).toHaveLength(1), PICTURE_WAIT);
+
+  newest = design(2, "#00ff00", [stripe]);
+  answering = false;
+  await waitFor(() => expect(pictures().at(-1)!.get("revision")).toBe("2"), PICTURE_WAIT);
+});
+
+test("E12 an edit made before the car has loaded is photographed after leaving", async () => {
+  const { createStage } = fakeStage();
+  const car = Promise.withResolvers<Response>();
+  let newest = design(0, "#ffffff", [stripe]);
+  const { changes, pictures } = openPaintShop({
+    "GET /api/paint-shop/designs/design-1": () => newest,
+    "GET /api/replay/evo-scene/car.glb": () => car.promise,
+    [`POST ${CHANGES}`]: () => { newest = design(1, "#0000ff", [stripe]); return { design: newest }; },
+  }, createStage);
+  setValue(await baseColor(), "#0000ff");
+  fireEvent.click(screen.getByRole("link", { name: "All designs" }));
+  await waitFor(() => expect(changes()).toHaveLength(1));
+  car.resolve(new Response(new ArrayBuffer(8)));
+  await waitFor(() => expect(pictures().at(-1)?.get("revision")).toBe("1"), PICTURE_WAIT);
+});
+
+test.each([
+  { trouble: "taken", works: false, sent: 0 },
+  { trouble: "uploaded", works: true, sent: 1 },
+])("E15 a picture that cannot be $trouble leaves editing alone", async ({ works, sent }) => {
+  const { createStage, camera } = fakeStage();
+  camera.works = works;
+  const { changes, pictures } = openPaintShop({
+    [`POST ${CHANGES}`]: { design: design(1, "#0000ff", [stripe]) },
+    [`PUT ${PREVIEW}`]: () => Response.json({ error: "Disk full" }, { status: 500 }),
+  }, createStage);
+  const color = await baseColor();
+  await carReady();
+  await Bun.sleep(600);
+  expect(pictures()).toHaveLength(sent);
+  setValue(color, "#0000ff");
+  fireEvent.blur(color);
+  await waitFor(() => expect(changes()).toHaveLength(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/did not work/)).toBeNull();
 });
 
 test.each([

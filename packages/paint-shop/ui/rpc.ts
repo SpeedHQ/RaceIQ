@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { authenticatedFetch, createRpcClient } from "@raceiq/client-platform/rpc/client";
 import { rpcJson } from "@raceiq/client-platform/rpc/rpc-json";
-import { EXPORT_SHEETS, type ChangeResult, type ExportResult, type ExportSheet, type PaintChange, type PaintDesign, type PaintError, type SavedCarList } from "../contracts";
+import { EXPORT_SHEETS, type ChangeResult, type DesignSummary, type ExportResult, type ExportSheet, type PaintChange, type PaintDesign, type PaintError, type SavedCarList } from "../contracts";
 import type { PaintShopRoutes } from "../server";
 
 const api = createRpcClient<PaintShopRoutes>().api["paint-shop"];
@@ -39,6 +39,9 @@ async function paintJson<T>(response: PaintResponse): Promise<T> {
   return await response.json() as T;
 }
 
+/** The revision keeps the browser from showing an older picture it has cached. */
+export const designPictureUrl = (designId: string, revision: number) => `/api/paint-shop/designs/${encodeURIComponent(designId)}/preview?revision=${revision}`;
+
 const carModelUrl = (carId: string) => `/api/replay/evo-scene/car.glb?detail=full&carId=${encodeURIComponent(carId)}`;
 
 export async function loadCarModel(carId: string, signal: AbortSignal): Promise<ArrayBuffer> {
@@ -54,16 +57,21 @@ interface LiveryExport {
 }
 
 export const paintShopApi = {
-  listDesigns: async (carId: string, signal?: AbortSignal) =>
-    (await paintJson<{ designs: PaintDesign[] }>(await api.designs.$get({ query: { carId } }, { init: { signal } }))).designs,
+  gallery: async (signal?: AbortSignal) =>
+    (await paintJson<{ designs: DesignSummary[] }>(await api.gallery.$get({}, { init: { signal } }))).designs,
   createDesign: async (carId: string, name: string) => paintJson<PaintDesign>(await api.designs.$post({ json: { carId, name } })),
-  getDesign: async (id: string) => paintJson<PaintDesign>(await api.designs[":id"].$get({ param: { id } })),
+  getDesign: async (id: string, signal?: AbortSignal) => paintJson<PaintDesign>(await api.designs[":id"].$get({ param: { id } }, { init: { signal } })),
   deleteDesign: async (id: string) => {
     const response = await api.designs[":id"].$delete({ param: { id } });
     if (!response.ok) throw await refusal(response);
   },
   changeDesign: async (id: string, baseRevision: number, change: PaintChange) =>
     paintJson<ChangeResult>(await api.designs[":id"].changes.$post({ param: { id }, json: { baseRevision, change } })),
+  savePicture: async (id: string, revision: number, picture: Blob) => {
+    const file = new File([picture], "preview", { type: picture.type });
+    const response = await api.designs[":id"].preview.$put({ param: { id }, form: { file, revision: String(revision) } });
+    if (!response.ok) throw await refusal(response);
+  },
   uploadImage: async (file: File) => {
     await requireReadable(file);
     return paintJson<{ assetId: string; width: number; height: number }>(await api.assets.$post({ form: { file } }));
@@ -87,7 +95,13 @@ export const paintShopApi = {
 
 export const paintChatUrl = (designId: string) => `/api/paint-shop/designs/${encodeURIComponent(designId)}/chat`;
 
+const readChat = async (designId: string) =>
+  rpcJson<{ messages: UIMessage[]; answering: boolean }>(await api.designs[":id"].chat.$get({ param: { id: designId } }));
+
+/** Whether the AI still works on a message for this design. */
+export const isAnswering = async (designId: string) => (await readChat(designId)).answering;
+
 export async function fetchPaintChat(designId: string): Promise<UIMessage[]> {
-  const { messages } = await rpcJson<{ messages: UIMessage[] }>(await api.designs[":id"].chat.$get({ param: { id: designId } }));
+  const { messages } = await readChat(designId);
   return messages.filter((message) => message.role === "user" || message.role === "assistant");
 }

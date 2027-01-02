@@ -4,22 +4,12 @@ import type { PaintDesign } from "../contracts";
 import { DesignSession, type DesignView } from "./design-session";
 import { storeDesign } from "./queries";
 
-const noDesign = () => () => {};
-const nothing = () => undefined;
-
-/** The open design's edits. Each design keeps its own, so switching away never drops or mixes a save. */
-export function useDesignSession(design: PaintDesign | undefined): { session: DesignSession | undefined; view: DesignView | undefined } {
+/** The edits of one open design. Mount a new component for another design. */
+export function useDesignSession(design: PaintDesign): { session: DesignSession; view: DesignView } {
   const queryClient = useQueryClient();
-  const [sessions] = useState(() => new Map<string, DesignSession>());
-  let session = design && sessions.get(design.id);
-  if (design && !session) {
-    session = new DesignSession(design, (saved) => storeDesign(queryClient, saved));
-    sessions.set(design.id, session);
-  }
-  useEffect(() => {
-    if (design) session?.sync(design);
-  }, [session, design]);
-  useEffect(() => () => session?.settle(), [session]);
-  const view = useSyncExternalStore(session?.subscribe ?? noDesign, session?.read ?? nothing);
+  const [session] = useState(() => new DesignSession(design, (saved) => storeDesign(queryClient, saved)));
+  useEffect(() => session.sync(design), [session, design]);
+  useEffect(() => () => session.settle(), [session]);
+  const view = useSyncExternalStore(session.subscribe, session.read);
   return { session, view };
 }

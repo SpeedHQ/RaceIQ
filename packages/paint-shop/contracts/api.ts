@@ -53,6 +53,14 @@ const PaintFeedbackSchema = z.object({
   warnings: z.array(z.enum(PAINT_WARNINGS)),
 });
 
+export const PREVIEW_MAX_BYTES = 1024 * 1024;
+export const PREVIEW_MAX_SIDE = 1024;
+
+const DesignSummarySchema = PaintDesignSchema.pick({ id: true, carId: true, name: true, updatedAt: true }).extend({
+  /** The revision the gallery picture shows, or null without a picture. */
+  previewRevision: z.number().int().nullable(),
+});
+
 const ChangeResultSchema = z.object({ design: PaintDesignSchema, layer: LayerSchema.optional(), feedback: PaintFeedbackSchema.optional() });
 
 const PAINT_ERROR_CODES = [
@@ -62,6 +70,7 @@ const PAINT_ERROR_CODES = [
 ] as const;
 
 export type PaintChange = z.infer<typeof PaintChangeSchema>;
+export type DesignSummary = z.infer<typeof DesignSummarySchema>;
 export type PaintDesign = z.infer<typeof PaintDesignSchema>;
 export type PaintFeedback = z.infer<typeof PaintFeedbackSchema>;
 export type ChangeResult = z.infer<typeof ChangeResultSchema>;

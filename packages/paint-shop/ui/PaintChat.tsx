@@ -56,6 +56,7 @@ export function PaintChat({ designId, carName, onPainted, className }: { designI
   return (
     <ChatPanel
       kind="paint"
+      modelFeature="paintShop"
       api={paintChatUrl(designId)}
       fetchHistory={() => fetchPaintChat(designId)}
       historyQueryKey={["paint-shop", "chat", designId]}
