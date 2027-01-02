@@ -49,6 +49,7 @@ export class DesignSession {
   readonly read = () => this.view;
 
   /** Shows a change while its control moves and saves it once the control rests. */
+  // fallow-ignore-next-line unused-class-member -- PaintShopEditor calls it through its session prop
   edit(change: PaintChange): void {
     const joined = this.live && joinChanges(this.live, change);
     if (!joined) this.settle();
@@ -59,6 +60,7 @@ export class DesignSession {
   }
 
   /** Saves a finished change, after the edits made before it. */
+  // fallow-ignore-next-line unused-class-member -- PaintShopEditor calls it through its session prop
   commit(change: PaintChange, saved?: QueuedChange["saved"]): void {
     this.settle();
     this.queue.push({ change, saved });
