@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import { Session, type Profiler } from "node:inspector";
 import { join } from "node:path";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
@@ -50,9 +51,10 @@ function stackOf(id: number, nodes: Map<number, Profiler.ProfileNode>, parents: 
   return frames.join(" < ");
 }
 
-function pruneProfiles(directory: string): void {
-  const oldestFirst = readdirSync(directory).filter((name) => name.endsWith(".cpuprofile")).sort();
-  for (const name of oldestFirst.slice(0, Math.max(0, oldestFirst.length - MAX_PROFILES + 1))) rmSync(join(directory, name), { force: true });
+async function saveProfile(directory: string, file: string, profile: Profiler.Profile): Promise<void> {
+  const oldestFirst = (await readdir(directory)).filter((name) => name.endsWith(".cpuprofile")).sort();
+  for (const name of oldestFirst.slice(0, Math.max(0, oldestFirst.length - MAX_PROFILES + 1))) await rm(join(directory, name), { force: true });
+  await writeFile(file, JSON.stringify(profile));
 }
 
 export function startStallProfiler() {
@@ -81,8 +83,7 @@ export function startStallProfiler() {
         const stacks = summarizeStacks(profile, blockedMs + WINDOW_MARGIN_MS);
         const lines = stacks.slice(0, LOGGED_STACKS).map(({ stack, ms, samples }) => `  ${samples} samples, ${ms.toFixed(0)}ms ${stack}`);
         console.warn(`[StallProfiler] ${Math.round(blockedMs)}ms block, profile ${file}\n${lines.join("\n")}`);
-        pruneProfiles(directory);
-        void Bun.write(file, JSON.stringify(profile)).catch((error) => console.warn("[StallProfiler] Could not save profile:", error));
+        void saveProfile(directory, file, profile).catch((error) => console.warn("[StallProfiler] Could not save profile:", error));
       });
     },
     rotateIfDue() {

@@ -1,7 +1,10 @@
 import {
   appendFileSync,
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -14,6 +17,7 @@ const ACTIVE_NAME = "raceiq.log";
 const ROTATED_RE = /^raceiq(?:-|\.)(?:\d|20\d{2}).*\.log$/;
 const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_RETENTION_MS = 25 * 60 * 60 * 1000;
+const ACTIVE_FILE_CHECK_MS = 1_000;
 
 type DiagnosticLogStoreOptions = {
   directory: string;
@@ -28,6 +32,10 @@ export function createDiagnosticLogStore(options: DiagnosticLogStoreOptions) {
   const retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS;
   const activePath = join(options.directory, ACTIVE_NAME);
   let counter = 0;
+  let activeFile: number | null = null;
+  let activeSize = 0;
+  let activeCheckedAt = 0;
+  let rotationFailed = false;
   mkdirSync(options.directory, { recursive: true });
 
   function files(): string[] {
@@ -50,9 +58,35 @@ export function createDiagnosticLogStore(options: DiagnosticLogStoreOptions) {
     }
   }
 
-  function rotate(): boolean {
+  function closeActive(): void {
+    if (activeFile === null) return;
+    const file = activeFile;
+    activeFile = null;
+    try { closeSync(file); } catch { /* The file is reopened by the next write. */ }
+  }
+
+  function isStillActive(file: number): boolean {
     try {
-      if (!existsSync(activePath)) return true;
+      return statSync(activePath, { bigint: true }).ino === fstatSync(file, { bigint: true }).ino;
+    } catch {
+      return false;
+    }
+  }
+
+  // Worker threads and the desktop shell append to and rotate the same file, so the
+  // handle and size kept here go stale without this store doing anything.
+  function syncActive(): number {
+    if (activeFile !== null && !isStillActive(activeFile)) closeActive();
+    activeFile ??= openSync(activePath, "a");
+    activeSize = fstatSync(activeFile).size;
+    activeCheckedAt = now();
+    rotationFailed = false;
+    return activeFile;
+  }
+
+  function rotate(): void {
+    closeActive();
+    try {
       const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
       let path: string;
       do {
@@ -61,29 +95,45 @@ export function createDiagnosticLogStore(options: DiagnosticLogStoreOptions) {
       } while (existsSync(path));
       renameSync(activePath, path);
       prune();
-      return true;
+      syncActive();
     } catch {
-      return false;
+      syncActive();
+      rotationFailed = true;
+    }
+  }
+
+  function append(data: Buffer): void {
+    try {
+      appendFileSync(activeFile ?? syncActive(), data);
+      activeSize += data.byteLength;
+    } catch (error) {
+      closeActive();
+      throw error;
     }
   }
 
   function startRun(): void {
     try {
-      if (existsSync(activePath) && statSync(activePath).size >= maxFileBytes) rotate();
-      appendFileSync(activePath, `=== RaceIQ started ${new Date(now()).toISOString()} ===\n`);
+      syncActive();
+      if (activeSize >= maxFileBytes) rotate();
+      append(Buffer.from(`=== RaceIQ started ${new Date(now()).toISOString()} ===\n`));
       prune();
     } catch {
       // Logging must not prevent application startup.
+    } finally {
+      // Every worker thread starts a run, but few log directly; idle ones must not keep a handle.
+      closeActive();
     }
   }
 
   function write(line: string): void {
     const data = Buffer.from(line);
+    const exceedsLimit = () => activeSize > 0 && activeSize + data.byteLength > maxFileBytes;
     try {
-      const size = existsSync(activePath) ? statSync(activePath).size : 0;
-      if (size > 0 && size + data.byteLength > maxFileBytes) rotate();
-      appendFileSync(activePath, data);
-      prune();
+      const checkDue = Math.abs(now() - activeCheckedAt) >= ACTIVE_FILE_CHECK_MS;
+      if (activeFile === null || checkDue || (exceedsLimit() && !rotationFailed)) syncActive();
+      if (exceedsLimit() && !rotationFailed) rotate();
+      append(data);
     } catch {
       // Preserve application behavior when diagnostics storage is unavailable.
     }
