@@ -6,12 +6,15 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { m } from "@raceiq/client-platform/messages";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 
+/** Dots keep their place until the session has more laps than this. */
+const MIN_LAP_SLOTS = 10;
+
 /**
  * LapTimeChart — Canvas-drawn lap time trend with pace reference lines.
  * "Optimum" = median of top 5 laps (robust to single-flier best laps).
  * "Avg" = mean of last 4 laps (recent rolling pace).
  * Dot colors come from the theme's best/on-target/off-target lap roles.
- * Invalid laps are plotted in the danger color but never set the pace references.
+ * Every timed lap is plotted. Invalid laps have the danger color, and they and laps through the pits never set the pace references.
  *
  * Data source: sessionLaps from TanStack Store (server-pushed via WS).
  */
@@ -19,7 +22,6 @@ export function LapTimeChart({
   sessionLaps,
   height,
   yTicks = 3,
-  maxLaps = 10,
   bare = false,
 }: {
   sessionLaps: LapMeta[];
@@ -27,19 +29,15 @@ export function LapTimeChart({
   height?: number;
   /** Number of y-axis intervals (ticks = yTicks + 1). Default 5. */
   yTicks?: number;
-  /** Maximum number of laps shown. X-axis step is anchored to this so existing
-   *  dots don't shift as new laps arrive. Default 10. */
-  maxLaps?: number;
   /** Leaves out the title bar and divider lines, for a parent that is already a card. The chart itself is unchanged. */
   bare?: boolean;
 }) {
   const laps = useMemo(() => {
     return [...sessionLaps]
-      .filter((lap) => Number.isFinite(lap.lapTime) && lap.lapTime > 0 && isPaceLap(lap.classification) && !lap.experimentExcluded)
+      .filter((lap) => Number.isFinite(lap.lapTime) && lap.lapTime > 0)
       .sort((a, b) => a.id - b.id)
-      .slice(-maxLaps)
-      .map((l) => ({ lap: l.lapNumber, time: l.lapTime, valid: l.isValid }));
-  }, [sessionLaps, maxLaps]);
+      .map((l) => ({ lap: l.lapNumber, time: l.lapTime, valid: l.isValid, setsPace: l.isValid && isPaceLap(l.classification) && !l.experimentExcluded }));
+  }, [sessionLaps]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -87,7 +85,7 @@ export function LapTimeChart({
     const maxY = worst + pad;
     const yRange = maxY - minY;
 
-    const validTimes = laps.filter((l) => l.valid).map((l) => l.time);
+    const validTimes = laps.filter((l) => l.setsPace).map((l) => l.time);
     const hasPace = validTimes.length > 0;
     const best = hasPace ? Math.min(...validTimes) : Number.NaN;
     const sorted = [...validTimes].sort((a, b) => a - b);
@@ -141,7 +139,7 @@ export function LapTimeChart({
       ctx.fillText(`avg`, width - rightPad - 2, avgY - 5);
     }
 
-    const denom = Math.max(1, maxLaps - 1);
+    const denom = Math.max(MIN_LAP_SLOTS, laps.length) - 1;
     const step = chartW / denom;
     const dotR = Math.max(2, Math.min(4.5, step * 0.35));
     ctx.beginPath();
@@ -159,7 +157,7 @@ export function LapTimeChart({
     for (let i = 0; i < laps.length; i++) {
       const x = leftPad + i * step;
       const y = yOf(laps[i].time);
-      const isBest = laps[i].valid && laps[i].time === best;
+      const isBest = laps[i].setsPace && laps[i].time === best;
       ctx.beginPath();
       ctx.arc(x, y, isBest ? dotR + 1 : dotR, 0, Math.PI * 2);
       ctx.fillStyle = laps[i].valid ? lapPaceColor(isBest, laps[i].time <= optimum) : "var(--status-danger)";
@@ -173,7 +171,7 @@ export function LapTimeChart({
       }
     }
     canvas.dataset.visualReady = "ready";
-  }, [laps, yTicks, maxLaps, resizeTick]);
+  }, [laps, yTicks, resizeTick]);
 
   return (
     <div className={`h-full flex flex-col ${bare ? "" : "border-b border-app-border"}`}>
