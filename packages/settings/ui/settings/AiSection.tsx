@@ -4,6 +4,7 @@ import { AiAutoTuneSection } from "./AiAutoTuneSection";
 import { AiChatSection } from "./AiChatSection";
 import { AiDriverProfileSection } from "./AiDriverProfileSection";
 import { EngineerAiSection } from "./EngineerModelSetting";
+import { PaintShopAiSection } from "./PaintShopModelSetting";
 import { ProviderSetupSection } from "./ProviderSetupSection";
 import { useAiSettings } from "./useAiSettings";
 
@@ -18,6 +19,7 @@ export function AiSection() {
       <AiChatSection state={chat} />
       <AiAutoTuneSection state={autoTune} />
       <EngineerAiSection />
+      <PaintShopAiSection />
       <AiDriverProfileSection state={driverProfile} />
     </div>
   );

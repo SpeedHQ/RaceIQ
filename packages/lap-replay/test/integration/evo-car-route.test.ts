@@ -62,6 +62,18 @@ test("simultaneous and later requests share one build per level of detail", asyn
   expect(builds).toBe(2);
 });
 
+test("names the livery sheets of a car and the presets that show an external livery", async () => {
+  const livery = (carId: string) => evoSceneRoutes.request(`/api/replay/evo-scene/livery.json?carId=${encodeURIComponent(carId)}`);
+  const response = await livery("Fixture Coupe");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    model: "ks_fixture",
+    slots: ["EXT_SKIN", "EXT_SKIN_2"],
+    presets: ["content\\cars\\ks_fixture\\presets\\plain.visualcarpreset"],
+  });
+  expect((await livery("Unknown Roadster")).status).toBe(404);
+});
+
 test("a car is built again after the game's files change", async () => {
   await car();
   changeInstallation();

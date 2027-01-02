@@ -42,8 +42,10 @@ function AiProviderPicker({
   );
 }
 
-export function AiModelPicker({ id, value, onChange, models, explicit = false, className, recommend = true, fast = false }: {
+export function AiModelPicker({ id, value, onChange, models, explicit = false, className, recommend = true, fast = false, emptyLabel }: {
   id: string; value: string; onChange: (value: string) => void; models: ModelInfo[]; explicit?: boolean; className?: string; recommend?: boolean; fast?: boolean;
+  /** Offers an empty choice with this meaning. */
+  emptyLabel?: string;
 }) {
   const standard = !explicit && recommend ? isRecommendedModel : null;
   const recommends = fast ? isFastModel : standard;
@@ -56,6 +58,7 @@ export function AiModelPicker({ id, value, onChange, models, explicit = false, c
       className={className}
       placeholder={explicit ? m.ai_model_label() : undefined}
       options={[
+        ...(emptyLabel ? [{ value: "", label: emptyLabel }] : []),
         ...(explicit
           ? value && !models.some((model) => model.id === value) ? [{ value, label: value, disabled: true }] : []
           : [{ value: "", label: m.ai_model_default() }]),

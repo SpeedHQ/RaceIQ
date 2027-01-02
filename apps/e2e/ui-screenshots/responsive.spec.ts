@@ -38,6 +38,37 @@ async function expectBranchFeature(locator: Locator) {
   await expect(locator).toBeVisible({ timeout: 30_000 });
 }
 
+/** Answers the gallery with designs for two cars, shown with their catalogue pictures. */
+async function mockPaintGallery(page: Page) {
+  const design = (id: string, carId: string, name: string) => ({ id, carId, name, updatedAt: "2026-01-01T00:00:00.000Z", previewRevision: null });
+  await page.route("**/api/paint-shop/gallery", (route) => route.fulfill({
+    json: {
+      designs: [
+        design("team-colours", "Ferrari 296 GT3", "Team colours"),
+        design("night-race", "Ferrari 296 GT3", "Night race"),
+        design("endurance", "BMW M2 CS Racing", "Endurance"),
+      ],
+    },
+  }));
+}
+
+/** Answers the editor with one saved design; the car itself needs the installed game. */
+async function mockPaintDesign(page: Page) {
+  const design = {
+    id: "screenshot-design", carId: "Ferrari 296 GT3", name: "Team colours", revision: 2, canUndo: true, updatedAt: "2026-01-01T00:00:00.000Z",
+    document: {
+      base: { color: "#b3121d", finish: "gloss" },
+      layers: [{
+        id: "stripe", kind: "stripe", name: "Centre stripe", color: "#f5f5f5", opacity: 1, finish: "gloss",
+        placement: { side: "top", x: 0.5, y: 0.5, width: 1, height: 0.35, rotation: 0, mirror: "none" },
+      }],
+    },
+  };
+  await page.route("**/api/paint-shop/designs/screenshot-design", (route) => route.fulfill({ json: design }));
+  await page.route("**/api/paint-shop/designs/screenshot-design/chat", (route) => route.fulfill({ json: { messages: [] } }));
+  await page.route("**/api/replay/evo-scene/car.glb**", (route) => route.fulfill({ status: 404, json: { error: "No installed EVO car" } }));
+}
+
 async function openReplayRacingLine(page: Page, tab: "corners" | "grip") {
   const personalLine = page.locator("[data-racing-line-mode]");
   await expectBranchFeature(personalLine);
@@ -296,14 +327,18 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.sessionView) test.setTimeout(180_000);
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         const path = page.sessionView ? page.path.replace("{sessionId}", String((await accBrandsHatchLap(request)).sessionId)) : page.path;
+        if (page.name === "ac-evo-paint-shop") await mockPaintGallery(p);
+        if (page.name === "ac-evo-paint-shop-editor") await mockPaintDesign(p);
         const pendingOutlines = trackPendingOutlines(p);
         await p.goto(path, { waitUntil: "domcontentloaded" });
         const workspace = p.locator("[data-responsive-workspace]");
-        if (page.name === "lmu-experiments" || page.name === "raceroom-landing" || page.path.startsWith("/settings")) await expectBranchFeature(workspace);
+        if (page.name === "lmu-experiments" || page.name === "raceroom-landing" || page.name === "ac-evo-paint-shop-editor" || page.path.startsWith("/settings")) await expectBranchFeature(workspace);
         else await expect(workspace).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
         }
+        if (page.name === "ac-evo-paint-shop") await expectBranchFeature(p.getByRole("link", { name: /^Endurance/ }));
+        if (page.name === "ac-evo-paint-shop-editor") await expectBranchFeature(p.getByRole("link", { name: "All designs", exact: true }));
         if (page.readyText) {
           await expect(p.getByText(page.readyText, { exact: false }).first()).toBeVisible();
         }

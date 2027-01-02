@@ -67,6 +67,9 @@ export interface DisplaySettings {
   raceEngineerTalkKey: string;
   /** Applies while the voice mode is hands-free. */
   raceEngineerWakeWord: boolean;
+  /** Empty uses the AI Chat provider and model. */
+  paintShopProvider: AiProvider | "";
+  paintShopModel: string;
   /** Reading the in-game standings board from the screen, for each game. */
   screenStandings: ScreenStandingsSettings;
   localEndpoint: string;

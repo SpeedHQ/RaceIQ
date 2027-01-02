@@ -7,7 +7,7 @@ import type { ThreadProps } from "../assistant-ui/thread";
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { authenticatedFetch } from "@raceiq/client-platform/rpc/client";
-import { isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
+import { type ChatModelFeature, chatModelInUse, isAiChatConfigured } from "@raceiq/client-platform/settings/is-ai-configured";
 import { deleteLapChatMessage } from "../rpc";
 
 import { ChatCard } from "./chat-card";
@@ -16,6 +16,7 @@ import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from ".
 import { ChatPanelThread, type ComposerText } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
 import { ChatModelSwitcher } from "./ChatModelSwitcher";
+import { ChatModelFeatureContext } from "./token-usage";
 
 
 interface ChatPanelProps {
@@ -28,6 +29,8 @@ interface ChatPanelProps {
   /** Called after each message to an experiment: whether the server refused it because the version is no longer current. */
   onHeadChecked?: (stale: boolean) => void;
   kind: ThreadProps["kind"];
+  /** Whose model answers, and is changed by the picker in this chat. */
+  modelFeature?: ChatModelFeature;
   api: string;
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
   historyQueryKey: unknown[];
@@ -48,10 +51,11 @@ interface ChatPanelProps {
   onComposerTextUsed?: () => void;
 }
 
-export function ChatPanel({ kind, api, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed, closed, headerActions, onChanged, onHeadChecked }: ChatPanelProps) {
+export function ChatPanel({ kind, modelFeature = "chat", api, fetchHistory, historyQueryKey, remountKey, onFinish, onRunningChange, components, className, extraBody, compactThreadId, inputDisabled, keyTerms, composerText, onComposerTextUsed, closed, headerActions, onChanged, onHeadChecked }: ChatPanelProps) {
   const { displaySettings } = useSettings();
-  const aiConfigured = isAiChatConfigured(displaySettings);
-  const visionCapability = resolveChatVisionCapability(displaySettings.chatProvider, displaySettings.chatModel);
+  const aiConfigured = isAiChatConfigured(displaySettings, modelFeature);
+  const { provider, model } = chatModelInUse(displaySettings, modelFeature);
+  const visionCapability = resolveChatVisionCapability(provider, model);
   const queryClient = useQueryClient();
   const [clearVersion, setClearVersion] = useState(0);
   const [regenerateVersion, setRegenerateVersion] = useState(0);
@@ -141,48 +145,50 @@ export function ChatPanel({ kind, api, fetchHistory, historyQueryKey, remountKey
     return <ChatCard className={className}><p>{m.common_loading()}</p></ChatCard>;
   }
   return (
-    <ChatPanelThread
-      key={`${remountKey ?? ""}:${effectiveGen}:${clearVersion}:${regenerateVersion}`}
-      kind={kind}
-      initialMessages={history ?? []}
-      api={api}
-      onFinish={() => {
-        onFinish?.();
-        onChanged?.();
-      }}
-      closed={closed}
-      headerActions={headerActions}
-      onChanged={onChanged}
-      onHeadChecked={onHeadChecked}
-      onRunningChange={onRunningChange}
-      components={components}
-      className={className}
-      extraBody={extraBody}
-      keyTerms={keyTerms}
-      composerText={composerText}
-      onComposerTextUsed={onComposerTextUsed}
-      compactThreadId={compactThreadId}
-      historyQueryKey={fullHistoryQueryKey}
-      generations={generations}
-      viewingGen={effectiveGen}
-      activeGen={activeGen}
-      activeThreadId={activeThreadId}
-      resumableThreadId={resumableThreadId}
-      onViewGen={setViewingGen}
-      onForked={(newGen) => {
-        void queryClient.invalidateQueries({ queryKey: historyQueryKey });
-        setViewingGen(newGen);
-      }}
-      onRegenerate={readOnly || !activeThreadId || runStatus?.status === "active" ? undefined : regenerateChat}
-      regenerateMessageId={regenerateMessageId}
-      onSubmitted={() => setRegenerateMessageId(undefined)}
-      readOnly={readOnly}
-      inputDisabled={inputDisabled}
-      imageDisabled={visionCapability !== "supported"}
-      imageNotice={visionCapability === "unsupported" ? m.ai_chat_image_unsupported() : visionCapability === "unknown" ? m.ai_chat_image_unverified() : undefined}
-      onRemoveFailedTurn={removeFailedTurn}
-      onClearChat={() => void clearChat()}
-      modelPicker={readOnly ? undefined : <ChatModelSwitcher />}
-    />
+    <ChatModelFeatureContext.Provider value={modelFeature}>
+      <ChatPanelThread
+        key={`${remountKey ?? ""}:${effectiveGen}:${clearVersion}:${regenerateVersion}`}
+        kind={kind}
+        initialMessages={history ?? []}
+        api={api}
+        onFinish={() => {
+          onFinish?.();
+          onChanged?.();
+        }}
+        closed={closed}
+        headerActions={headerActions}
+        onChanged={onChanged}
+        onHeadChecked={onHeadChecked}
+        onRunningChange={onRunningChange}
+        components={components}
+        className={className}
+        extraBody={extraBody}
+        keyTerms={keyTerms}
+        composerText={composerText}
+        onComposerTextUsed={onComposerTextUsed}
+        compactThreadId={compactThreadId}
+        historyQueryKey={fullHistoryQueryKey}
+        generations={generations}
+        viewingGen={effectiveGen}
+        activeGen={activeGen}
+        activeThreadId={activeThreadId}
+        resumableThreadId={resumableThreadId}
+        onViewGen={setViewingGen}
+        onForked={(newGen) => {
+          void queryClient.invalidateQueries({ queryKey: historyQueryKey });
+          setViewingGen(newGen);
+        }}
+        onRegenerate={readOnly || !activeThreadId || runStatus?.status === "active" ? undefined : regenerateChat}
+        regenerateMessageId={regenerateMessageId}
+        onSubmitted={() => setRegenerateMessageId(undefined)}
+        readOnly={readOnly}
+        inputDisabled={inputDisabled}
+        imageDisabled={visionCapability !== "supported"}
+        imageNotice={visionCapability === "unsupported" ? m.ai_chat_image_unsupported() : visionCapability === "unknown" ? m.ai_chat_image_unverified() : undefined}
+        onRemoveFailedTurn={removeFailedTurn}
+        onClearChat={() => void clearChat()}
+        modelPicker={readOnly ? undefined : <ChatModelSwitcher feature={modelFeature} />}
+      />
+    </ChatModelFeatureContext.Provider>
   );
 }

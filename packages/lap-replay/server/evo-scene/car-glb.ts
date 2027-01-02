@@ -455,9 +455,26 @@ function buildPrimitive(context: PrimitiveContext, group: { start: number; count
   const attributes: Record<string, number> = { POSITION: positionAccessor, NORMAL: positionAccessor + 1 };
   const flat = { attributes, indices: index };
   const resolved = resolveMaterial(context, group, skin);
-  if (!resolved.surface && !resolved.applied) return flat;
-  const material = bindMaterial(context, resolved, attributes);
-  return material === undefined ? flat : { ...flat, material };
+  const material = resolved.surface || resolved.applied ? bindMaterial(context, resolved, attributes) : undefined;
+  const extras = context.gameColors ? paintExtras(context, group.material, attributes) : undefined;
+  return { ...flat, ...(material === undefined ? {} : { material }), ...(extras ? { extras } : {}) };
+}
+
+/** Names a body paint slot and the texture coordinates of its livery sheet, which the material itself may not use. */
+function paintExtras({ state, uvChannels }: PrimitiveContext, materialPath: string, attributes: Record<string, number>) {
+  const paintSlot = materialPath.split(/[\\/]/).at(-1)!.replace(/\.material$/i, "").toUpperCase();
+  const sheetUv = uvChannels[0];
+  if (!/^EXT_SKIN(_\d+)?$/.test(paintSlot) || !sheetUv) return;
+  let accessor = state.uvAccessors.get(0);
+  if (accessor === undefined) {
+    accessor = state.accessors.push({ bufferView: addView(state, sheetUv, 34962), componentType: 5126, count: sheetUv.length / 2, type: "VEC2" }) - 1;
+    state.uvAccessors.set(0, accessor);
+  }
+  const channels = Object.keys(attributes).filter(name => name.startsWith("TEXCOORD_"));
+  const bound = channels.find(name => attributes[name] === accessor);
+  const name = bound ?? `TEXCOORD_${channels.length}`;
+  attributes[name] = accessor;
+  return { paintSlot, paintTexCoord: Number(name.slice("TEXCOORD_".length)) };
 }
 
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */

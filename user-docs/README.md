@@ -23,6 +23,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
 - [LMU setups](guides/lmu-setups.md) — open, change, compare and save Le Mans Ultimate setups.
+- [Paint Shop](guides/paint-shop.md) — design an Assetto Corsa EVO livery and drive it in the game.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
 - [Online leaderboard](guides/online-leaderboard.md) — share your best AC EVO laps and see where you rank.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.

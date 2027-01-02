@@ -10,6 +10,7 @@
 @import "@raceiq/tracks-catalogue/tailwind.css";
 @import "@raceiq/cars-catalogue/tailwind.css";
 @import "@raceiq/race-strategy/tailwind.css";
+@import "@raceiq/paint-shop/tailwind.css";
 @import "@raceiq/lap-replay/tailwind.css";
 @import "@raceiq/overlays/tailwind.css";
 @import "@raceiq/sessions-page/tailwind.css";

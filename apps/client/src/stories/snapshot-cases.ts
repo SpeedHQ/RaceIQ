@@ -57,6 +57,13 @@ export const DASHBOARD_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [
     id: "setups-setupbrowser--all-data-read-only",
     outputName: "snapshot-SetupBrowserReadOnly.png",
   },
+  // Distinct layout: designs grouped into one card per car.
+  {
+    name: "PaintShopGallery",
+    id: "screens-paintshop--gallery-all-data",
+    outputName: "snapshot-PaintShopGallery.png",
+    readyText: "Night race",
+  },
   // Shared Combo layouts use simulator-independent fixtures with every supported field.
   {
     name: "ComboDash1",

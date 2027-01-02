@@ -55,7 +55,7 @@ interface SubscriptionSelection {
   model: string;
 }
 
-const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer"] as const satisfies readonly AiFeature[];
+const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile", "raceEngineer", "paintShop"] as const satisfies readonly AiFeature[];
 
 const LOCAL_SESSION_REQUIRED: Rejection = { body: { code: "forbidden", error: "Use the local RaceIQ desktop session." }, status: 403 };
 

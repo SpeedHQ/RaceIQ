@@ -14,6 +14,7 @@ const JOURNEYS: Record<string, string> = {
   "packages/online/test/e2e/online.spec.ts": "Connect RaceIQ Online and choose what to share",
   "packages/overlays/test/e2e/overlay-layout.spec.ts": "Arrange an overlay",
   "packages/overlays/test/e2e/overlay-widgets.spec.ts": "Drive with an overlay open",
+  "packages/paint-shop/test/e2e/paint-shop.spec.ts": "Paint a car by hand and with the AI",
   "packages/race-strategy/test/e2e/live-quick-plan.spec.ts": "Make a quick plan during a race",
   "packages/race-strategy/test/e2e/race-strategist.spec.ts": "Ask the race strategist for a plan",
   "packages/race-strategy/test/e2e/stint-strategy.spec.ts": "Compare the stints of a session",

@@ -59,6 +59,7 @@
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/online": "workspace:*",
     "@raceiq/overlays": "workspace:*",
+    "@raceiq/paint-shop": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",

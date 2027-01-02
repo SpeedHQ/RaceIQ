@@ -7,11 +7,12 @@ import { estimateChatGptApiCost, type ChatGptRequestUsage } from "@raceiq/shared
 import { selectionApplies, type LocalModelReasoning, type LocalReasoningSelection } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 
 
 import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
+import { type ChatModelFeature, chatModelInUse } from "@raceiq/client-platform/settings/is-ai-configured";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
 import { localReasoningLabels, reasoningLevelLabels } from "@raceiq/settings/ui";
@@ -20,6 +21,9 @@ import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
 import { VoiceFooterMode } from "./voice/voice-bar";
 import { useVoiceControls } from "./voice/voice-context";
+
+/** Which chat the footer is in, and so which model it describes. */
+export const ChatModelFeatureContext = createContext<ChatModelFeature>("chat");
 
 const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
   gemini: { in: 0.1, out: 0.4 },
@@ -68,8 +72,7 @@ export function TokenUsageFooter({
     refetchInterval: 60_000,
   });
   const subscriptionCost = subscriptionUsage && pricing ? estimateChatGptApiCost(subscriptionUsage, pricing) : null;
-  const provider = displaySettings.chatProvider ?? "";
-  const model = displaySettings.chatModel ?? "";
+  const { provider, model } = chatModelInUse(displaySettings, useContext(ChatModelFeatureContext));
   const subscriptionEffort = displaySettings.chatSubscriptionReasoningLevel;
   const cloudEffort = provider === "openai"
     ? reasoningLevelLabels[openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)]

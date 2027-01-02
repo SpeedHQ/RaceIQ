@@ -57,14 +57,14 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 60_000, "session-analyse": 200_000, setups: 120_000, overlays: 100_000, "game-lmu": 50_000, online: 140_000 }[name],
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     })),
-    {
-      name: "race-strategy",
-      testDir: resolve(repoRoot, "packages/race-strategy/test/e2e"),
+    ...["race-strategy", "paint-shop"].map((name) => ({
+      name,
+      testDir: resolve(repoRoot, "packages", name, "test/e2e"),
       fullyParallel: true,
       timeout: 240_000,
       expect: { timeout: 15_000 },
       use: { viewport: { width: 1440, height: 900 } },
-    },
+    })),
     {
       name: "seeded-routes",
       dependencies: ["seeded-setup"],
@@ -82,7 +82,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     })),
     {
-      dependencies: ["seeded-routes", ...seededAreaProjects, ...featureProjects, "race-strategy"],
+      dependencies: ["seeded-routes", ...seededAreaProjects, ...featureProjects, "race-strategy", "paint-shop"],
       fullyParallel: true,
       name: "record-demo",
       testMatch: "recording/demo.spec.ts",

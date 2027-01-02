@@ -1431,3 +1431,29 @@ export const events = sqliteTable("events", {
 	uniqueIndex("events_dedupe_idx").on(table.sessionId, table.source, table.dedupeKey),
 	index("events_session_source_idx").on(table.sessionId, table.source, table.id),
 ]);
+
+export const paintDesigns = sqliteTable("paint_designs", {
+	id: text("id").primaryKey(),
+	carId: text("car_id").notNull(),
+	name: text("name").notNull(),
+	revision: integer("revision").notNull(),
+	document: text("document").notNull(),
+	undo: text("undo").notNull(),
+	updatedAt: text("updated_at").notNull(),
+}, (table) => [index("paint_designs_car_updated_idx").on(table.carId, table.updatedAt)]);
+
+export const paintPreviews = sqliteTable("paint_previews", {
+	designId: text("design_id").primaryKey(),
+	revision: integer("revision").notNull(),
+	mediaType: text("media_type").notNull(),
+	bytes: blob("bytes", { mode: "buffer" }).notNull(),
+});
+
+export const paintAssets = sqliteTable("paint_assets", {
+	id: text("id").primaryKey(),
+	mediaType: text("media_type").notNull(),
+	width: integer("width").notNull(),
+	height: integer("height").notNull(),
+	bytes: blob("bytes", { mode: "buffer" }).notNull(),
+	createdAt: text("created_at").notNull(),
+});

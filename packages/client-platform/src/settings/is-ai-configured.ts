@@ -13,6 +13,17 @@ interface AiConfigSettings {
   chatGptSubscriptionConnected?: boolean;
   chatProvider?: AiProvider;
   chatModel?: string;
+  paintShopProvider?: AiProvider;
+  paintShopModel?: string;
+}
+
+/** The chats that can have their own model. */
+export type ChatModelFeature = "chat" | "paintShop";
+
+/** The provider and model that answer a chat. Paint Shop uses those of AI Chat until it has its own. */
+export function chatModelInUse(settings: AiConfigSettings, feature: ChatModelFeature = "chat"): { provider: AiProvider; model: string } {
+  if (feature === "paintShop" && settings.paintShopProvider) return { provider: settings.paintShopProvider, model: settings.paintShopModel ?? "" };
+  return { provider: settings.chatProvider ?? "", model: settings.chatModel ?? "" };
 }
 
 function isProviderConfigured(provider: AiProvider, settings: AiConfigSettings): boolean {
@@ -36,8 +47,9 @@ export function isAiConfigured(settings: AiConfigSettings): boolean {
 export function isAiAnalysisConfigured(settings: AiConfigSettings): boolean {
   return hasModel(settings.aiProvider, settings.aiModel) && isAiConfigured(settings);
 }
-export function isAiChatConfigured(settings: AiConfigSettings): boolean {
-  return hasModel(settings.chatProvider, settings.chatModel) && isProviderConfigured(settings.chatProvider ?? "", settings);
+export function isAiChatConfigured(settings: AiConfigSettings, feature: ChatModelFeature = "chat"): boolean {
+  const { provider, model } = chatModelInUse(settings, feature);
+  return hasModel(provider, model) && isProviderConfigured(provider, settings);
 }
 
 export function launchAiFeature(aiConfigured: boolean, openFeature: () => void, configureAi: () => void): void {

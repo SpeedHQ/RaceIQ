@@ -13,11 +13,13 @@
     "./server/racing-line-job": "./server/racing-line-job.ts",
     "./server/lap-job-tokens": "./server/lap-job-tokens.ts",
     "./server/lap-worker-jobs": "./server/lap-worker-jobs.ts",
+    "./server/scene-host": "./server/scene-host.ts",
     "./server/scene-worker-jobs": "./server/scene-worker-jobs.ts",
     "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",
     "./test-support/opponents": "./server/opponent-routes.ts",
     "./test-support/spectate-replay": "./ui/spectate-replay.ts",
+    "./test-support/evo-install": "./test/support/evo-install.ts",
     "./test-support/spectate-track-geometry": "./test/support/spectate-track-geometry.ts",
     "./test-support/spectate-scene-runtime": "./ui/SpectateSceneRuntime.ts"
   },

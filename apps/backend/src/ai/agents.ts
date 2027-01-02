@@ -32,6 +32,7 @@ import { driverProfilerAgent as rawDriverProfilerAgent } from "@raceiq/assistant
 import { driverCoachAgent as rawDriverCoachAgent } from "../mastra/agents/driver-coach";
 import { raceStrategistAgent as rawRaceStrategistAgent } from "../mastra/agents/race-strategist";
 import { liveRaceEngineerAgent as rawLiveRaceEngineerAgent } from "../mastra/agents/live-race-engineer";
+import { paintShopAgent as rawPaintShopAgent } from "@raceiq/paint-shop/server";
 
 type LapChatAgent = typeof rawLapChatAgent;
 type CompareEngineerAgent = typeof rawCompareEngineerAgent;
@@ -41,6 +42,7 @@ type DriverProfilerAgent = typeof rawDriverProfilerAgent;
 type DriverCoachAgent = typeof rawDriverCoachAgent;
 type RaceStrategistAgent = typeof rawRaceStrategistAgent;
 type LiveRaceEngineerAgent = typeof rawLiveRaceEngineerAgent;
+type PaintShopAgent = typeof rawPaintShopAgent;
 
 export function isMastraSignalMigrationRequiredError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -58,6 +60,7 @@ let driverProfilerAgent: DriverProfilerAgent = rawDriverProfilerAgent;
 let driverCoachAgent: DriverCoachAgent = rawDriverCoachAgent;
 let raceStrategistAgent: RaceStrategistAgent = rawRaceStrategistAgent;
 let liveRaceEngineerAgent: LiveRaceEngineerAgent = rawLiveRaceEngineerAgent;
+let paintShopAgent: PaintShopAgent = rawPaintShopAgent;
 export function shouldUseMastraRuntime(
   nodeEnv = process.env.NODE_ENV,
   argv = process.argv,
@@ -76,6 +79,7 @@ if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test" && 
     driverCoachAgent = mastra.getAgent("driver-coach") as unknown as DriverCoachAgent;
     raceStrategistAgent = mastra.getAgent("race-strategist") as unknown as RaceStrategistAgent;
     liveRaceEngineerAgent = mastra.getAgent("live-race-engineer") as unknown as LiveRaceEngineerAgent;
+    paintShopAgent = mastra.getAgent("paint-shop") as unknown as PaintShopAgent;
   } catch (err) {
     if (isMastraSignalMigrationRequiredError(err)) {
       const dataDir = process.env.DATA_DIR ?? resolve(process.cwd(), "data");
@@ -108,4 +112,5 @@ export {
   driverProfilerAgent,
   raceStrategistAgent as raceStrategistRuntimeAgent,
   liveRaceEngineerAgent as liveRaceEngineerRuntimeAgent,
+  paintShopAgent as paintShopRuntimeAgent,
 };

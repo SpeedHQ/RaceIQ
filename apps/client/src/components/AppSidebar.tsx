@@ -12,7 +12,7 @@ import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-naviga
 import { ConnectionStatus } from "./ConnectionStatus";
 import { GAME_MARKS } from "@raceiq/client-platform/media/game-marks";
 import {
-  CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LeaderboardIcon, LiveIcon, OverlaysIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
+  CarsIcon, ChatsIcon, CompareIcon, DashboardIcon, DevIcon, DriverIcon, ExperimentsIcon, HomeIcon, LeaderboardIcon, LiveIcon, OverlaysIcon, PaintShopIcon, RacePlansIcon, RawIcon, SessionsIcon, SettingsIcon, SetupsIcon, TracksIcon,
 } from "./sidebar-icons";
 import type { UpdateView } from "@raceiq/client-platform/stores/update";
 import { toggleUpdateCard, UpdateTile } from "./UpdateTile";
@@ -74,6 +74,7 @@ const GARAGE_LINKS: readonly FeatureLink[] = [
   { segment: "strategy", label: m.race_plan_strategies, icon: RacePlansIcon, feature: "strategy" },
   { segment: "experiments", label: m.nav_experiments, icon: ExperimentsIcon, feature: "experiments" },
   { segment: "setups", label: m.tab_setups, icon: SetupsIcon, feature: "setups" },
+  { segment: "paint-shop", label: m.paint_shop_title, icon: PaintShopIcon, feature: "paint-shop" },
   { segment: "chats", label: m.tab_chats, icon: ChatsIcon },
 ];
 const LIBRARY_LINKS: readonly FeatureLink[] = [
