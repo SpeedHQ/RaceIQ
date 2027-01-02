@@ -402,6 +402,24 @@ function eventValue(
   return numberValue(eventEntry(loaded, name, time)?.values[column], fallback);
 }
 
+/**
+ * The Lap event can land before the next "Lap Dist" sample, so the held sample may still read the
+ * end of the previous lap. Carrying it into the new lap makes that lap appear to cover no distance.
+ */
+function lapDistanceValue(
+  loaded: LoadedLMUDuckDB,
+  time: number,
+  lapEntry: EventEntry | null,
+): number {
+  const distance = continuousValue(loaded, "Lap Dist", time);
+  const frequency = loaded.continuous.get("Lap Dist")?.frequency;
+  if (!frequency || !lapEntry || lapEntry === loaded.events.get("Lap")?.entries[0]) {
+    return distance;
+  }
+  const withinBoundarySamples = time - lapEntry.timestamp < 2 / frequency;
+  return withinBoundarySamples && distance > loaded.trackLengthM / 2 ? 0 : distance;
+}
+
 function writeOrientation(
   telemetry: Buffer,
   forwardX: number,
@@ -701,7 +719,7 @@ function buildSyntheticFrame(
     LMU_SCORING_VEHICLE.sector,
   );
   scoring.writeDoubleLE(
-    continuousValue(loaded, "Lap Dist", time),
+    lapDistanceValue(loaded, time, lapEntry),
     LMU_SCORING_VEHICLE.lapDistance,
   );
   scoring.writeDoubleLE(
