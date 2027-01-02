@@ -53,7 +53,7 @@ DuckDB remains an optional manual import method for historical sessions recorded
 1. User explicitly selects a `.duckdb` file in Sessions.
 2. If the database has uncheckpointed data, user also selects its matching `.duckdb.wal` sidecar.
 3. Import preview validates LMU metadata, channel indexes, drivable samples, and completed laps.
-4. Importer samples available channels onto its fixed 50 Hz conversion timeline.
+4. Importer samples available channels onto a conversion timeline at the Recording frequency setting. Channels recorded more slowly hold their last sample.
 5. Importer encodes versioned LMU source frames and feeds the normal parser and import pipeline.
 6. Imported laps then use the same persistence and replay contracts as other RaceIQ sessions.
 

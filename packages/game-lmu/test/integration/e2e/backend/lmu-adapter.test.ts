@@ -280,7 +280,7 @@ describe("LMU adapter", () => {
   test("reads LMU DuckDB uploads into canonical source frames", async () => {
     const path = join(temporaryDirectory(), "session.duckdb");
     await createLMUDuckDB(path);
-    const preview = await previewLMUDuckDB(path);
+    const preview = await previewLMUDuckDB(path, 50);
     expect(preview).toMatchObject({
       gameId: "lmu",
       driverName: "Test Driver",
@@ -294,7 +294,7 @@ describe("LMU adapter", () => {
     let secondLapPacket = null;
     let finalPacket = null;
     let frameCount = 0;
-    for await (const frame of readLMUDuckDBFrames(path)) {
+    for await (const frame of readLMUDuckDBFrames(path, 50)) {
       const packet = lmuServerAdapter.tryParse(frame, null);
       firstPacket ??= packet;
       if (packet?.LapNumber === 2) secondLapPacket = packet;
@@ -397,7 +397,7 @@ describe("LMU adapter", () => {
       "with-extensions.duckdb",
     );
     await createLMUDuckDB(suppliedPath, undefined, true, true);
-    const suppliedFrame = await readLMUDuckDBFrames(suppliedPath).next();
+    const suppliedFrame = await readLMUDuckDBFrames(suppliedPath, 50).next();
     const decodedSuppliedFrame = decodeLMUSourceFrame(suppliedFrame.value!);
     expect(decodedSuppliedFrame?.schemaVersion).toBe(4);
     expect(decodedSuppliedFrame?.syntheticChannels).toContain(

@@ -1,3 +1,4 @@
+import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import type { LMUDuckDBPreview } from "./import-duckdb";
 import type { DuckDBWorkerMessage, DuckDBWorkerRequest } from "./duckdb-worker";
 
@@ -32,7 +33,7 @@ function request(worker: Worker, message: DuckDBWorkerRequest): Promise<DuckDBWo
 export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> {
   const worker = startWorker();
   try {
-    const response = await request(worker, { type: "preview", path });
+    const response = await request(worker, { type: "preview", path, frequencyHz: getRecordingFrequencyHz() });
     if (response.type !== "preview") throw new Error(`Unexpected LMU DuckDB reader response: ${response.type}`);
     return response.preview;
   } finally {
@@ -43,7 +44,7 @@ export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> 
 export async function* readLMUDuckDBFrames(path: string): AsyncGenerator<Buffer> {
   const worker = startWorker();
   try {
-    let response = await request(worker, { type: "frames", path });
+    let response = await request(worker, { type: "frames", path, frequencyHz: getRecordingFrequencyHz() });
     while (true) {
       if (response.type !== "frames") throw new Error(`Unexpected LMU DuckDB reader response: ${response.type}`);
       const pending = response.done ? null : request(worker, { type: "next" });

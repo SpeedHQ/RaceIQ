@@ -175,6 +175,7 @@ packages/test-fixtures/e2e/output/
 /assets/models/source/aston_martin_vantage_gt3.glb
 /assets/models/source/f1_2025_mclaren_mcl39.glb
 /assets/models/source/peugeot_9x8_evo_2024.glb
+/packages/game-lmu/test/fixtures/duckdb/lmu-monza-practice-2027-01-02.duckdb.gz
 /packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz
 /packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz
 /packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz

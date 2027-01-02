@@ -27,8 +27,8 @@ test("LMU database views cannot read files outside the imported database", async
       instance.closeSync();
     }
 
-    await expect(previewLMUDuckDB(path)).rejects.toThrow(/disabled.*configuration|external access/i);
-    await expect(readLMUDuckDBFrames(path).next()).rejects.toThrow(/disabled.*configuration|external access/i);
+    await expect(previewLMUDuckDB(path, 50)).rejects.toThrow(/disabled.*configuration|external access/i);
+    await expect(readLMUDuckDBFrames(path, 50).next()).rejects.toThrow(/disabled.*configuration|external access/i);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
