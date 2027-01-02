@@ -16,7 +16,37 @@ const IssueShape = z.object({
 const MAX_ISSUE_LAPS = 8;
 const MIN_TELEMETRY_FRAMES = 30;
 
-export function createSetupIssuesTool(resolveLaps: (context: { get(key: string): unknown } | undefined) => readonly Pick<LapMeta, "id" | "lapNumber" | "lapTime" | "isValid">[]) {
+type SessionLap = Pick<LapMeta, "id" | "lapNumber" | "lapTime" | "isValid">;
+interface LapIssues { lapId: number; lapNumber: number; issues: TuneIssue[] }
+
+const failed = (error: string) => ({ ok: false, error, laps: [] });
+
+async function findLapIssues({ id, lapNumber }: SessionLap): Promise<LapIssues | null> {
+  const lap = await getLapById(id);
+  if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) return null;
+  const issues = await analyzeLapIssues(lap.telemetry);
+  return { lapId: id, lapNumber, issues: issues.map((issue) => ({ ...issue, lapNumber })) };
+}
+
+async function checkLap(sessionLaps: readonly SessionLap[], lapId: number) {
+  const meta = sessionLaps.find(({ id }) => id === lapId);
+  if (!meta) return failed(`Lap ${lapId} is not in this session.`);
+  const found = await findLapIssues(meta);
+  return found ? { ok: true, laps: [found] } : failed(`Lap ${lapId} has no analysable telemetry.`);
+}
+
+async function checkSession(sessionLaps: readonly SessionLap[]) {
+  const analysable = sessionLaps.filter(({ isValid, lapTime }) => isValid && lapTime > 0);
+  const laps: LapIssues[] = [];
+  for (const meta of analysable.slice(0, MAX_ISSUE_LAPS)) {
+    const found = await findLapIssues(meta);
+    if (found) laps.push(found);
+  }
+  if (laps.length === 0) return failed("No valid lap with telemetry to check, so nothing is known about the setup yet.");
+  return { ok: true, truncated: analysable.length > MAX_ISSUE_LAPS, laps };
+}
+
+export function createSetupIssuesTool(resolveLaps: (context: { get(key: string): unknown } | undefined) => readonly SessionLap[]) {
   return createTool({
     id: "get-setup-issues",
     description:
@@ -35,37 +65,12 @@ export function createSetupIssuesTool(resolveLaps: (context: { get(key: string):
         issues: z.array(IssueShape),
       })).default([]),
     }),
-    execute: async (inputData, execCtx) => {
+    execute: async ({ lapId }, execCtx) => {
       const sessionLaps = resolveLaps(execCtx?.requestContext);
-
-      const issuesForLap = async (meta: (typeof sessionLaps)[number]) => {
-        const lap = await getLapById(meta.id);
-        if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) return null;
-        const issues = await analyzeLapIssues(lap.telemetry);
-        return issues.map((issue) => ({ ...issue, lapNumber: meta.lapNumber }));
-      };
-
       try {
-        if (inputData.lapId != null) {
-          const meta = sessionLaps.find((l) => l.id === inputData.lapId);
-          if (!meta) return { ok: false, error: `Lap ${inputData.lapId} is not in this session.`, laps: [] };
-          const issues = await issuesForLap(meta);
-          if (issues == null) return { ok: false, error: `Lap ${inputData.lapId} has no analysable telemetry.`, laps: [] };
-          return { ok: true, laps: [{ lapId: meta.id, lapNumber: meta.lapNumber, issues }] };
-        }
-
-        const analysable = sessionLaps.filter((l) => l.isValid && l.lapTime > 0);
-        const truncated = analysable.length > MAX_ISSUE_LAPS;
-        const scoped = analysable.slice(0, MAX_ISSUE_LAPS);
-        const laps: { lapId: number; lapNumber: number; issues: TuneIssue[] }[] = [];
-        for (const meta of scoped) {
-          const issues = await issuesForLap(meta);
-          if (issues != null) laps.push({ lapId: meta.id, lapNumber: meta.lapNumber, issues });
-        }
-        if (laps.length === 0) return { ok: false, error: "No valid lap with telemetry to check, so nothing is known about the setup yet.", laps: [] };
-        return { ok: true, truncated, laps };
+        return lapId == null ? await checkSession(sessionLaps) : await checkLap(sessionLaps, lapId);
       } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error), laps: [] };
+        return failed(error instanceof Error ? error.message : String(error));
       }
     },
   });

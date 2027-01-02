@@ -24,7 +24,8 @@ import { acEvoRecorder } from "./recorder";
 import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { ACEVO_STATUS, GRAPHICS_EVO, PHYSICS, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { isAcEvoFreeRoam } from "./layout-policy";
-import { readAcEvoSessionPhase, TIME_ATTACK_FINISH_PHASE, TIME_ATTACK_RUN_PHASE } from "./time-attack";
+import { TIME_ATTACK_FINISH_PHASE, TIME_ATTACK_RUN_PHASE } from "./time-attack";
+import { readAcEvoSessionPhase } from "./utils";
 
 function isLiveStatus(status: number): boolean {
   return status === ACEVO_STATUS.AC_LIVE || status === ACEVO_STATUS.AC_PAUSE;

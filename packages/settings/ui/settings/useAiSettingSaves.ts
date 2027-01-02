@@ -193,18 +193,19 @@ export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, { se
 }
 
 export function useChatSave(draft: ReturnType<typeof useChatDraft>, { settingsLoaded, models, qc, saveSettings, saveApiKey, localEndpoint }: ReasoningSaveContext) {
-  const { provider, model, reasoningLevel, subscriptionReasoningLevel, localReasoning, apiKey, baseline } = draft;
-  const current = { provider, model, thinkingBudget: geminiBudget(provider, draft.thinkingBudget), reasoningLevel, subscriptionReasoningLevel };
-  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(current, baseline), models, localEndpoint);
-  const save = useAutoSave(settingsLoaded && canSave, { ...current, localReasoning }, apiKey, async () => {
-    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: current.thinkingBudget };
+  const { current, apiKey, baseline } = draft;
+  const { localReasoning, ...plainFields } = current;
+  const { provider, model, thinkingBudget, reasoningLevel, subscriptionReasoningLevel } = plainFields;
+  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(plainFields, baseline), models, localEndpoint);
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
+    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: thinkingBudget };
     if (reasoningLevel !== baseline.reasoningLevel) updates.chatReasoningLevel = reasoningLevel;
     if (subscriptionReasoningLevel !== baseline.subscriptionReasoningLevel) updates.chatSubscriptionReasoningLevel = subscriptionReasoningLevel;
     if (reasoningChanged) updates.chatLocalReasoning = localReasoning;
-    const undoSubmit = draft.submit({ ...current, localReasoning });
+    const undoSubmit = draft.submit(current);
     const onSaved = () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
-      draft.setBaseline({ ...current, localReasoning });
+      draft.setBaseline(current);
     };
     const onFailed = (err: unknown) => {
       undoSubmit();

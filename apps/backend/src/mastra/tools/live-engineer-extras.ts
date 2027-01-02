@@ -7,6 +7,7 @@ import { appendSessionNote } from "@raceiq/backend-core/db/session-queries";
 import type { EngineerLapInfo } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { listEvents } from "@raceiq/event-pipeline";
 import { getRaceStrategySnapshot, loadPlanEvidence, type PlanEvidenceLoader } from "@raceiq/race-strategy-core/server";
+import { raceLap } from "@raceiq/shared/racing/live/race-time-left";
 import { QUICK_PLAN_DEFAULTS } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import { toStrategyEvent, type RankedPlan } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { loadLapsAggregate } from "../../experiments/lap-evidence/load";
@@ -93,7 +94,7 @@ function saveNoteTool(readInfo: InfoReader) {
     execute: async ({ note }) => {
       const info = await readInfo();
       if (!info) return notReady("There is no live session.");
-      const lap = info.currentLap.lap - info.lapNumberOffset;
+      const lap = raceLap({ gameId: info.gameId, LapNumber: info.currentLap.lap });
       const saved = await appendSessionNote(info.sessionId, `Lap ${lap}: ${note}`);
       return saved ? { ok: true as const, lap } : notReady("The session is not saved yet, so the note was not written.");
     },

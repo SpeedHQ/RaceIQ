@@ -738,7 +738,7 @@ describe("source-backed timing and driver changes", () => {
     const catalog = new RaceEventDetector();
     const closing = trend({ ahead: neighbour("7", 3, "closing", 0.5) });
     const relevant = (seconds: number, gapTrend: LiveGapTrendData | null, overrides: Record<string, unknown> = {}) =>
-      catalog.detect(frame(seconds, timingValues(overrides)), undefined, gapTrend).events.filter(event => event.family === "Timings" || event.family === "DriverSwaps");
+      catalog.detect(frame(seconds, timingValues(overrides)), { gapTrend }).events.filter(event => event.family === "Timings" || event.family === "DriverSwaps");
     expect(relevant(0, trend({}))).toEqual([]);
     expect(relevant(10, closing).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     catalog.reset();

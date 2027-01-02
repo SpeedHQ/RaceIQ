@@ -3,7 +3,6 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
-import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
 import {
@@ -16,7 +15,7 @@ import {
 } from "@raceiq/assistant/ai/chat-agent";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 import { chatGptRecoveryMessage, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
@@ -107,9 +106,9 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
 
   async function turn(c: Context, base: string, body: z.infer<typeof StrategistChatBody>) {
     const settings = settingsLoader();
-    const chatProvider = settings.chatProvider;
-    if (!chatProvider) return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
-    if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
+    const selection = chatSelection(settings);
+    if ("error" in selection) return c.json({ error: selection.error }, 400);
+    const chatProvider = selection.provider;
     const chatModelLabel = settings.chatModel || defaultModelFor(chatProvider);
     const draft = body.draft as RacePlanInput;
     try {

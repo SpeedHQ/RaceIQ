@@ -9,14 +9,9 @@ import {
   type AcEvoParserCache,
 } from "./parser";
 import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
-import { holdsPreviousSessionLaps, readCString, resolveAcEvoSessionType } from "./utils";
+import { holdsPreviousSessionLaps, readAcEvoSessionPhase, readCString, resolveAcEvoCompletedLaps, resolveAcEvoLapSeconds, resolveAcEvoSessionType } from "./utils";
 import { calibratePlayerSlot } from "./player-slot";
 import { integrateDistance } from "./distance";
-import { readAcEvoSessionPhase } from "./time-attack";
-
-function positiveSeconds(milliseconds: number): number {
-  return milliseconds > 0 ? milliseconds / 1000 : 0;
-}
 
 export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buffer, cache: AcEvoParserCache, timestampMs = 0): LapIndexPacket | null {
   if (!hasRequiredBufferSizes(physics, graphics, stat)) return null;
@@ -54,10 +49,10 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     CarPerformanceIndex: 0,
     CarClass: 0,
     TimestampMS: timestampMs,
-    LapNumber: staleLaps ? 1 : graphics.readInt32LE(GRAPHICS_EVO.total_lap_count.offset) + 1,
-    CurrentLap: staleLaps ? 0 : positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset)),
-    LastLap: staleLaps ? 0 : positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset)),
-    BestLap: staleLaps ? 0 : positiveSeconds(graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset)),
+    LapNumber: resolveAcEvoCompletedLaps(graphics.readInt32LE(GRAPHICS_EVO.total_lap_count.offset), staleLaps) + 1,
+    CurrentLap: resolveAcEvoLapSeconds(graphics.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset), staleLaps),
+    LastLap: resolveAcEvoLapSeconds(graphics.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset), staleLaps),
+    BestLap: resolveAcEvoLapSeconds(graphics.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset), staleLaps),
     DistanceTraveled: distance,
     PositionX: graphics.readFloatLE(coordinateBase),
     PositionY: graphics.readFloatLE(coordinateBase + 4),

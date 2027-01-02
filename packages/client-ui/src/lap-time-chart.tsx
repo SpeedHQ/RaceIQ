@@ -6,6 +6,9 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { m } from "@raceiq/client-platform/messages";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 
+/** How many of the newest laps the live views show. */
+export const LIVE_CHART_LAPS = 7;
+
 /**
  * LapTimeChart — Canvas-drawn lap time trend with pace reference lines.
  * "Optimum" = median of top 5 laps (robust to single-flier best laps).

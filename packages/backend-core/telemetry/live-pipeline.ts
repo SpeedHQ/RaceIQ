@@ -21,7 +21,7 @@ import { withBoardDrivers } from "../live-strategy/screen-standings/board-driver
 import { BoardDriverNames } from "../live-strategy/screen-standings/driver-names";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
-import { GapLapHistory, type TrackedCar } from "../live-strategy/gap-lap-history";
+import { GapLapHistory, screenCarId, type TrackedCar } from "../live-strategy/gap-lap-history";
 import { liveScreenStandings, type LiveScreenStandings } from "../live-strategy/screen-standings/live";
 import { RaceLapHistory } from "../live-strategy/race-lap-history";
 import { RivalSectionHistory } from "../live-strategy/rival-section-history";
@@ -143,7 +143,7 @@ export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 function screenGapsOf(standings: ScreenStandings | null): ScreenGaps | null {
   const gapOn = (side: ScreenCar["side"]): ScreenGaps["ahead"] => {
     const car = standings?.cars.find((entry) => entry.side === side && entry.gapS !== null);
-    return car ? { carId: `screen:${car.position}`, gapS: car.gapS! } : null;
+    return car ? { carId: screenCarId(car.position), gapS: car.gapS! } : null;
   };
   return standings && { ahead: gapOn("ahead"), behind: gapOn("behind") };
 }
@@ -1142,7 +1142,9 @@ export class LiveTelemetryPipeline {
       const flagMode = getFlagCalloutMode(gameId);
       this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
       this._raceEventDetector.setTireThresholds(this.tireThresholdsFor(packet));
-      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter, this._screenStandings?.penalties, packet.screenTotalLaps);
+      const batch = this._raceEventDetector.detect(projection.semanticFrame, {
+        gapTrend, radar: radar?.radar, spotter: radar?.spotter, screenPenalties: this._screenStandings?.penalties, screenTotalLaps: packet.screenTotalLaps,
+      });
       this._raceHistory.onEvents(batch);
       if (batch.timelineEpoch !== this._raceTimelineEpoch) {
         this._raceTimelineEpoch = batch.timelineEpoch;

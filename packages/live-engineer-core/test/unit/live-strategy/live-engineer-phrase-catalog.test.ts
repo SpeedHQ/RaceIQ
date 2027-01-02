@@ -104,12 +104,13 @@ test("race finish callout names the podium position", () => {
 test("component damage captions match every cataloged stage phrase", () => {
   for (const signal of damageCallouts) {
     for (const level of "part" in signal ? [1, 2, 3] : [1]) {
+      const stopFor = level >= 2 && signal.component.endsWith("-suspension") ? [signal.component] : [];
       const rendered = renderer.renderRaceEngineerEvent({
         eventKey: "damage-reported", family: "DamageReporting",
         eventId: "test/damage", sessionId: "test-session", timelineEpoch: 1,
         sourceSequence: 1, sessionTimeMs: 120_000,
         source: raceEventSource("DamageReporting"),
-        evidenceSemanticIds: [], payload: { component: signal.component, level },
+        evidenceSemanticIds: [], payload: { component: signal.component, level, stopFor },
       });
       const clip = catalog.clips.find((entry) => entry.segmentId === rendered?.segmentIds[0]);
       expect(clip, `${signal.component}/${level}`).toBeDefined();

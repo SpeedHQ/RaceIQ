@@ -1,12 +1,15 @@
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { Input } from "@raceiq/client-ui/input";
 import { SettingGroup, SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
+import { modelMustBePicked } from "@raceiq/shared/integrations/ai/providers";
 import { AiModelRow, AiProviderNotices, AiProviderRow, AiThinkingRow } from "./AiPickers";
 import type { AiDriverProfileState } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
 
 export function AiDriverProfileSection({ state }: { state: AiDriverProfileState }) {
+  const { displaySettings } = useSettings();
   const {
     driverProfileBackgroundEnabled,
     setDriverProfileBackgroundEnabled,
@@ -61,7 +64,7 @@ export function AiDriverProfileSection({ state }: { state: AiDriverProfileState 
             setDriverProfileThinkingBudget(null);
           }}
           models={driverProfileModels}
-          explicit={driverProfileProvider === "chatgpt-subscription"}
+          explicit={modelMustBePicked(driverProfileProvider, displaySettings.localEndpoint)}
           recommend={false}
         />
       )}

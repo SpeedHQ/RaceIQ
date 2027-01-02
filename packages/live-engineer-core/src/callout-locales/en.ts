@@ -338,6 +338,7 @@ export const en: CalloutLocale = {
     allOver: { 1: "Light damage all over the car. Keep going.", 2: "Heavy damage all over the car.", 3: "Critical damage all over the car." },
     groupedCritical: (parts) => `Critical damage: ${joinWords(parts, "and")}.`,
     critical: fillPart(["The {part} is badly damaged.", "The {part} is in a bad way, take it easy.", "Big damage to the {part}. Bring the car home."]),
+    heavyStop: fillPart(["The {part} is badly damaged. Box for repairs.", "The {part} is in a bad way. We need to box.", "The {part} won't last like that. Box for repairs."]),
     parts: damageParts,
     stage: {
       1: fillPart([

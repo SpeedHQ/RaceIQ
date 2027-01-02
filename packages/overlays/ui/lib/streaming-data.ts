@@ -19,7 +19,7 @@ export interface OverlayCompetitor {
   gapToLeaderS?: number;
   isPlayer: boolean;
 }
-const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
+export const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
 export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
 type OverlayPressureUnit = "kPa" | "psi";
 export interface OverlayPressure { value: number; unit: OverlayPressureUnit }

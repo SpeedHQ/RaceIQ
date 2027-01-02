@@ -28,7 +28,7 @@ const drive = (simulator: GameId, base: Values, { limits = true, totalLaps }: { 
       ids: entries.map(([id]) => id),
       values: entries.map(([id, value]) => resolved(id, value, staleWear && id === "tires.tire-wear" ? "stale" : "fresh")),
     } as LiveResolvedSemanticFrame;
-    return detector.detect(source, undefined, null, null, null, undefined, totalLaps).events;
+    return detector.detect(source, { screenTotalLaps: totalLaps }).events;
   };
   return (wear: unknown, values: Values = {}, staleWear = false) =>
     Array.from({ length: 6 }, () => step({ "tires.tire-wear": wear, ...values }, staleWear)).flat()

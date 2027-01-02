@@ -23,6 +23,8 @@ export interface ScreenPenaltyReading {
 }
 export type WheelTireThresholds = readonly [TireThresholds, TireThresholds, TireThresholds, TireThresholds];
 export interface RaceEventContextV1 { tireThresholds?: WheelTireThresholds; /** Race length read from the game screen. Absent while unknown. */ screenTotalLaps?: number; screenPenalties?: readonly ScreenPenaltyReading[]; outsideTrackM?: number; /** Absent when the pit lane of the track is unknown or the car is on the track. */ pitLane?: "near" | "clear"; simulator: GameId; sessionActive: boolean; formation: boolean; caution: boolean; pit: boolean; spectating: boolean; distanceToPitEntryM?: number; gapTrend?: LiveGapTrendData | null; radar?: LiveRadarData | null; spotter?: SpotterObservationV1 | null; }
+/** Readings that do not come from the semantic frame. */
+export type LiveDetectInputs = Pick<RaceEventContextV1, "distanceToPitEntryM" | "gapTrend" | "radar" | "spotter" | "screenPenalties" | "screenTotalLaps">;
 interface RaceEventLifecycleV1 { rearmed: readonly RaceEngineerEventFamily[]; stale: readonly RaceEngineerEventFamily[]; }
 export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; context: RaceEventContextV1; events: readonly RaceEventV1[]; semanticFrame: LiveResolvedSemanticFrame; lifecycle?: RaceEventLifecycleV1; }
 export type RaceEventResultV1 = RaceEventDraftV1 | readonly RaceEventDraftV1[] | null;

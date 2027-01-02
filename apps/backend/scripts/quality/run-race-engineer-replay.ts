@@ -14,23 +14,27 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { flushLiveStrategyQueue } from "@raceiq/race-strategy-core/server";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import { mulberry32 } from "@raceiq/experiments/comparison/compare";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
-import type { EngineerBrief, EngineerQueryPort } from "@raceiq/shared/racing/live/engineer-questions";
+import { ENGINEER_ANSWER_TIMEOUT_MS, type EngineerBrief, type EngineerQueryPort } from "@raceiq/shared/racing/live/engineer-questions";
 import type { ScreenRow } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../src/games/init";
 import { answerWithModel, type EngineerExchange } from "../../src/runtime/race-engineer-answer";
+import { REMEMBERED_EXCHANGES } from "../../src/runtime/race-engineer-conversation";
 import { createEngineerQueryPort, engineerCurrentLap } from "../../src/runtime/race-engineer-queries";
 import { workerJobs } from "../../src/worker-pool/jobs";
 import { createEngineerRecord } from "../../src/runtime/race-engineer-record";
 import { readManifestChunks } from "../capture-manifest-chunks";
 
-const REMEMBERED_EXCHANGES = 4;
 const BOARD_READ_MS = 1_000;
-const ANSWER_LIMIT_MS = 15_000;
 const CHUNK_MAX_BYTES = 2 ** 30;
 const MIN_SPEED_MPS = 15;
+const MAX_LAP_CLOCK_S = 600;
+/** A saved lap and the replayed telemetry are the same lap when their times are this close. */
+const LAP_TIME_MATCH_S = 0.5;
+const RESULT_PREVIEW_CHARS = 700;
 const NAMES = ["L. Norris", "O. Piastri", "M. Verstappen", "C. Leclerc", "G. Russell", "L. Hamilton", "K. Antonelli", "C. Sainz", "A. Albon", "F. Alonso", "L. Stroll", "P. Gasly", "E. Ocon", "N. Hulkenberg", "Y. Tsunoda", "O. Bearman"];
 
 /** `{ahead}` and `{behind}` become the surname of that car. */
@@ -64,11 +68,7 @@ registerDriverProfileLapNotifier(() => {});
 runWorkerJobsInline(workerJobs);
 setRacingLineBuildRunner(async () => ({ status: "insufficient-data", reason: "too-few-laps" }));
 
-let state = Number(seed);
-function random(): number {
-  state = (state * 16_807) % 2_147_483_647;
-  return state / 2_147_483_647;
-}
+const random = mulberry32(Number(seed));
 
 let clockMs = Date.now();
 Date.now = () => clockMs;
@@ -109,13 +109,13 @@ setRadioOutput({
   reset() {},
 });
 
+const printSection = (title: string, lines: readonly string[]): void => console.log([`\n${title}`, ...lines.map((line) => `  ${line}`)].join("\n"));
+
 async function reportStrategy(): Promise<void> {
   const { session } = lapDetector;
   const { rows } = await client.execute({ sql: "SELECT type, lap, payload FROM events WHERE session_id = ? AND source = 'race-strategy' ORDER BY id", args: [session?.sessionId ?? null] });
-  console.log("\nStrategy events");
-  for (const { type, lap, payload } of rows) console.log(`  Lap ${lap}: ${type} ${JSON.stringify(JSON.parse(String(payload)).payload)}`);
-  console.log("\nCallouts");
-  for (const { lap, atS, text } of spokenCalls) console.log(`  Lap ${lap} at ${atS.toFixed(0)} s: ${text}`);
+  printSection("Strategy events", rows.map(({ type, lap, payload }) => `Lap ${lap}: ${type} ${JSON.stringify(JSON.parse(String(payload)).payload)}`));
+  printSection("Callouts", spokenCalls.map(({ lap, atS, text }) => `Lap ${lap} at ${atS.toFixed(0)} s: ${text}`));
 }
 
 const exchanges: EngineerExchange[] = [];
@@ -143,19 +143,20 @@ async function spokenAnswer(text: string, brief: EngineerBrief, port: EngineerQu
   const tools: string[] = [];
   const texts: { text: string; atMs: number }[] = [];
   for await (const event of answerWithModel({
-    questionId: crypto.randomUUID(), text, brief, sessionLog: await record.read(), port, exchanges: exchanges.slice(-REMEMBERED_EXCHANGES), lastDiscussedCarId, language: "en", signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
+    questionId: crypto.randomUUID(), text, brief, sessionLog: await record.read(), port, exchanges: exchanges.slice(-REMEMBERED_EXCHANGES), lastDiscussedCarId, language: "en", signal: AbortSignal.timeout(ENGINEER_ANSWER_TIMEOUT_MS),
   })) {
     if (event.type === "tool") { tools.push(event.name); texts.length = 0; }
     if (event.type === "text") texts.push({ text: event.text, atMs: performance.now() - started });
   }
-  return { answer: texts.map(({ text: part }) => part).join("").trim(), tools, firstMs: texts[0]?.atMs ?? 0 };
+  const [{ atMs: firstMs } = { atMs: 0 }] = texts;
+  return { answer: texts.map(({ text: part }) => part).join("").trim(), tools, firstMs };
 }
 
 function report(answer: string, tools: readonly string[], firstMs: number, results: readonly string[]): void {
   const isAnswered = !/^$|^\[failed|isn.t available/i.test(answer);
   if (!isAnswered) failures++;
   console.log(`  A: ${answer}\n  ${isAnswered ? "" : "NO ANSWER, "}${Math.round(firstMs)} ms, tools: ${tools.join(", ")}`);
-  for (const result of results) console.log(`    ${result.slice(0, 700)}`);
+  for (const result of results) console.log(`    ${result.slice(0, RESULT_PREVIEW_CHARS)}`);
 }
 
 async function ask(template: string, packet: TelemetryPacket): Promise<void> {
@@ -192,7 +193,7 @@ for (const { path } of readManifestChunks(directory!)) {
   for (const packet of readRecordedTelemetry("ac-evo", unpacked(resolve(directory!, path))).packets) if (packet.TimestampMS > recordedUntilMs) packets.push(packet);
 }
 // Questions come while the car drives, from the first lap that has one behind it.
-const driving = packets.flatMap(({ LapNumber, Speed, CurrentLap }, index) => LapNumber >= 2 && Speed > MIN_SPEED_MPS && CurrentLap < 600 ? [index] : []);
+const driving = packets.flatMap(({ LapNumber, Speed, CurrentLap }, index) => LapNumber >= 2 && Speed > MIN_SPEED_MPS && CurrentLap < MAX_LAP_CLOCK_S ? [index] : []);
 const askAt = questions.map((_, index) => driving[Math.floor((index + random()) * driving.length / questions.length)]!);
 console.log(`${packets.length} packets, ${questions.length} questions`);
 
@@ -220,7 +221,7 @@ for (const [index, packet] of packets.entries()) {
   // The replay records no file, so finished laps are handed to the lap tools from memory.
   if (session) await db.update(sessions).set({ captureLayoutVersion: null }).where(eq(sessions.id, session.sessionId));
   if (session?.gameId) for (const lap of await getSessionLaps(session.gameId, session.sessionId)) {
-    const telemetry = drivenLaps.find((driven) => Math.abs(driven.at(-1)!.CurrentLap - lap.lapTime) < 0.5);
+    const telemetry = drivenLaps.find((driven) => Math.abs(driven.at(-1)!.CurrentLap - lap.lapTime) < LAP_TIME_MATCH_S);
     if (telemetry) cacheSet(lap.id, telemetry);
   }
   while (askAt[0] === index) { askAt.shift(); await ask(questions.shift()!, packet); }

@@ -71,6 +71,13 @@ describe("damage policy", () => {
     }
   });
 
+  test("heavy damage to one suspension corner asks for a stop, light damage does not", () => {
+    for (const [level, stops] of [[1, false], [2, true], [3, true]] as const) {
+      const out = damageCalls([{ time: 0, events: [damage(0, "front-left-suspension", level, 40)] }, { time: 3_000 }]);
+      expect(/\b[Bb]ox\b/.test(renderRaceEngineerEvent(out[1]![0]!)!.text), `level ${level}`).toBe(stops);
+    }
+  });
+
   test("damage on more than three parts is one short call", () => {
     const parts = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork"];
     const out = damageCalls([{ time: 0, events: parts.map((part) => damage(0, part, 1, 20)) }, { time: 3_000 }, { time: 9_000 }]);

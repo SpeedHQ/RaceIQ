@@ -1,7 +1,7 @@
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
-import { type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
+import { liveFuelPerLap, type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
 import { missingFuelText } from "./PitCallCard";
 import { FuelReadout } from "./StrategyGauges";
 import type { TireReading } from "./StrategyTimelineVisuals";
@@ -40,21 +40,13 @@ function Tire({ tire, first }: { tire: TireReading; first: boolean }) {
   </div>;
 }
 
-/** Fuel used per lap in the unit of the fuel display. */
-function fuelPerLap({ fuel, strategy, pit }: LiveStrategyState): number | null {
-  if (!fuel.available) return null;
-  const rate = strategy ? strategy.fuel.value : pit?.fuelPerLap;
-  if (rate == null || !Number.isFinite(rate) || rate <= 0) return null;
-  return fuel.display.unit === "%" ? rate * 100 : rate;
-}
-
 function Fuel({ state }: { state: LiveStrategyState }) {
   const { fuel, line, pit } = state;
   const short = line.fuelLimit?.margin != null && line.fuelLimit.margin < 0;
   const missing = missingFuelText(state);
   return <div data-testid="fuel" data-short={short || undefined} className="flex min-w-0 flex-col items-center justify-center gap-[0.35em] rounded-xl border border-app-border px-[0.6em] py-[0.5em] text-center @min-[768px]/workspace:col-start-2 @min-[768px]/workspace:row-span-2 @min-[768px]/workspace:row-start-1">
     <div className="max-w-full text-[0.85em]">
-      <FuelReadout fuel={fuel} perLap={fuelPerLap(state)} lapsLeft={fuel.available ? pit?.fuelLapsRemaining : null} lapsColor={short ? "var(--severity-critical)" : undefined} />
+      <FuelReadout fuel={fuel} perLap={liveFuelPerLap(fuel, state.strategy, pit)} lapsLeft={fuel.available ? pit?.fuelLapsRemaining : null} lapsColor={short ? "var(--severity-critical)" : undefined} />
     </div>
     {missing && <p className="max-w-full truncate text-[0.9em] text-app-text-secondary">{missing}</p>}
   </div>;

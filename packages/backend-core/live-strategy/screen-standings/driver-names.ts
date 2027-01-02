@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { listEvents, recordEvents, updateEventPayload } from "@raceiq/event-pipeline";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
+import { isScreenCarId } from "../gap-lap-history";
 import { shownAt } from "./board-drivers";
 
 /** During an overtake the board and the track can disagree for a moment about who is next to the player. */
@@ -53,7 +54,7 @@ export class BoardDriverNames {
     if (!standings || !trend) return;
     for (const side of ["ahead", "behind"] as const) {
       const near = trend[side];
-      const name = near?.carId && !near.carId.startsWith("screen:") ? shownAt(standings, side, near.gapS)?.name : null;
+      const name = near?.carId && !isScreenCarId(near.carId) ? shownAt(standings, side, near.gapS)?.name : null;
       if (name) this.see(near!.carId!, name, timeMs, readId);
     }
   }

@@ -1,12 +1,13 @@
 import type { Row, Transaction } from "@libsql/client";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
-import { isPaceLap, TRACK_LIMITS_REASON, type LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { readClient } from "@raceiq/db";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { WetnessBucketSchema, type PaceCell, type PaceEvidence, type PitTimeModel, type WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
 import { supportsRaceRefueling, wetnessRank } from "../contracts/race-rules";
 import { getLapConditionsBackfillProgress } from "./lap-conditions-queries";
+import { WHOLE_LAP_SQL } from "./whole-lap-sql";
 
 const HALF_LIFE_MS = 30 * 24 * 60 * 60 * 1000;
 const MIN_COUNTED_LAPS_FOR_SLOPES = 8;
@@ -740,7 +741,7 @@ function toFitLap(row: Row): PaceFitLap {
 }
 
 /** A part of a lap has a lap time too, such as 37 s or 650 s, but it is not the pace of a lap. */
-const IS_WHOLE_LAP = `(valid=1 OR NOT EXISTS (SELECT 1 FROM laps WHERE laps.id=lap_conditions.lap_id AND laps.invalid_reason<>'${TRACK_LIMITS_REASON}'))`;
+const IS_WHOLE_LAP = `(valid=1 OR EXISTS (SELECT 1 FROM laps WHERE laps.id=lap_conditions.lap_id AND ${WHOLE_LAP_SQL}))`;
 
 async function loadFitLaps(key: PaceEvidenceKey, reader: Pick<Transaction, "execute"> = readClient): Promise<PaceFitLap[]> {
   const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";

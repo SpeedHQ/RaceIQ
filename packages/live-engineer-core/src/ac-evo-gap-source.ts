@@ -132,10 +132,9 @@ interface GapAccumulator {
   carsCloseAhead: number;
 }
 
-interface RowGaps {
-  corridorAhead: boolean | null;
-  ahead: number;
-  behind: number;
+interface RowGap {
+  isAhead: boolean;
+  gapMs: number;
 }
 
 interface CornerSpan {
@@ -565,30 +564,27 @@ export class AcEvoGapDeriver {
     };
   }
 
-  private rowGaps(player: PlayerContext, row: number, x: number, z: number, timeMs: number): RowGaps {
+  private rowGap(player: PlayerContext, row: number, x: number, z: number, timeMs: number): RowGap {
     const relative = player.playerAlong ? this.corridorRelative(player.playerAlong, x, z) : null;
-    if (!relative) return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: null };
-    return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: relative.ahead };
-  }
-
-  private recordAheadGap(row: number, ahead: number, racing: boolean, accumulator: GapAccumulator): void {
-    if (ahead > MAX_GAP_MS) return;
-    insertNearest(accumulator.aheadRows, accumulator.aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
-    if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) accumulator.carsCloseAhead += 1;
+    const { ahead, behind } = this.passGaps(player, row, x, z, timeMs);
+    const isAhead = relative ? relative.ahead : ahead <= behind;
+    return { isAhead, gapMs: isAhead ? ahead : behind };
   }
 
   private recordMovingRow(row: number, x: number, z: number, timeMs: number, player: PlayerContext, racing: boolean, accumulator: GapAccumulator): void {
     if ((this.corridor !== null && !racing) || this.moved[row] === 0) return;
-    const gaps = this.rowGaps(player, row, x, z, timeMs);
-    const preferAhead = gaps.corridorAhead === true || (gaps.corridorAhead === null && gaps.ahead <= gaps.behind);
-    const gapMs = preferAhead ? gaps.ahead : gaps.behind;
-    if (gapMs <= MAX_GAP_MS) this.rowGapS[row] = Math.max(gapMs / 1000, MIN_GAP_S) * (preferAhead ? 1 : -1);
-    if (preferAhead) {
-      this.recordAheadGap(row, gaps.ahead, racing, accumulator);
+    const { isAhead, gapMs } = this.rowGap(player, row, x, z, timeMs);
+    if (gapMs > MAX_GAP_MS) return;
+    const gapS = Math.max(gapMs / 1000, MIN_GAP_S);
+    if (isAhead) {
+      this.rowGapS[row] = gapS;
+      insertNearest(accumulator.aheadRows, accumulator.aheadGaps, row, gapS);
+      if (racing && gapMs <= HEAVY_TRAFFIC_GAP_MS) accumulator.carsCloseAhead += 1;
       return;
     }
-    if (gaps.behind <= MAX_GAP_MS && gaps.behind < accumulator.behindGap) {
-      accumulator.behindGap = gaps.behind;
+    this.rowGapS[row] = -gapS;
+    if (gapMs < accumulator.behindGap) {
+      accumulator.behindGap = gapMs;
       accumulator.behindRow = row;
     }
   }

@@ -130,7 +130,7 @@ export const raceEngineerLiveTools = {
   get_car_dynamics: createTool({
     id: "get_car_dynamics",
     description: "How the car handles in corners: understeer, oversteer, front and rear tire scrub (slip angle), grip, lockups, wheelspin and suspension by corner phase. Without a section it returns the worst corners. Use it for any question about balance, handling, tire scrub or the driver's own driving.",
-    inputSchema: z.object({ section, laps: z.enum(["current", "last", "recent"]).default("recent").describe("recent covers the last 5 valid laps") }),
+    inputSchema: z.object({ section, laps: z.enum(["current", "last", "recent"]).default("recent").describe("recent covers the last 5 full laps, including laps invalid for track limits") }),
     execute: async (input, context) => askEngineer("get_car_dynamics", { ...input, laps: input.laps ?? "recent" }, context?.requestContext),
   }),
   get_lap_trace: createTool({

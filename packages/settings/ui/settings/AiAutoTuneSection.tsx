@@ -1,10 +1,13 @@
+import { useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { SettingGroup } from "@raceiq/client-ui/setting-row";
+import { modelMustBePicked } from "@raceiq/shared/integrations/ai/providers";
 import { AiModelRow, AiProviderNotices, AiProviderRow } from "./AiPickers";
 import type { AiAutoTuneState } from "./ai-state";
 import { defaultModelForProvider } from "./recommended-model";
 
 export function AiAutoTuneSection({ state }: { state: AiAutoTuneState }) {
+  const { displaySettings } = useSettings();
   const {
     autoTuneProvider,
     setAutoTuneProvider,
@@ -43,7 +46,7 @@ export function AiAutoTuneSection({ state }: { state: AiAutoTuneState }) {
           value={autoTuneModel}
           onChange={setAutoTuneModel}
           models={autoTuneModels}
-          explicit={autoTuneProvider === "chatgpt-subscription"}
+          explicit={modelMustBePicked(autoTuneProvider, displaySettings.localEndpoint)}
           recommend={false}
         />
       )}

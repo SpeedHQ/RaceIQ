@@ -103,7 +103,7 @@ class LiveChain {
     const { schema, frame, semanticFrame, radarFrame } = this.projector.project({ packet, receivedAtMs });
     this.schema = schema ?? this.schema;
     const gapTrend = this.gaps.feed(radarFrame!, this.elapsedS * 1000);
-    const batch = this.detector.detect(semanticFrame, undefined, gapTrend);
+    const batch = this.detector.detect(semanticFrame, { gapTrend });
     this.engine.consume(batch);
     const { events } = batch;
     return { schema: this.schema!, frame: { ...frame!, context: { ...frame!.context, gapTrend } }, gapTrend, events };

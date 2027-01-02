@@ -21,11 +21,11 @@ import {
 } from "@raceiq/shared/racing/strategy/race-plan";
 import { defaultMinPitStops } from "../contracts/race-rules";
 import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
-import { TRACK_LIMITS_REASON } from "@raceiq/shared/racing/lap-classification";
 import { getPaceEvidence } from "./pace-evidence";
 import { enrichPlanSources } from "./plan-sources";
 import { getRacePlanGenerationReport } from "./race-plan-queries";
 import { getSessionForecast } from "./weather-forecast";
+import { WHOLE_LAP_SQL } from "./whole-lap-sql";
 
 export const AUTO_PLAN_DRIVER_KEY = "local-player";
 
@@ -85,10 +85,10 @@ interface CompletedRaceLaps {
 async function completedRaceLaps({ id, gameId, carId, trackId }: AutoPlanSession): Promise<CompletedRaceLaps> {
   const result = await client.execute({
     sql: `SELECT (SELECT COALESCE(SUM(lap_time), 0) FROM laps WHERE session_id = ?) AS total, MIN(seconds) AS shortest FROM (
-      SELECT lap_time AS seconds FROM laps WHERE session_id = ? AND COALESCE(invalid_reason, ?) = ?
+      SELECT lap_time AS seconds FROM laps WHERE session_id = ? AND ${WHOLE_LAP_SQL}
       UNION ALL SELECT lap_seconds FROM lap_conditions WHERE valid = 1 AND game_id = ? AND car_id = ? AND track_id = ?
     ) WHERE seconds > 0`,
-    args: [id, id, TRACK_LIMITS_REASON, TRACK_LIMITS_REASON, gameId, carId, trackId],
+    args: [id, id, gameId, carId, trackId],
   });
   const total = Number(result.rows[0]?.total ?? 0);
   const shortest = Number(result.rows[0]?.shortest);

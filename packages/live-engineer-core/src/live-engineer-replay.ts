@@ -296,13 +296,14 @@ class ReplayEventSource {
   }
 
   detect(semanticFrame: LiveResolvedSemanticFrame, projectedRadar: LiveResolvedSemanticFrame | undefined, packet: TelemetryPacket, distanceToPitEntryM: number | undefined): RaceEventBatchV1 {
-    const penalties = recordedPenalty(packet);
-    if (!projectedRadar) return this.detector.detect(semanticFrame, distanceToPitEntryM, null, null, null, penalties, packet.screenTotalLaps);
+    const screenPenalties = recordedPenalty(packet);
+    const { screenTotalLaps } = packet;
+    if (!projectedRadar) return this.detector.detect(semanticFrame, { distanceToPitEntryM, screenPenalties, screenTotalLaps });
     const radarFrame = { ...projectedRadar, sequence: semanticFrame.sequence };
     const timeMs = semanticFrameTimeMs(radarFrame);
     const gapTrend = this.gapTrends.feed(radarFrame, timeMs);
     const { radar, spotter } = this.radar.feed(radarFrame, timeMs, undefined, isProximityMuted(packet));
-    return this.detector.detect(semanticFrame, distanceToPitEntryM, gapTrend, radar, spotter, penalties, packet.screenTotalLaps);
+    return this.detector.detect(semanticFrame, { distanceToPitEntryM, gapTrend, radar, spotter, screenPenalties, screenTotalLaps });
   }
 }
 

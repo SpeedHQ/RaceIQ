@@ -97,6 +97,14 @@ describe("AcEvoLapTimer", () => {
     expect(timer.lapOf("1")).toBeNull();
   });
 
+  test("a fast car keeps its lap through a short gap in samples", () => {
+    const timer = new AcEvoLapTimer();
+    const fast: CarPlan = { lapS: 25, startFraction: 0.31 };
+    drive(timer, [player, fast], 0, 50);
+    drive(timer, [player, fast], 50.7, 70);
+    expect(Math.abs(timer.lapOf("1")!.lastLapS! - 25)).toBeLessThan(0.05);
+  });
+
   test("E4: a car joining changes the slot set and resets every slot history", () => {
     const timer = new AcEvoLapTimer();
     const car: CarPlan = { lapS: 63.7, startFraction: 0.31 };

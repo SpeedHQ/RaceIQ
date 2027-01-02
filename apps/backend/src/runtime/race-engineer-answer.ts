@@ -12,6 +12,7 @@ import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings"
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 import { liveRaceEngineerRuntimeAgent } from "../ai/agents";
 import { bindEarlierLaps, bindSessionLaps } from "./race-engineer-laps";
+import { readOr } from "./race-engineer-queries";
 
 export interface EngineerExchange {
   question: string;
@@ -65,18 +66,12 @@ export function withoutToolMarkup(): (text: string) => string {
 }
 
 /** The live tools still answer when the recorded laps cannot be read. */
-function savedOr<Value>(what: string, read: () => Promise<Value>, fallback: Value): Promise<Value> {
-  return Effect.runPromise(Effect.tryPromise(read).pipe(
-    Effect.catch((error) => Effect.sync(() => { console.warn(`[RaceEngineer] The ${what} are not available:`, error); return fallback; })),
-  ));
-}
-
 async function bindSavedLaps(context: RequestContext, question: string, lapNumberOffset: number): Promise<Pick<EngineerTurn, "sessionLaps" | "allTimeBest">> {
   const { session } = lapDetector;
   if (!session?.gameId) return {};
   const live = { gameId: session.gameId, sessionId: session.sessionId, carId: session.carId, trackId: session.trackId };
-  const sessionLaps = await savedOr("saved laps", () => bindSessionLaps(context, live, question, lapNumberOffset), []);
-  return { sessionLaps, allTimeBest: await savedOr("earlier laps", () => bindEarlierLaps(context, live), null) };
+  const sessionLaps = await readOr("saved laps", () => bindSessionLaps(context, live, question, lapNumberOffset), []);
+  return { sessionLaps, allTimeBest: await readOr("earlier laps", () => bindEarlierLaps(context, live), null) };
 }
 
 /** The model call starts after the stream opens: 1 ms later, or 75 ms for the first question. */

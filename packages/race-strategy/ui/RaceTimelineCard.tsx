@@ -12,6 +12,15 @@ import { useSupportsStrategy } from "./strategy-support";
 /** Label sizes are in em, because the text grows with the page. */
 const MAX_LABEL_EM = 10;
 const FLUSH_LABEL_EM = 16;
+const LIMIT_LABEL_EM = 11;
+const LABEL_OFFSET_PX = 18;
+/** Average width of a character, which estimates a label without measuring it. */
+const FLUSH_CHAR_EM = 0.58;
+const NEXT_TITLE_CHAR_EM = 0.75;
+const TITLE_CHAR_EM = 0.6;
+const DETAIL_CHAR_EM = 0.55;
+/** Left of this the label of the current lap would leave the overlay. */
+const NOW_LABEL_FLIP_PERCENT = 15;
 const LABEL_ROW_EM = 3;
 /** A flush timeline writes each label on one line, so that a low overlay keeps large text. */
 const FLUSH_ROW_EM = 1.5;
@@ -53,8 +62,8 @@ function fuelLimitText(state: LiveStrategyState): { text: string; short: boolean
 }
 
 function labelWidth({ title, detail, kind }: StopMark, em: number, flush: boolean): number {
-  if (flush) return Math.min(FLUSH_LABEL_EM, (title.length + (detail?.length ?? 0) + 1) * 0.58) * em + 18;
-  return Math.min(MAX_LABEL_EM, Math.max(title.length * (kind === "next" ? 0.75 : 0.6), (detail?.length ?? 0) * 0.55)) * em + 18;
+  if (flush) return Math.min(FLUSH_LABEL_EM, (title.length + (detail?.length ?? 0) + 1) * FLUSH_CHAR_EM) * em + LABEL_OFFSET_PX;
+  return Math.min(MAX_LABEL_EM, Math.max(title.length * (kind === "next" ? NEXT_TITLE_CHAR_EM : TITLE_CHAR_EM), (detail?.length ?? 0) * DETAIL_CHAR_EM)) * em + LABEL_OFFSET_PX;
 }
 
 const MARK_TONE = { done: "text-app-text-dim", next: "text-app-text", later: "text-app-text", finish: "text-app-text-dim" } as const;
@@ -63,7 +72,7 @@ function StopLabel({ mark, due, flush, opensLeft }: { mark: StopMark; due: boole
   const next = mark.kind === "next";
   const dueTone = next && due ? "" : "text-app-text";
   const titleTone = mark.kind === "done" ? "text-app-text-muted" : dueTone;
-  return <div className={`absolute top-0 w-max leading-tight ${opensLeft ? "right-2.5" : "left-2.5"} ${flush ? "flex max-w-[16em] gap-[0.4em]" : "max-w-[10em]"}`}>
+  return <div className={`absolute top-0 w-max leading-tight ${opensLeft ? "right-2.5" : "left-2.5"} ${flush ? "flex gap-[0.4em]" : ""}`} style={{ maxWidth: `${flush ? FLUSH_LABEL_EM : MAX_LABEL_EM}em` }}>
     <p className={`truncate font-semibold ${next && !flush ? "text-[1.25em]" : ""} ${titleTone}`}>{mark.title}</p>
     <p className="truncate tabular-nums text-app-text-secondary">{mark.detail}</p>
   </div>;
@@ -103,7 +112,7 @@ function limitMarks(state: LiveStrategyState): LimitMark[] {
 function LimitMarkBelow({ mark, left, row, showLabel, opensLeft }: { mark: LimitMark; left: number; row: number; showLabel: boolean; opensLeft: boolean }) {
   return <div data-testid={`race-timeline-${mark.id}`} className={`absolute top-0 w-px bg-current ${mark.tone}`} style={{ left: `${left}%`, height: `${(row + 1) * LIMIT_ROW_EM}em` }}>
     <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
-    {showLabel && <p className={`absolute bottom-0 ${opensLeft ? "right-2.5" : "left-2.5"} flex w-max max-w-[11em] gap-[0.4em] leading-tight`}>
+    {showLabel && <p className={`absolute bottom-0 ${opensLeft ? "right-2.5" : "left-2.5"} flex w-max gap-[0.4em] leading-tight`} style={{ maxWidth: `${LIMIT_LABEL_EM}em` }}>
       <span className="truncate font-semibold text-app-text">{mark.title}</span>
       <span className="shrink-0 tabular-nums">{mark.detail}</span>
     </p>}
@@ -113,7 +122,7 @@ function LimitMarkBelow({ mark, left, row, showLabel, opensLeft }: { mark: Limit
 function NowMark({ left, lap, flush }: { left: number; lap: number; flush: boolean }) {
   return <div className="absolute inset-y-0 w-px bg-current text-app-accent" style={{ left: `${left}%` }}>
     <span className="absolute -left-1.5 -top-2.25 size-3.5 rounded-full border-2 border-app-card bg-current" />
-    <div className={`absolute w-max max-w-[10em] leading-tight ${flush && left < 15 ? "left-2.5" : "right-2.5 text-end"} bottom-0 ${flush ? "flex gap-[0.4em]" : ""}`}>
+    <div className={`absolute w-max leading-tight ${flush && left < NOW_LABEL_FLIP_PERCENT ? "left-2.5" : "right-2.5 text-end"} bottom-0 ${flush ? "flex gap-[0.4em]" : ""}`} style={{ maxWidth: `${MAX_LABEL_EM}em` }}>
       <p className="truncate font-semibold text-app-text">{m.pit_timeline_now()}</p>
       <p className="truncate tabular-nums text-app-text-secondary">{m.pit_timeline_lap({ lap })}</p>
     </div>
@@ -173,7 +182,7 @@ function Track({ state, marks, firstRow, flush }: { state: LiveStrategyState; ma
       {line.windows.map((shown) => <span key={shown.from} data-testid="race-timeline-window" className="absolute -inset-y-1 rounded-xs bg-status-info/55" style={{ left: `${share(shown.from) * 100}%`, right: `${100 - share(shown.to + 1) * 100}%` }} />)}
     </div>
     <div className="relative">
-      {limits.map((mark, row) => <LimitMarkBelow key={mark.id} mark={mark} left={share(mark.position) * 100} row={row} showLabel={row < limitRows} opensLeft={flush && (1 - share(mark.position)) * size.width < 11 * size.em} />)}
+      {limits.map((mark, row) => <LimitMarkBelow key={mark.id} mark={mark} left={share(mark.position) * 100} row={row} showLabel={row < limitRows} opensLeft={flush && (1 - share(mark.position)) * size.width < LIMIT_LABEL_EM * size.em} />)}
       {now != null && line.lap != null && <NowMark left={now} lap={line.lap} flush={flush} />}
     </div>
   </div>;

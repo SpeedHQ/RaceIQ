@@ -197,7 +197,7 @@ describe("automatic race plan", () => {
     const identity = await seedSession(2, 0.005, null);
     const timedPacket = packet({ timed: true, timeLeftMs: 30 * 60_000 });
     for (const [lapNumber, lapTime] of [[1, 154], [2, 146], [3, 150]] as const) {
-      await insertLap(identity.sessionId, lapNumber, lapTime, false, null, 0, null, null, null, null, null);
+      await insertLap(identity.sessionId, lapNumber, lapTime, false, null, 0, null, null, "track limits", null, null);
       await runLap(identity, lap(identity, lapNumber, { lapTime, valid: false, packets: [timedPacket] }));
     }
     const current = await status(identity);
@@ -206,10 +206,10 @@ describe("automatic race plan", () => {
     expect(plan?.raceLength).toMatchObject({ mode: "time", averageLapSeconds: 146 });
   });
 
-  test("a part of a lap does not set the length of a timed race", async () => {
+  test("a part of a lap or an invalid lap without a reason does not set the length of a timed race", async () => {
     const identity = await seedSession(2, 0.005, null);
     const timedPacket = packet({ timed: true, timeLeftMs: 30 * 60_000 });
-    for (const [lapNumber, lapTime, reason] of [[1, 37.5, "telemetry distance too short"], [2, 146, "track limits"]] as const) {
+    for (const [lapNumber, lapTime, reason] of [[1, 37.5, "telemetry distance too short"], [2, 100, null], [3, 146, "track limits"]] as const) {
       await insertLap(identity.sessionId, lapNumber, lapTime, false, null, 0, null, null, reason, null, null);
       await runLap(identity, lap(identity, lapNumber, { lapTime, valid: false, packets: [timedPacket] }));
     }

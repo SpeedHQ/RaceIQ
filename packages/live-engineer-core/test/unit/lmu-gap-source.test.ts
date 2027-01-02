@@ -168,10 +168,10 @@ describe("LMU native gap trend", () => {
       const detector = new RaceEventDetector({ allowUnsupportedGame: true });
       const firstFrame = lmuTrafficFrame(sessionType, 1);
       const firstGap = tracker.feed(firstFrame, 1000);
-      detector.detect(firstFrame, undefined, firstGap);
+      detector.detect(firstFrame, { gapTrend: firstGap });
       const secondFrame = lmuTrafficFrame(sessionType, 40);
       const secondGap = tracker.feed(secondFrame, 40000);
-      const batch = detector.detect(secondFrame, undefined, secondGap);
+      const batch = detector.detect(secondFrame, { gapTrend: secondGap });
       expect(batch.events.some((event) => event.family === "Timings" && event.eventKey === "hazard-stopped-ahead"), sessionType).toBe(true);
     }
   });

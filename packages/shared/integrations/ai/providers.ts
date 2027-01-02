@@ -26,6 +26,11 @@ export function endpointRequiresModel(provider: string, endpoint: string | undef
   return provider === "openai-compatible" && !!configured && !isLoopbackEndpoint(configured);
 }
 
+/** Whether the driver has to choose a model, because the provider has no default that works. */
+export function modelMustBePicked(provider: string, endpoint: string | undefined): boolean {
+  return provider === "chatgpt-subscription" || endpointRequiresModel(provider, endpoint);
+}
+
 /** Most OpenAI-compatible servers run locally without a key; OpenRouter rejects every chat request without one. */
 export function endpointRequiresApiKey(endpoint: string | undefined): boolean {
   if (!endpoint || !URL.canParse(endpoint)) return false;

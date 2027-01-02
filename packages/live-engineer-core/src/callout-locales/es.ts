@@ -327,6 +327,7 @@ export const es: CalloutLocale = {
     allOver: { 1: "Daños leves por todo el coche. Sigue.", 2: "Daños graves por todo el coche.", 3: "Daños críticos por todo el coche." },
     groupedCritical: (parts) => `Daños críticos: ${joinWords(parts, "y")}.`,
     critical: fillPart(["Daños graves: {part}.", "Esto pinta mal: {part}. Tómatelo con calma.", "Daño fuerte: {part}. Trae el coche a casa."]),
+    heavyStop: fillPart(["{Part} está en muy mal estado. Entra a boxes a reparar.", "{Part} está en un estado crítico. Tenemos que entrar a boxes.", "{Part} tiene un daño grave. Entra a boxes a reparar."]),
     parts: {
       "left side of the front wing": "la parte izquierda del alerón delantero",
       "right side of the front wing": "la parte derecha del alerón delantero",

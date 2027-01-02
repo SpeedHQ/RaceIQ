@@ -129,6 +129,14 @@ export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean)
   const saved = savedChat(settings);
   const draft = useThinkingDraft(saved, settings.chatThinkingBudget);
   const [subscriptionReasoningLevel, setSubscriptionReasoningLevel] = useState(saved.subscriptionReasoningLevel);
+  const current: SavedChat = {
+    provider: draft.provider,
+    model: draft.model,
+    thinkingBudget: geminiBudget(draft.provider, draft.thinkingBudget),
+    reasoningLevel: draft.reasoningLevel,
+    localReasoning: draft.localReasoning,
+    subscriptionReasoningLevel,
+  };
   const lastLoaded = useRef(saved);
   /** What counts as unedited. Includes a save in flight, so its own result never replaces a newer edit. */
   const submitted = useRef(saved);
@@ -153,14 +161,6 @@ export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean)
     const changed = differingFields(loaded, lastLoaded.current);
     lastLoaded.current = loaded;
     if (changed.size === 0) return;
-    const current: SavedChat = {
-      provider: draft.provider,
-      model: draft.model,
-      thinkingBudget: geminiBudget(draft.provider, draft.thinkingBudget),
-      reasoningLevel: draft.reasoningLevel,
-      localReasoning: draft.localReasoning,
-      subscriptionReasoningLevel,
-    };
     const edited = differingFields(current, submitted.current);
     const adopted = new Set([...changed].filter((field) => !edited.has(field)));
     followModelChoice(loaded, edited, adopted);
@@ -179,7 +179,7 @@ export function useChatDraft(settings: DisplaySettings, settingsLoaded: boolean)
     lastLoaded.current = saved;
     submitted.current = saved;
   }, [settingsLoaded, settings.chatProvider, settings.chatModel, settings.chatThinkingBudget, settings.chatReasoningLevel, settings.chatSubscriptionReasoningLevel, settings.chatLocalReasoning]);
-  return { ...draft, subscriptionReasoningLevel, setSubscriptionReasoningLevel, submit };
+  return { ...draft, current, subscriptionReasoningLevel, setSubscriptionReasoningLevel, submit };
 }
 
 export function useAutoTuneDraft(settings: DisplaySettings, settingsLoaded: boolean) {

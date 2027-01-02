@@ -149,7 +149,7 @@ interface CatchEstimate {
 ### Section times
 
 - `section` accepts a corner name, turn number, sector or `last-corner`.
-- Loss = mean section time over the last 5 valid laps minus the reference lap's time there. Pit, out and invalid laps are excluded.
+- Loss = mean section time over the last 5 full laps, including laps invalid for track limits, minus the reference lap's time there. Pit, out and other invalid laps are excluded.
 - Section times stay pending until the lap detector confirms the lap and its validity.
 - Fewer than 2 comparable laps → `unavailable`. The all-time reference is `unavailable` until it has loaded.
 - An unknown or ambiguous section returns `ambiguous` with the closest options.
@@ -191,7 +191,7 @@ type DynamicsMetric =
 - Phases come from recorded frames. Entry: corner start until brake falls below 5%. Middle: until throttle passes 20%. Exit: until the corner ends. A corner taken without braking has no entry phase.
 - Only cornering time counts for balance, using the existing speed and lateral G limits.
 - Without a section, it returns the 3 corners with the strongest imbalance.
-- `laps` is `current`, `last` or `recent`, the last 5 valid laps. A pattern needs at least 2 of them; otherwise it is described as one event.
+- `laps` is `current`, `last` or `recent`, the last 5 full laps, including laps invalid for track limits. A pattern needs at least 2 of them; otherwise it is described as one event.
 - A metric hidden in the panel for a game is `unavailable` here. AMS2 slip angle is also `unavailable`: replay estimates it from car geometry that only the client loads.
 - He may link balance to measured inputs. Setup suggestions are general, given only when asked, and never applied.
 

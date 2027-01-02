@@ -41,7 +41,7 @@ const SYNTHESIS_RETRY_MS = 500;
 const PLAYBACK_ATTEMPTS = 2;
 /** A resumed answer repeats this much, so a word cut in half is heard whole. */
 const RESUME_OVERLAP_MS = 300;
-const REMEMBERED_EXCHANGES = 4;
+export const REMEMBERED_EXCHANGES = 4;
 const WAKE_WINDOW_MS = 6_000;
 /** Recognition places the start of speech this much too early at most. */
 const WAKE_START_TOLERANCE_MS = 300;

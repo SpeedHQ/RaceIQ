@@ -16,9 +16,9 @@ const render = (eventKey: string, payload: RaceEventV1["payload"] = {}, options:
 const phraseOf = (eventKey: string, payload: RaceEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
   render(eventKey, payload, options)?.phraseId;
 const seeded = <T>(pick: (seed: string) => T, seeds = 40): Set<T> => new Set(Array.from({ length: seeds }, (_, index) => pick(`decision-${index}`)));
-const texts = (eventKey: string, payload: Record<string, string | number | boolean | null>, seeds = 40) =>
+const texts = (eventKey: string, payload: RaceEventV1["payload"], seeds = 40) =>
   seeded((seed) => render(eventKey, payload, { seed })?.text, seeds);
-const phrases = (eventKey: string, payload: Record<string, string | number | boolean | null>, seeds = 40) =>
+const phrases = (eventKey: string, payload: RaceEventV1["payload"], seeds = 40) =>
   seeded((seed) => render(eventKey, payload, { seed })?.phraseId, seeds);
 const lapCompleted = (improvement?: string, seed?: string) => renderRaceEngineerEvent({
   ...eventOf("lap-completed", improvement ? { lap: 2, time: 92.417, improvement } : { lap: 2, time: 92.417 }, "LapTimes"),
@@ -209,7 +209,7 @@ test("only a fuel shortage over a lap asks for a stop, and worn tires are named 
 });
 
 test("damage wording escalates with each stage and reassures on light bodywork", () => {
-  const stage = (component: string, level: number) => [...texts("damage-reported", { component, level })];
+  const stage = (component: string, level: number, stopFor: string[] = []) => [...texts("damage-reported", { component, level, stopFor })];
   expect([1, 2, 3].map((level) => phraseOf("damage-reported", { component: "front-left-wing", level }))).toEqual([
     phrase("damage.front-left-wing.1"), phrase("damage.front-left-wing.2"), phrase("damage.front-left-wing.3"),
   ]);
@@ -218,12 +218,12 @@ test("damage wording escalates with each stage and reassures on light bodywork",
   for (const component of ["front-left-wing", "floor", "engine", "gearbox", "aero", "front-left-tyre"]) {
     for (const level of [2, 3]) expect(stage(component, level).some((text) => /\b[Bb]ox|\b[Pp]it\b|repair|fix/.test(text ?? "")), component).toBe(false);
   }
-  expect(texts("damage-reported", { component: "front-left-suspension", level: 2 }, 400)).toEqual(new Set([
+  expect(texts("damage-reported", { component: "front-left-suspension", level: 2, stopFor: ["front-left-suspension"] }, 400)).toEqual(new Set([
     "The front-left suspension is badly damaged. Box for repairs.",
     "The front-left suspension is in a bad way. We need to box.",
     "The front-left suspension won't last like that. Box for repairs.",
   ]));
-  expect(stage("front-left-suspension", 3).every((text) => /[Bb]ox|repair|fix/.test(text ?? ""))).toBe(true);
+  expect(stage("front-left-suspension", 3, ["front-left-suspension"]).every((text) => /[Bb]ox|repair|fix/.test(text ?? ""))).toBe(true);
   for (const component of ["front-left-tyre-flat", "rear-right-wheel-detached"]) expect(stage(component, 1).every((text) => /[Bb]ox/.test(text ?? "")), component).toBe(true);
   for (const level of [1, 2]) expect(texts("damage-reported", { component: "front-left-wing", level }, 400).size).toBe(10);
   expect(texts("damage-reported", { component: "front-left-wing", level: 3 }, 400).size).toBe(3);

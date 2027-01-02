@@ -13,8 +13,6 @@ export interface SegmentCard {
   type: LiveSegmentTimingEntry["type"];
   name: string;
   number: number | undefined;
-  /** Done: segment time; active: running time; upcoming: the reference time (muted). */
-  timeS: number | undefined;
   deltaS: number | undefined;
   tone: SegmentTone;
   lastTimeS: number | undefined;
@@ -50,7 +48,6 @@ export function projectSegments(frame: LiveTelemetryFrameMessageV1): SegmentsPro
       type: entry.type,
       name: entry.name,
       number: entry.number,
-      timeS: finiteOrUndefined(entry.state === "upcoming" ? entry.referenceS : entry.timeS),
       deltaS,
       tone: segmentTone(deltaS),
       lastTimeS,

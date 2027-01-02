@@ -1,5 +1,5 @@
 import type { RequestContext } from "@mastra/core/request-context";
-import { isCurrentRunLap } from "@raceiq/backend-core/live-strategy/engineer-queries";
+import { isCurrentRunLap, toGameLap } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { allowReferenceLap, bindLapNumbers, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import type { EngineerBestLaps, EngineerSavedLap } from "@raceiq/assistant/mastra/tools/race-engineer-live";
@@ -23,7 +23,7 @@ const LISTED_LAPS = 30;
 export async function bindSessionLaps(context: RequestContext, session: { gameId: GameId; sessionId: number; trackId?: string }, question: string, lapNumberOffset: number): Promise<EngineerSavedLap[]> {
   const laps = (await getSessionLaps(session.gameId, session.sessionId))
     .filter(({ lapNumber }) => isCurrentRunLap(lapNumber, lapNumberOffset))
-    .map((lap) => ({ ...lap, lapNumber: lap.lapNumber - lapNumberOffset }))
+    .map((lap) => ({ ...lap, lapNumber: toGameLap(lap.lapNumber, lapNumberOffset) }))
     .sort((a, b) => a.lapNumber - b.lapNumber);
   const current = laps.findLast((lap) => lap.lapTime > 0 && isDrivenPaceLap(lap)) ?? laps.at(-1);
   context.set("gameId", session.gameId);

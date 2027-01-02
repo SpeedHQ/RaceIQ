@@ -124,7 +124,7 @@ function playBuffer(buf: AudioBuffer, pitch = 1): void {
   source.start();
 }
 
-/** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. Holds full level, because a fading tone is lost under engine noise. */
+/** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. */
 export function playCountdownTone(frequencyHz: number, durationS: number): void {
   const volume = getCountdownVolume();
   if (volume <= 0) return;

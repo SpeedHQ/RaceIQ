@@ -201,6 +201,9 @@ function gaps(view: LiveView, { target }: EngineerToolArgs["get_gaps"], { lastDi
 /** Laps from before a restart have numbers that the driver no longer sees. */
 export const isCurrentRunLap = (lapNumber: number, offset: number): boolean => offset <= 0 || lapNumber > offset;
 
+/** Saved laps keep counting after a restart; the game starts again. */
+export const toGameLap = (savedLap: number, offset: number): number => savedLap - offset;
+
 const fastestOf = (laps: readonly LapMeta[]): number | null => laps.length > 0 ? Math.min(...laps.map(({ lapTime }) => lapTime)) : null;
 
 function paceLimits(driven: readonly LapMeta[]): string[] {
@@ -223,7 +226,7 @@ function pace({ live, packet }: LiveView): EngineerToolResult<EngineerPace> {
   return {
     status: "ok", asOfLap: packet.LapNumber, limitations: paceLimits(driven),
     data: {
-      recentLaps: shown.map(({ lapNumber, lapTime, isValid }) => ({ lap: lapNumber - offset, timeS: lapTime, valid: isValid })),
+      recentLaps: shown.map(({ lapNumber, lapTime, isValid }) => ({ lap: toGameLap(lapNumber, offset), timeS: lapTime, valid: isValid })),
       bestLapS,
       fastestLapS: fastest.length > 0 ? Math.min(...fastest) : null,
       averageLapS: cleanLapAverageFromLaps(driven.map(({ lapTime }) => lapTime)),

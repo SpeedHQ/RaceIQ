@@ -20,6 +20,11 @@ const MAX_GAP_S = 1800;
 /** The board and the telemetry show the same car when their gaps are this close. */
 export const SAME_CAR_S = 0.5;
 const PIT_CLASSIFICATIONS: Partial<Record<LapClassification, true>> = { out_lap: true, in_lap: true, pit_lap: true };
+const SCREEN_CAR_PREFIX = "screen:";
+
+/** The id of a car that only the standings board shows. It names a place, not a car. */
+export const screenCarId = (position: number): string => `${SCREEN_CAR_PREFIX}${position}`;
+export const isScreenCarId = (carId: string): boolean => carId.startsWith(SCREEN_CAR_PREFIX);
 
 type NativeValues = Readonly<Record<string, unknown>>;
 export type CarRelation = "ahead" | "behind";
@@ -289,7 +294,7 @@ const boardEntry = ({ side, didNotFinish, penalty, pitStops, offLap }: ScreenCar
 function boardCar(shown: ScreenCar, known: readonly RaceCar[]): RaceCar {
   const gapS = shown.gapS === null || shown.side === "ahead" ? shown.gapS : -shown.gapS;
   const followed = known.find(({ name, isPlayer }) => !isPlayer && name !== null && name === shown.name);
-  return car(followed?.id ?? `screen:${shown.position}`, false, { ...followed, name: shown.name, position: shown.position, inPit: shown.inPit, board: boardEntry(shown, gapS) });
+  return car(followed?.id ?? screenCarId(shown.position), false, { ...followed, name: shown.name, position: shown.position, inPit: shown.inPit, board: boardEntry(shown, gapS) });
 }
 
 const nearestShown = ({ cars }: ScreenStandings, side: CarRelation): ScreenCar | null =>
@@ -511,14 +516,18 @@ function nearestOnTrack({ cars, onTrack }: RaceField, relation: CarRelation): Ra
   return cars.reduce<RaceCar | null>((best, entry) => gapOn(entry) < (best ? gapOn(best) : Infinity) ? entry : best, null);
 }
 
+function discussedCar(field: RaceField, player: RaceCar, carId: string): CarLookup {
+  const discussed = field.cars.find(({ id }) => id === carId);
+  if (discussed) return foundOnBoard(field, player, discussed);
+  return unavailable(field.standings ? "That car is no longer shown on the in-game standings." : "That car is no longer in the session.");
+}
+
+const NEIGHBOUR_RELATIONS: ReadonlyMap<string, CarRelation> = new Map([["next", "ahead"], ["behind", "behind"]]);
+
 /** Without the standings there are no places: cars are found by their order on track, number or name. */
-function carOnTrack(field: RaceField, player: RaceCar, target: string, wanted: string, lastDiscussedCarId: string | null): CarLookup {
-  if (wanted === "last discussed" && lastDiscussedCarId !== null) {
-    const discussed = field.cars.find(({ id }) => id === lastDiscussedCarId);
-    return discussed ? foundOnBoard(field, player, discussed) : unavailable("That car is no longer in the session.");
-  }
-  if (wanted === "next" || wanted === "behind" || wanted === "last discussed") {
-    const relation = wanted === "behind" ? "behind" : "ahead";
+function carOnTrack(field: RaceField, player: RaceCar, target: string, wanted: string): CarLookup {
+  const relation = NEIGHBOUR_RELATIONS.get(wanted);
+  if (relation) {
     const nearest = nearestOnTrack(field, relation);
     return nearest ? { status: "ok", car: nearest, relation } : unavailable(`No car is known to be ${relation} on track right now.`);
   }
@@ -559,14 +568,10 @@ function carInBoardPlace(field: RaceField, player: RaceCar, place: number): CarL
   return found ? foundOnBoard(field, player, found) : unavailable(`Position ${place} is not shown on the in-game standings.`);
 }
 
-function carOnBoard(field: RaceField, player: RaceCar, target: string, wanted: string, lastDiscussedCarId: string | null): CarLookup {
+function carOnBoard(field: RaceField, player: RaceCar, target: string, wanted: string): CarLookup {
   const { cars } = field;
-  if (wanted === "next" || (wanted === "last discussed" && lastDiscussedCarId === null)) return boardNeighbour(field, player, "ahead");
-  if (wanted === "behind") return boardNeighbour(field, player, "behind");
-  if (wanted === "last discussed") {
-    const discussed = cars.find(({ id }) => id === lastDiscussedCarId);
-    return discussed ? foundOnBoard(field, player, discussed) : unavailable("That car is no longer shown on the in-game standings.");
-  }
+  const relation = NEIGHBOUR_RELATIONS.get(wanted);
+  if (relation) return boardNeighbour(field, player, relation);
   const place = wanted === "leader" ? 1 : positionNumber(wanted);
   const inPlace = place === null ? null : carInBoardPlace(field, player, place);
   if (inPlace?.status === "ok") return inPlace;
@@ -580,13 +585,9 @@ export function resolveCar(field: RaceField, target: string, lastDiscussedCarId:
   const { player, cars } = field;
   if (!player) return unavailable("The game does not report the other cars.");
   const wanted = normaliseLabel(target);
-  if (field.standings) return carOnBoard(field, player, target, wanted, lastDiscussedCarId);
-  if (field.onTrack) return carOnTrack(field, player, target, wanted, lastDiscussedCarId);
-  if (wanted === "last discussed") {
-    if (lastDiscussedCarId === null) return resolveCar(field, "next");
-    const discussed = cars.find(({ id }) => id === lastDiscussedCarId);
-    return discussed ? foundCar(player, discussed) : unavailable("That car is no longer in the session.");
-  }
+  if (wanted === "last discussed") return lastDiscussedCarId === null ? resolveCar(field, "next") : discussedCar(field, player, lastDiscussedCarId);
+  if (field.standings) return carOnBoard(field, player, target, wanted);
+  if (field.onTrack) return carOnTrack(field, player, target, wanted);
   return carByPlace(cars, player, wanted) ?? carByName(cars, player, target);
 }
 

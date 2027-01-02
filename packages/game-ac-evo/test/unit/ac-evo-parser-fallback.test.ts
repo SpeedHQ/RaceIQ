@@ -576,3 +576,13 @@ test("a loading session does not show the laps of the one before it", () => {
   const driven = { LapNumber: 4, CurrentLap: 447.651, LastLap: 151.425, BestLap: 150.186 };
   expect(read()).toEqual([driven, driven]);
 });
+
+test("a lap time the game has not set reads as zero in live telemetry and the lap index", () => {
+  const { physics, graphics, staticData } = emptyBuffers();
+  for (const field of [GRAPHICS_EVO.current_lap_time_ms, GRAPHICS_EVO.last_laptime_ms, GRAPHICS_EVO.best_laptime_ms]) {
+    graphics.writeInt32LE(0x7fffffff, field.offset);
+  }
+  for (const parse of [parseAcEvoBuffers, parseAcEvoLapIndex]) {
+    expect(parse(physics, graphics, staticData, createAcEvoParserCache())).toMatchObject({ CurrentLap: 0, LastLap: 0, BestLap: 0 });
+  }
+});

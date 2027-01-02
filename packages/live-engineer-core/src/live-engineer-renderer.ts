@@ -579,31 +579,29 @@ const renderEventLine: RaceEngineerEventRenderer = (event, locale, options) => {
 };
 
 const isDamageLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
-/** The other stage 3 lines call the part gone or destroyed, which heavy damage is not. */
-const heavyStopLines = (lines: Variants): Variants => lines.filter((_, index) => index < 2 || index === lines.length - 1);
-const partDamageVariants = (part: DamagePart, level: 1 | 2 | 3, { damage }: CalloutLocale): Variants => {
+const partDamageVariants = (part: DamagePart, level: 1 | 2 | 3, stop: boolean, { damage }: CalloutLocale): Variants => {
   const name = damage.parts[part];
-  if (part.endsWith(" suspension") && level > 1) {
-    const stopLines = damage.stage[3](name);
-    return level === 3 ? stopLines : heavyStopLines(stopLines);
-  }
+  if (stop) return level === 3 ? damage.stage[3](name) : damage.heavyStop(name);
   return level === 3 ? damage.critical(name) : damage.stage[level](name);
 };
-const damageVariants = (signal: (typeof damageCallouts)[number], level: 1 | 2 | 3, locale: CalloutLocale): Variants | undefined => {
-  if ("part" in signal && signal.part) return partDamageVariants(signal.part as DamagePart, level, locale);
+const damageVariants = (signal: (typeof damageCallouts)[number], level: 1 | 2 | 3, stop: boolean, locale: CalloutLocale): Variants | undefined => {
+  if ("part" in signal && signal.part) return partDamageVariants(signal.part as DamagePart, level, stop, locale);
   return level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
 };
+const stringList = (value: unknown): string[] => Array.isArray(value) ? value.map(String) : [];
 const renderDamageReport: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
-  const { component, level, others, stopFor } = payload;
-  if (typeof component !== "string" || !isDamageLevel(level)) return null;
-  const signal = damageCalloutsByComponent.get(component);
-  if (!signal) return null;
+  const { level } = payload;
+  const signal = damageCalloutsByComponent.get(payload.component as string);
+  if (!signal || !isDamageLevel(level)) return null;
+  const { component } = signal;
   const segmentIds = [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`];
   const voiceMode = options.voiceMode ?? "automatic";
-  if (Array.isArray(others) && others.length > 0) {
-    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others.map(String)], Array.isArray(stopFor) ? stopFor.map(String) : [], level, locale), segmentIds, voiceMode };
+  const stops = stringList(payload.stopFor);
+  const others = stringList(payload.others);
+  if (others.length > 0) {
+    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others], stops, level, locale), segmentIds, voiceMode };
   }
-  const variants = damageVariants(signal, level, locale);
+  const variants = damageVariants(signal, level, stops.includes(component), locale);
   if (!variants?.length) return null;
   return { textKey: `live_engineer_damage_${component}`, phraseId: `damage.${component}.${level}`, text: pickVariant(variants, options.seed, `damage/${component}/${level}`), segmentIds, voiceMode };
 };

@@ -4,9 +4,9 @@ const MAX_LAP_S = 1800;
 const MAX_STEP_MS = 2000;
 const MAX_STEP_M = 150;
 const MAX_SPEED_MPS = 150;
-/** Positions and the clock are not read at the same moment, so one short step can hold more than its own movement. */
 /** Moving cars repeat a position for less than this; a longer repeat is a parked car, which must not earn distance. */
 const MAX_REPEAT_MS = 200;
+/** Positions and the clock are not read at the same moment, so one short step can hold more than its own movement. */
 const CLOCK_JITTER_MS = 100;
 const GATE_HALF_WIDTH_M = 40;
 const WRAP_HIGH = 0.9;
@@ -171,7 +171,8 @@ export class AcEvoLapTimer {
     const distance = Math.hypot(dx, dz);
     if (dtMs <= 0) return;
     if (distance === 0 && sampleGapMs <= MAX_STEP_MS) return;
-    const continuous = sampleGapMs <= MAX_STEP_MS && distance <= MAX_STEP_M && distance <= MAX_SPEED_MPS * (Math.min(dtMs, MAX_REPEAT_MS) + CLOCK_JITTER_MS) / 1000;
+    const movingMs = Math.min(dtMs, Math.max(sampleGapMs, MAX_REPEAT_MS)) + CLOCK_JITTER_MS;
+    const continuous = sampleGapMs <= MAX_STEP_MS && distance <= MAX_STEP_M && distance <= MAX_SPEED_MPS * movingMs / 1000;
     if (!continuous) slot.lapStartMs = null;
     else if (this.gate) this.crossGate(slot, dx, dz, timeMs, Math.min(dtMs, MAX_STEP_MS));
     slot.prevX = x;

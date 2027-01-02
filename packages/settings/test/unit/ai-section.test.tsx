@@ -200,12 +200,15 @@ const optionLabels = () => screen.getAllByRole("option").map((option) => option.
 test.each([
   ["a remote server asks for a model", "https://opencode.ai/zen/go/v1", "", 0],
   ["a local server offers its default model", LOCAL_ENDPOINT, "None", 1],
-])("%s for analysis and chat", async (_name, localEndpoint, shown, defaults) => {
-  const saved = savedSettings({ ...local, aiModel: "", chatModel: "", localEndpoint });
+])("%s for every AI feature", async (_name, localEndpoint, shown, defaults) => {
+  const saved = savedSettings({
+    ...local, aiModel: "", chatModel: "", localEndpoint,
+    autoTuneProvider: "openai-compatible", autoTuneModel: "", driverProfileProvider: "openai-compatible", driverProfileModel: "",
+  });
   const models = { ...localModels(null), _localEndpoint: localEndpoint };
   answerRequests({ ...saved.routes, "GET /api/ai-models": () => models });
   const { user } = renderAi(saved.settings, models);
-  for (const id of ["ai-analysis-model", "ai-chat-model"]) {
+  for (const id of ["ai-analysis-model", "ai-chat-model", "ai-auto-tune-model", "ai-driver-profile-model"]) {
     expect(picker(id).value).toBe(shown);
     await user.click(picker(id));
     expect(screen.queryAllByRole("option", { name: "None" })).toHaveLength(defaults);

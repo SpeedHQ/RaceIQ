@@ -382,11 +382,12 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
   const tireTemperature = (value: number | null) => value == null ? "—" : tempFn(value).toFixed(0);
   const temperatures = groupTemperatures(temperatureReadings, carcassBands);
   const { core } = temperatures;
+  const health = healthPct === undefined ? undefined : `${healthPct.toFixed(0)}%`;
   const rows: TileRow[] = temperatures.rows.filter(({ kind, value }) => kind !== "core" || value == null).map(({ kind, value }) => ({
     id: kind, label: temperatureLabels[kind]?.() ?? m.analyse_wheels_temp(), value: tireTemperature(value), color: temperatureColor(value, thresholds),
   }));
   if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: tempFn(brakeTempC).toFixed(0), color: brakeTempColor(brakeTempC, isRear) });
-  if (healthPct !== undefined) rows.push({ id: "health", value: `${healthPct.toFixed(0)}%`, suffix: m.streaming_health_suffix(), color: "var(--app-text)" });
+  if (health !== undefined) rows.push({ id: "health", value: health, suffix: m.streaming_health_suffix(), color: "var(--app-text)" });
   if (pressure) rows.push({ id: "pressure", value: pressure.value, suffix: pressure.unit, color: "var(--app-text)" });
 
   const tireX = outerSide === "left" ? TILE_TIRE_X : TILE_WIDTH - TILE_TIRE_X;
@@ -396,7 +397,7 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
   const bottom = Math.max(TILE_BOTTOM_Y, firstRowY + (rows.length - 1) * TILE_ROW_STEP + 4);
   const description = wheelDescription(label, temperatureReadings, scale, {
     brakeTemp: brakeTempC,
-    health: healthPct === undefined ? undefined : `${m.analyse_wheels_health()}: ${healthPct.toFixed(0)}%`,
+    health: health && `${m.analyse_wheels_health()}: ${health}`,
     pressure: pressure && `${pressure.value} ${pressure.unit}`,
   });
 

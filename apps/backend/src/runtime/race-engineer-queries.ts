@@ -5,7 +5,7 @@ import {
   historyResult, isLapAsked, joinedLateNote,
   type EngineerLapInfo, type EngineerLiveTool, type EngineerPlan, type EngineerQueryContext,
   TRACK_LIMITS_NOTE,
-  isCurrentRunLap,
+  isCurrentRunLap, toGameLap,
 } from "@raceiq/backend-core/live-strategy/engineer-queries";
 import { lapRecords, otherCarRecords } from "@raceiq/backend-core/live-strategy/lap-records";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -42,7 +42,7 @@ const unavailable = (reason: string): { status: "unavailable"; reason: string } 
 const NO_SESSION = unavailable("There is no live session.");
 
 /** A failed database read must not look like a lost live session. */
-function readOr<Value>(what: string, read: () => Promise<Value>, fallback: Value): Promise<Value> {
+export function readOr<Value>(what: string, read: () => Promise<Value>, fallback: Value): Promise<Value> {
   return Effect.runPromise(Effect.tryPromise(read).pipe(
     Effect.catch((error) => Effect.sync(() => {
       console.warn(`[RaceEngineer] The ${what} could not be read:`, error);
@@ -90,7 +90,7 @@ async function lapTrace(info: EngineerLapInfo, { lap: asked, channels, section }
   const trace = async (source: EngineerLapSource, lapId: number | null, note: string | null = null): Promise<EngineerToolResult<EngineerLapTrace>> => {
     const result = await queryLapTrace({ source, channels, ...(section === undefined ? {} : { section }) });
     if (result.status !== "ok") return result;
-    return withNote({ ...result, asOfLap: result.asOfLap === null ? null : result.asOfLap - info.lapNumberOffset, data: { ...result.data, lap: result.data.lap - info.lapNumberOffset, ...(lapId !== null && { lapId }) } }, note);
+    return withNote({ ...result, asOfLap: result.asOfLap === null ? null : toGameLap(result.asOfLap, info.lapNumberOffset), data: { ...result.data, lap: toGameLap(result.data.lap, info.lapNumberOffset), ...(lapId !== null && { lapId }) } }, note);
   };
   const driven = drivenLap(info);
   if (wanted === "current") {
@@ -106,15 +106,16 @@ async function lapTrace(info: EngineerLapInfo, { lap: asked, channels, section }
 async function dynamicsOf(info: EngineerLapInfo, sources: EngineerLapSource[], section: string | undefined): Promise<EngineerToolResult<EngineerDynamics>> {
   const result = await queryCarDynamics({ sources, ...(section === undefined ? {} : { section }) });
   if (result.status !== "ok") return result;
-  const events = result.data.events.map((event) => ({ ...event, lap: event.lap - info.lapNumberOffset }));
-  return { ...result, asOfLap: result.asOfLap === null ? null : result.asOfLap - info.lapNumberOffset, data: { ...result.data, events } };
+  const events = result.data.events.map((event) => ({ ...event, lap: toGameLap(event.lap, info.lapNumberOffset) }));
+  return { ...result, asOfLap: result.asOfLap === null ? null : toGameLap(result.asOfLap, info.lapNumberOffset), data: { ...result.data, events } };
 }
 
 const sourceOf = (lap: LapMeta, ended: ReturnType<typeof endedLap>): EngineerLapSource => ended?.saved === lap ? ended.source : { kind: "saved", lapId: lap.id };
 
 async function lastLapDynamics(info: EngineerLapInfo, laps: readonly LapMeta[], ended: ReturnType<typeof endedLap>, section: string | undefined): Promise<EngineerToolResult<EngineerDynamics>> {
-  if (ended && !ended.saved) return dynamicsOf(info, [ended.source], section);
-  const last = laps.findLast(({ invalidReason }) => !isPartialLapReason(invalidReason));
+  const isCurrentRun = (lapNumber: number): boolean => isCurrentRunLap(lapNumber, info.lapNumberOffset);
+  if (ended && !ended.saved && isCurrentRun(ended.source.snapshot.lapNumber)) return dynamicsOf(info, [ended.source], section);
+  const last = laps.findLast(({ lapNumber, invalidReason }) => !isPartialLapReason(invalidReason) && isCurrentRun(lapNumber));
   return last ? dynamicsOf(info, [sourceOf(last, ended)], section) : unavailable("No lap has been completed yet.");
 }
 
@@ -134,7 +135,7 @@ async function carDynamics(info: EngineerLapInfo, { laps: wanted, section }: Eng
 
 async function lapRows(info: EngineerLapInfo, args: EngineerToolArgs["get_session_history"]): Promise<EngineerSessionHistory["rows"]> {
   const { lap, timeS, valid } = info.currentLap;
-  const gameLap = ({ lapNumber }: LapMeta): number => lapNumber - info.lapNumberOffset;
+  const gameLap = ({ lapNumber }: LapMeta): number => toGameLap(lapNumber, info.lapNumberOffset);
   const rows: EngineerSessionHistory["rows"] = (await savedLaps(info)).filter((saved) => isCurrentRunLap(saved.lapNumber, info.lapNumberOffset) && isLapAsked(gameLap(saved), args)).map((saved) => ({
     lap: gameLap(saved), lapId: saved.id, recordedInFull: !isPartialLapReason(saved.invalidReason), timeS: saved.lapTime, valid: saved.isValid,
     classification: saved.classification, invalidReason: saved.invalidReason ?? null, tyreCompound: saved.tyreCompound ?? null,
@@ -146,7 +147,7 @@ async function lapRows(info: EngineerLapInfo, args: EngineerToolArgs["get_sessio
 
 async function stintRows({ sessionId, lapNumberOffset }: EngineerLapInfo, args: EngineerToolArgs["get_session_history"]): Promise<EngineerSessionHistory["rows"]> {
   const { fromLap = -Infinity, toLap = Infinity } = args;
-  const gameLap = (lap: number | null): number | null => lap === null ? null : Math.max(1, lap - lapNumberOffset);
+  const gameLap = (lap: number | null): number | null => lap === null ? null : Math.max(1, toGameLap(lap, lapNumberOffset));
   return (await getStrategyStints(sessionId))
     .filter(({ lastLapNumber }) => lastLapNumber === null || isCurrentRunLap(lastLapNumber, lapNumberOffset))
     .filter(({ firstLapNumber, lastLapNumber }) => (gameLap(lastLapNumber) ?? Infinity) >= fromLap && (gameLap(firstLapNumber) ?? -Infinity) <= toLap)

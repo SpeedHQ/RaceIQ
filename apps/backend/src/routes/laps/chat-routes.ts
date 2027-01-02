@@ -9,7 +9,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
-import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
@@ -36,7 +35,7 @@ import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant
 import { ChatBodySchema } from "./support";
 import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
@@ -138,13 +137,11 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     // helper (removed, was the NDJSON transport's shared provider setup)
     // since this route now speaks the AI SDK v5 UI-message-stream
     // protocol instead).
-    const chatProvider = settings.chatProvider;
-    if (!chatProvider) {
-      return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    const selection = chatSelection(settings);
+    if ("error" in selection) {
+      return c.json({ error: selection.error }, 400);
     }
-    if (!settings.chatModel && endpointRequiresModel(chatProvider, settings.localEndpoint)) {
-      return c.json({ error: "No AI model selected. Choose one in Settings → AI Chat." }, 400);
-    }
+    const chatProvider = selection.provider;
     const chatModelLabel = settings.chatModel
       || (defaultModelFor(chatProvider));
 

@@ -47,7 +47,7 @@ for (const chunk of chunks) {
       return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
     };
     if (projection.semanticFrame) {
-      const batch = detector.detect(projection.semanticFrame, undefined, trend);
+      const batch = detector.detect(projection.semanticFrame, { gapTrend: trend });
       for (const event of batch.events) {
         if (!event.eventKey.startsWith("gap-")) continue;
         const p = event.payload as { competitorIndex?: number | null; gapSeconds?: number; closingSPerS?: number | null; closingSPerLap?: number | null };

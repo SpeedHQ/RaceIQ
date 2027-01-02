@@ -174,6 +174,15 @@ test("dynamics cover the valid laps", async () => {
   expect((await port.query("get_car_dynamics", { laps: "current" }, DISCUSSED)).status).toBe("unavailable");
 });
 
+test("right after a restart the last lap of the earlier run is not the last lap", async () => {
+  const newest = Math.max(...(await savedRows()).map(({ lapNumber }) => lapNumber));
+  const unsaved = { ...NO_LAP_SNAPSHOTS, closed: { lapNumber: newest - 1 } } as unknown as EngineerLapInfo["snapshots"];
+  for (const snapshots of [NO_LAP_SNAPSHOTS, unsaved]) {
+    const restarted = createEngineerQueryPort(() => ({ ...calls, engineerLapInfo: async () => ({ ...info, snapshots, lapNumberOffset: newest }) }));
+    expect(await restarted.query("get_car_dynamics", { laps: "last" }, DISCUSSED)).toMatchObject({ status: "unavailable", reason: "No lap has been completed yet." });
+  }
+});
+
 test("questions reach the live worker's own session and end with it", async () => {
   const harness = await startLiveWorkerHarness("ac-evo");
   const workerPort = createEngineerQueryPort();

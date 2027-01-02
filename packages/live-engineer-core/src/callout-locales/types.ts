@@ -176,6 +176,8 @@ export interface CalloutLocale {
     /** Without advice to stop: only suspension damage and flat or lost wheels need the pits. */
     groupedCritical(parts: readonly string[]): string;
     critical(part: string): Variants;
+    /** Heavy damage that needs a stop, so no line may call the part gone or destroyed. */
+    heavyStop(part: string): Variants;
     allOver: Readonly<Record<1 | 2 | 3, string>>;
     parts: Readonly<Record<DamagePart, string>>;
     stage: Readonly<Record<1 | 2 | 3, (part: string) => Variants>>;

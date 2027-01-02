@@ -58,6 +58,16 @@ const noteRenewedTyres = (state: TyreWornState, healths: readonly (number | unde
   if (renewed.includes(true)) state.said = levels.map((level, wheel) => (renewed[wheel] ? 0 : level));
 };
 
+/** The worst level to call, or 0 until it has lasted long enough. */
+const heldDueLevel = (state: TyreWornState, levels: readonly number[], callable: boolean, now: number): number => {
+  const due = callable ? Math.max(0, ...levels.filter((level, wheel) => level > state.said[wheel]!)) : 0;
+  if (due !== state.due) {
+    state.due = due;
+    state.dueSinceMs = now;
+  }
+  return now - state.dueSinceMs < HELD_MS ? 0 : due;
+};
+
 const stepTyreWorn = (
   { frame, context, sessionTimeMs: now }: { frame: WearFrame; context: HandlerContext<"tyre-worn">; sessionTimeMs: number },
   state: TyreWornState,
@@ -70,13 +80,9 @@ const stepTyreWorn = (
   const levels = healths.map((health, wheel) => wornLevel(health, thresholds[wheel]!));
   noteRenewedTyres(state, healths, levels, now);
   const callable = racing && !context.pit && !context.spectating && !context.formation;
-  const due = callable ? Math.max(0, ...levels.filter((level, wheel) => level > state.said[wheel]!)) : 0;
-  if (due !== state.due) {
-    state.due = due;
-    state.dueSinceMs = now;
-  }
+  const due = heldDueLevel(state, levels, callable, now);
   const lap = frame.ok("timing.lap-number");
-  if (due === 0 || now - state.dueSinceMs < HELD_MS || !finite(lap)) return;
+  if (due === 0 || !finite(lap)) return;
   state.said = state.said.map((said) => Math.max(said, due));
   emit(due === WORN.dead ? "tyres-dead" : "tyres-cliff", {
     wheels: WHEEL_POSITIONS.filter((_, wheel) => levels[wheel]! >= due),

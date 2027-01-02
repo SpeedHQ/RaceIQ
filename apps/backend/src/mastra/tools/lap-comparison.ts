@@ -34,8 +34,9 @@ export function createCompareLapsTool(isInScope: (context: ToolContext, lapId: n
       })).optional(),
     }),
     execute: async (inputData, execCtx) => {
+      const context = execCtx?.requestContext;
       if (inputData.lapId1 === inputData.lapId2) return { ok: false, error: "Cannot compare a lap with itself." };
-      const outside = [inputData.lapId1, inputData.lapId2].find((lapId) => !isInScope(execCtx?.requestContext, lapId));
+      const outside = [inputData.lapId1, inputData.lapId2].find((lapId) => !isInScope(context, lapId));
       if (outside !== undefined) return { ok: false, error: `Lap ${outside} is not in this session.` };
 
       const lapA = await getLapById(inputData.lapId1);
@@ -51,13 +52,13 @@ export function createCompareLapsTool(isInScope: (context: ToolContext, lapId: n
         lapBIsValid: lapB.isValid,
         trackLengthMeters: track.lengthMeters,
       });
-      const timeDeltaSec = result.timeDelta.length > 0 ? result.timeDelta[result.timeDelta.length - 1]! : 0;
+      const describeLap = (lap: typeof lapA) => ({ lapId: lap.id, lapNumber: scopedLapNumber(context, lap), lapTime: lap.lapTime });
 
       return {
         ok: true,
-        lapA: { lapId: lapA.id, lapNumber: scopedLapNumber(execCtx?.requestContext, lapA), lapTime: lapA.lapTime },
-        lapB: { lapId: lapB.id, lapNumber: scopedLapNumber(execCtx?.requestContext, lapB), lapTime: lapB.lapTime },
-        timeDeltaSec,
+        lapA: describeLap(lapA),
+        lapB: describeLap(lapB),
+        timeDeltaSec: result.timeDelta.at(-1) ?? 0,
         corners: result.cornerDeltas.map((c) => ({ label: c.label, deltaSeconds: c.deltaSeconds, timeA: c.timeA, timeB: c.timeB })),
       };
     },

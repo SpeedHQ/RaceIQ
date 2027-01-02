@@ -92,6 +92,15 @@ const crashGroup = (signals: readonly DamageSignal[], zones: DamageZones, pick: 
   return settling && now - zones[pick.component]!.since! < settleMs * 2 ? undefined : settled;
 };
 
+const markReported = (group: readonly DamageSignal[], zones: DamageZones): void => {
+  for (const { component } of group) {
+    const zone = zones[component]!;
+    zone.reported = zone.pending!;
+    zone.reportedValue = zone.value;
+    resetPending(zone);
+  }
+};
+
 const HEAVY_DAMAGE = 2;
 const suspensionStops = (group: readonly DamageSignal[], zones: DamageZones): string[] =>
   group.filter(({ component }) => component.endsWith("-suspension") && zones[component]!.reported >= HEAVY_DAMAGE).map(({ component }) => component);
@@ -102,7 +111,8 @@ const spokenEvent = (batch: RaceEventBatchV1, group: readonly DamageSignal[], zo
     component: group[0]!.component,
     level: Math.max(...group.map((signal) => zones[signal.component]!.reported)),
     value: zones[group[0]!.component]!.value,
-    ...(group.length > 1 ? { others: group.slice(1).map((signal) => signal.component), stopFor } : {}),
+    ...(stopFor.length > 0 ? { stopFor } : {}),
+    ...(group.length > 1 ? { others: group.slice(1).map((signal) => signal.component) } : {}),
   },
   evidenceSemanticIds: [...new Set(group.map((signal) => signal.semanticId as RaceEventV1["evidenceSemanticIds"][number]))],
   family: "DamageReporting",
@@ -131,17 +141,11 @@ export const damageFilter: CalloutFilter<DamageState> = {
     const zones = state.zones;
     for (const signal of signals) zones[signal.component] ??= { reported: 0, reportedValue: 0, current: 0, value: 0 };
     for (const event of events) applyReading(zones, event);
-    if (!signals.length) return [];
     const pick = selectDamage(signals, zones, nowMs, rule.settleMs!, rule.wheelDetachedRank!);
     if (!pick) return [];
     const group = crashGroup(signals, zones, pick.signal, nowMs, rule.settleMs!);
     if (!group) return [];
-    for (const signal of group) {
-      const zone = zones[signal.component]!;
-      zone.reported = zone.pending!;
-      zone.reportedValue = zone.value;
-      resetPending(zone);
-    }
+    markReported(group, zones);
     const stopFor = suspensionStops(group, zones);
     const emission: FilterEmission = {
       event: spokenEvent(batch, group, zones, stopFor),

@@ -251,7 +251,7 @@ describe("Forza board", () => {
         simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence: calls.length, observedAt: { domain: "session", milliseconds: frames.length * 1_000 },
         ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: position }],
       } as unknown as LiveResolvedSemanticFrame;
-      calls.push(detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length);
+      calls.push(detector.detect(frame, { screenPenalties: live.penalties }).events.filter(({ eventKey }) => eventKey === "standings-penalty").length);
     };
     for (const penalty of [null, null, "+2.00", "+2.00"]) show(penalty);
     interrupt(race);
@@ -304,7 +304,7 @@ describe("Forza board", () => {
         simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence, observedAt: { domain: "session", milliseconds: sequence++ * 5_000 },
         ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: 9 }],
       } as unknown as LiveResolvedSemanticFrame;
-      return detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length;
+      return detector.detect(frame, { screenPenalties: live.penalties }).events.filter(({ eventKey }) => eventKey === "standings-penalty").length;
     };
     expect([calls("Slow Snail", null), calls("Slow Snail", "+5.00"), calls("Xqzv", "+5.00"), calls("Slow Snail", null), calls("Slow Snail", "+5.00")]).toEqual([0, 1, 0, 0, 0]);
   });

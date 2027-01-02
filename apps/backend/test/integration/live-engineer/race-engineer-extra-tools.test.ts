@@ -37,9 +37,9 @@ test("spoken notes add to the session's notes and keep the earlier ones", async 
   const sessionId = await insertSession("10", "4", "acc");
   try {
     const { save_note } = createLiveEngineerTools(infoOf(sessionId));
-    expect(await run(save_note, { note: "Front slides in turn 3" })).toEqual({ ok: true, lap: 5 });
+    expect(await run(save_note, { note: "Front slides in turn 3" })).toEqual({ ok: true, lap: 7 });
     await run(save_note, { note: "Box earlier" });
-    expect((await getSessions("acc")).find(({ id }) => id === sessionId)?.notes).toBe("Lap 5: Front slides in turn 3\nLap 5: Box earlier");
+    expect((await getSessions("acc")).find(({ id }) => id === sessionId)?.notes).toBe("Lap 7: Front slides in turn 3\nLap 7: Box earlier");
   } finally {
     await deleteSession(sessionId);
   }

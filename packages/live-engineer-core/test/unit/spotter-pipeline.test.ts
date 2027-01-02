@@ -48,7 +48,7 @@ const driveAlongside = (opponentY: number) => {
       receivedAtMs,
     });
     const radarResult = radar.feed(projection.radarFrame!, semanticFrameTimeMs(projection.radarFrame!));
-    const batch = detector.detect(projection.semanticFrame, undefined, null, radarResult.radar, radarResult.spotter);
+    const batch = detector.detect(projection.semanticFrame, { radar: radarResult.radar, spotter: radarResult.spotter });
     engine.consume(batch);
   }
 

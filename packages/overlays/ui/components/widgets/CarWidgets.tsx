@@ -4,7 +4,7 @@ import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import { formatClock } from "../../lib/overlay-widgets/timing-common";
 import { formatPressureValue, fuelForDisplay, temperatureReadings } from "./widget-format";
 import type { OverlayConfig } from "../../lib/streaming-config";
-import type { OverlayCorner, OverlayData } from "../../lib/streaming-data";
+import { OVERLAY_CORNERS, type OverlayCorner, type OverlayData } from "../../lib/streaming-data";
 import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 import { m } from "@raceiq/client-platform/messages";
 import { CarDamageDiagram } from "@raceiq/client-ui/car-damage-diagram";
@@ -15,7 +15,6 @@ import { FuelReadout } from "@raceiq/race-strategy/ui";
 
 const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };
 
-const CORNERS: readonly OverlayCorner[] = ["fl", "fr", "rl", "rr"];
 const NO_CARCASS_BANDS = [null, null, null] as const;
 
 function TireCorner({ corner, tires, unit }: { corner: OverlayCorner; tires: NonNullable<OverlayData["tires"]>; unit: OverlayConfig["unit"] }) {
@@ -46,7 +45,7 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
         : !tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
         <FitToViewport padding={4} maxScale={5}>
           <div className="grid w-max grid-cols-2 gap-x-3 gap-y-2">
-            {CORNERS.map((corner) => <TireCorner key={corner} corner={corner} tires={tires} unit={unit} />)}
+            {OVERLAY_CORNERS.map((corner) => <TireCorner key={corner} corner={corner} tires={tires} unit={unit} />)}
             {tires.lastPitUnchangedForMs !== undefined && <p className="col-span-2 text-center font-mono text-app-caption text-app-text-muted">{m.streaming_tires_last_pit({ age: formatClock(tires.lastPitUnchangedForMs / 1000) })}</p>}
           </div>
         </FitToViewport>

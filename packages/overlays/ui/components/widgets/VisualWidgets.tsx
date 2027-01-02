@@ -10,7 +10,7 @@ import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayS
 import { useTrackBoundaries, useTrackOutline } from "@raceiq/client-platform/hooks/track-queries";
 import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
-import { LapTimeChart } from "@raceiq/client-ui/lap-time-chart";
+import { LapTimeChart, LIVE_CHART_LAPS } from "@raceiq/client-ui/lap-time-chart";
 import { WeatherIcon } from "@raceiq/client-ui/weather-icon";
 import { LiveTrackMap } from "../../live-track/LiveTrackMap";
 
@@ -95,7 +95,7 @@ export function PaceWidget() {
   const sessionLaps = sample?.sessionLaps ?? liveSessionLaps;
   return (
     <OverlayPanel bodyClassName="p-0">
-      <LapTimeChart lastLaps={7} sessionLaps={sessionLaps} />
+      <LapTimeChart lastLaps={LIVE_CHART_LAPS} sessionLaps={sessionLaps} />
     </OverlayPanel>
   );
 }
