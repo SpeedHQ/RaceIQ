@@ -138,7 +138,8 @@
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - The live telemetry and recording path of every game runs on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679). Lap analysis and 3D scene decoding share one pool of up to four workers (`bun run bench:worker-pool`).
-- `bun run race-engineer:replay` drives a recorded Assetto Corsa EVO session again and asks the live engineer questions.
+- `bun run race-engineer:replay` drives a recorded Assetto Corsa EVO session again, asks the live engineer questions, and lists the callouts and strategy events of each lap.
+- Builds without the race planner no longer make automatic race plans, and no longer suggest pit laps from them.
 - The backend mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - Compressing, sorting and moving recordings saves the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 25 live telemetry gives one update per game frame, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds. F1 recordings are read once per session when they are converted, and checksums share one XXH3 function.

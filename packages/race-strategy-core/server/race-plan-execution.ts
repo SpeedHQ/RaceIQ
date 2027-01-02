@@ -1,3 +1,4 @@
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@libsql/client";
 import { client } from "@raceiq/db";
@@ -1043,6 +1044,7 @@ function planMatchesSession(plan: RacePlan, session: SessionInfo): boolean {
 }
 
 async function resolveSessionPlan(input: LiveLapInput, session: SessionInfo, storedAuto: StoredAutoPlan | null | undefined): Promise<{ auto: AutoPlanLapResult; plan: RacePlan | null }> {
+  if (!featureFlags().racePlanner) return { auto: { stored: null, plan: null, created: false }, plan: null };
   let strategy = await getSessionRaceStrategy(input.sessionId);
   const auto = await advanceLiveAutoPlan(input, session, strategy?.plan ?? null, storedAuto ?? null);
   if (auto.plan) strategy = { plan: auto.plan, driverKey: AUTO_PLAN_DRIVER_KEY };

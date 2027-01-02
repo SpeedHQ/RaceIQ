@@ -1,3 +1,4 @@
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { client } from "@raceiq/db";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { RacePlanSchema, type RacePlan, type SessionRaceStrategy } from "@raceiq/shared/racing/strategy/race-plan";
@@ -32,6 +33,7 @@ export async function loadActiveRacePlan(scope: Pick<SessionRacePlanScope, "game
 
 /** Snapshots the active plan only when one is selected for this session's car/track. */
 export async function captureSessionRacePlan(scope: SessionRacePlanScope): Promise<boolean> {
+  if (!featureFlags().racePlanner) return false;
   const plan = await loadActiveRacePlan(scope);
   if (!plan || !planApplies(plan, scope)) return false;
   const inserted = await client.execute({

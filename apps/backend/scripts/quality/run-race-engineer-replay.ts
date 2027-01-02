@@ -1,15 +1,18 @@
+import { eq } from "drizzle-orm";
 import { readFileSync, writeFileSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import { resolve } from "node:path";
 import { decodeZstdPieces, isZstdPieces } from "@raceiq/capture-formats/session/zstd-pieces";
-import { db } from "@raceiq/db";
+import { client, db } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
 import { sessions } from "@raceiq/db/schema";
-import { drainSessionRecorderWrites, lapDetector, liveEngineerSession, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { drainSessionRecorderWrites, lapDetector, liveEngineerSession, processPacket, setRadioOutput } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { liveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { flushLiveStrategyQueue } from "@raceiq/race-strategy-core/server";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { readRecordedTelemetry } from "@raceiq/game-servers/replay-packets";
@@ -94,6 +97,25 @@ function showBoard({ RacePosition }: TelemetryPacket): void {
     ...neighbourRow(trend.behind, RacePosition + 1, "red"),
   ];
   liveScreenStandings.read({ version: 1, gameId: "ac-evo", sequence: boardSequence++, capturedAgoMs: 0, rows, lapCount: null, tire: null });
+}
+
+const spokenCalls: { lap: number; atS: number; text: string }[] = [];
+let drivenNow: TelemetryPacket | null = null;
+setRadioOutput({
+  line: ({ text, family }) => {
+    if (drivenNow && family === "race-engineer") spokenCalls.push({ lap: drivenNow.LapNumber, atS: drivenNow.CurrentLap, text });
+  },
+  beep() {},
+  reset() {},
+});
+
+async function reportStrategy(): Promise<void> {
+  const { session } = lapDetector;
+  const { rows } = await client.execute({ sql: "SELECT type, lap, payload FROM events WHERE session_id = ? AND source = 'race-strategy' ORDER BY id", args: [session?.sessionId ?? null] });
+  console.log("\nStrategy events");
+  for (const { type, lap, payload } of rows) console.log(`  Lap ${lap}: ${type} ${JSON.stringify(JSON.parse(String(payload)).payload)}`);
+  console.log("\nCallouts");
+  for (const { lap, atS, text } of spokenCalls) console.log(`  Lap ${lap} at ${atS.toFixed(0)} s: ${text}`);
 }
 
 const exchanges: EngineerExchange[] = [];
@@ -182,18 +204,28 @@ for (const [index, packet] of packets.entries()) {
   const lap = drivenLaps.at(-1);
   if (lap && packet.CurrentLap > lap.at(-1)!.CurrentLap - 1) lap.push(packet);
   else drivenLaps.push([packet]);
+  drivenNow = packet;
   await processPacket(packet, undefined, packet.TimestampMS);
-  if (clockMs - lastBoardMs >= BOARD_READ_MS) { lastBoardMs = clockMs; showBoard(packet); }
+  // The event bus delivers on its own fiber, which waits for a free event loop.
+  await setImmediate();
+  if (clockMs - lastBoardMs >= BOARD_READ_MS) {
+    lastBoardMs = clockMs;
+    showBoard(packet);
+    await drainSessionRecorderWrites();
+    await flushLiveStrategyQueue();
+  }
   if (askAt[0] !== index) continue;
   await drainSessionRecorderWrites();
   const { session } = lapDetector;
   // The replay records no file, so finished laps are handed to the lap tools from memory.
-  await db.update(sessions).set({ captureLayoutVersion: null });
+  if (session) await db.update(sessions).set({ captureLayoutVersion: null }).where(eq(sessions.id, session.sessionId));
   if (session?.gameId) for (const lap of await getSessionLaps(session.gameId, session.sessionId)) {
     const telemetry = drivenLaps.find((driven) => Math.abs(driven.at(-1)!.CurrentLap - lap.lapTime) < 0.5);
     if (telemetry) cacheSet(lap.id, telemetry);
   }
   while (askAt[0] === index) { askAt.shift(); await ask(questions.shift()!, packet); }
 }
-console.log(`\n${failures === 0 ? "Every question was answered" : `${failures} questions got no answer`}`);
+await flushLiveStrategyQueue();
+await reportStrategy();
+if (Number(count) > 0) console.log(`\n${failures === 0 ? "Every question was answered" : `${failures} questions got no answer`}`);
 process.exit(failures === 0 ? 0 : 1);

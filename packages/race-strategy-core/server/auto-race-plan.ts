@@ -1,3 +1,4 @@
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@libsql/client";
 import { client } from "@raceiq/db";
@@ -46,6 +47,8 @@ interface AutoPlanEvaluation {
   plan: RacePlan | null;
   firstStopEarliestLap: number | null;
 }
+
+const isAutoRacePlanOn = (): boolean => featureFlags().racePlanner && loadSettings().autoRacePlanEnabled;
 
 export function supportsAutoRacePlan(gameId: GameId): boolean {
   return gameId === "ac-evo";
@@ -105,7 +108,7 @@ async function evaluateAutoRacePlan(
 ): Promise<AutoPlanEvaluation> {
   const none = (status: AutoRacePlanStatus): AutoPlanEvaluation => ({ status, plan: null, firstStopEarliestLap: null });
   if (!supportsAutoRacePlan(session.gameId)) return none(emptyStatus("unavailable", "game"));
-  if (!loadSettings().autoRacePlanEnabled) return none(emptyStatus("disabled", null));
+  if (!isAutoRacePlanOn()) return none(emptyStatus("disabled", null));
   if (packet && raceSessionKind(packet) !== "race") return none(emptyStatus("unavailable", "not-race"));
   if (!packet) return none(emptyStatus("waiting", "race-length"));
 
@@ -235,7 +238,7 @@ export async function advanceAutoRacePlan(args: AutoPlanLapArgs): Promise<AutoPl
   if (sessionPlan && stored) {
     if (stored.status.state === "locked" || sessionPlan.id !== stored.autoPlanId) return { stored: locked(stored), plan: null, created: false };
     const windowReached = stored.firstStopEarliestLap != null && lap >= stored.firstStopEarliestLap;
-    if (pitVisitSeen || windowReached || !loadSettings().autoRacePlanEnabled) return { stored: locked(stored), plan: null, created: false };
+    if (pitVisitSeen || windowReached || !isAutoRacePlanOn()) return { stored: locked(stored), plan: null, created: false };
     const next = await evaluateAutoRacePlan(session, packet, lap, { wetness, existing: sessionPlan });
     if (!next.plan) return { stored, plan: null, created: false };
     return {
@@ -310,7 +313,7 @@ export async function autoPlanSnapshotStatus(args: AutoPlanSnapshotArgs): Promis
     return { ...stored.status, state: kept ? "kept" : "replaced", reason: null, missing: [], planId: sessionPlan.id };
   }
   if (!supportsAutoRacePlan(session.gameId)) return emptyStatus("unavailable", "game");
-  if (!loadSettings().autoRacePlanEnabled) return emptyStatus("disabled", null, stored ? { measuredLaps: stored.status.measuredLaps } : {});
+  if (!isAutoRacePlanOn()) return emptyStatus("disabled", null, stored ? { measuredLaps: stored.status.measuredLaps } : {});
   if (stored) return stored.status;
   const { readiness } = await getRacePlanGenerationReport({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, weather: "any", liveSessionId: session.id, fuelOnly: true });
   return emptyStatus("waiting", "evidence", { missing: readiness.missing, measuredLaps: measuredLaps(readiness) });

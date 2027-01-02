@@ -10,7 +10,7 @@ interface SettingIndexEntry {
   section: SectionId;
   label: () => string;
   help?: () => string;
-  available?: "desktop" | "windows" | "liveEngineer" | "gt7" | "raceRoom";
+  available?: "desktop" | "windows" | "liveEngineer" | "gt7" | "raceRoom" | "racePlanner";
   /** The row to go to while this one is not shown, because it depends on another choice or on the state of the server. */
   within?: string;
 }
@@ -42,7 +42,7 @@ export const SETTING_INDEX: readonly SettingIndexEntry[] = [
   { id: "tire-custom-compound", section: "games", label: m.threshold_custom_compound_label },
   { id: "tire-cliff", section: "games", label: m.threshold_cliff_label },
   { id: "tire-dead", section: "games", label: m.threshold_dead_label },
-  { id: "auto-race-plan", section: "games", label: m.auto_race_plan_label, help: m.auto_race_plan_desc },
+  { id: "auto-race-plan", section: "games", label: m.auto_race_plan_label, help: m.auto_race_plan_desc, available: "racePlanner" },
   { id: "pitLaneLossSeconds", section: "games", label: m.pit_fallback_lane_loss, help: m.pit_fallback_desc },
   { id: "pitServiceBaseSeconds", section: "games", label: m.pit_fallback_service_base, help: m.pit_fallback_desc },
   { id: "pitFuelSecondsPerUnit", section: "games", label: m.pit_fallback_fuel_unit, help: m.pit_fallback_desc },

@@ -5,6 +5,7 @@ import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-qu
 import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { featureFlags, setFeatureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { RacePlanSchema, type RacePlan } from "@raceiq/shared/racing/strategy/race-plan";
 import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/shared/racing/strategy/auto-race-plan";
@@ -169,6 +170,19 @@ describe("automatic race plan", () => {
     await runLap(identity, lap(identity, 1));
     expect(await status(identity)).toMatchObject({ state: "disabled", reason: null });
     expect((await autoPlanRows(identity)).filter((plan) => plan.origin === "auto")).toHaveLength(0);
+  });
+
+  test("a build without the race planner never makes or offers a plan", async () => {
+    const identity = await seedSession();
+    const flags = featureFlags();
+    setFeatureFlags({ ...flags, racePlanner: false });
+    try {
+      for (const lapNumber of [1, 2, 3, 4]) await runLap(identity, lap(identity, lapNumber));
+      expect(await autoPlanRows(identity)).toHaveLength(0);
+      expect((await listEvents({ sessionId: identity.sessionId })).filter((event) => event.source === "race-strategy")).toHaveLength(0);
+    } finally {
+      setFeatureFlags(flags);
+    }
   });
 
   test("waits for race length and fuel capacity", async () => {

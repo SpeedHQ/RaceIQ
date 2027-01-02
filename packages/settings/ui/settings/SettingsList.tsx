@@ -15,6 +15,7 @@ function useSettingSearch(query: string, isVisible: (section: SectionId) => bool
   const { displaySettings } = useSettings();
   const gt7 = useFeatureFlag("gt7");
   const raceRoom = useFeatureFlag("raceRoom");
+  const racePlanner = useFeatureFlag("racePlanner");
   const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const available = {
@@ -23,6 +24,7 @@ function useSettingSearch(query: string, isVisible: (section: SectionId) => bool
     liveEngineer: isVisible("live-engineer"),
     gt7,
     raceRoom,
+    racePlanner,
   };
   const labels = navLabels();
   return SETTING_INDEX.filter((setting) => {
