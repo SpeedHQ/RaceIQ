@@ -181,6 +181,20 @@ launchers wipe it before each run. Never point seeded E2E at tracked fixtures or
 user data. Tests use recording fixtures plus production parser/import paths
 and must restore any note/import/delete mutation in `finally`.
 
+### Random-click runs
+
+`bun run test:fuzz` starts a dev app with test data and lets [Bombadil](https://antithesishq.github.io/bombadil/) click, type, reload and go back at random. It reports crashes, console errors, HTTP errors and broken values such as `NaN` on screen. It runs by hand on macOS, Linux and WSL, needs Chrome or Chromium, and is not part of CI.
+
+```sh
+bun run test:fuzz /acc/tracks --minutes 10
+```
+
+- Give it one area. Runs over the whole app spend most of their time on shallow pages; `/f125/tracks` stays on addresses that start with that path.
+- `--headed` shows the browser.
+- A run exits with a failure when it finds something, and prints the commands to inspect or replay it.
+- Traces and server logs go to `apps/e2e/fuzz-results/`, which is ignored. Delete old ones yourself.
+- The rules and the blocked buttons (delete, import, sign in, AI and similar) are in `apps/e2e/fuzz/spec.ts`. The app uses a temporary home and data folder, and on macOS it cannot reach your keychain.
+
 ### Which browser projects a change selects
 
 Package dependencies decide, for CI and for `bun run test:e2e --affected`. No task lists product files by hand.

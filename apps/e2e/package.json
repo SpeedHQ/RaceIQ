@@ -17,6 +17,7 @@
     "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package raceiq-e2e"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.9.0",
     "@playwright/test": "1.66.1",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend": "workspace:*",

@@ -7,6 +7,8 @@
     "src/main.{ts,tsx,js,jsx}",
     // The route tree that imports these is generated and ignored by Git, so Fallow never sees it.
     "apps/client/src/routes/**/*.tsx",
+    // Bombadil loads this by path string (apps/e2e/fuzz/run.ts).
+    "apps/e2e/fuzz/spec.ts",
     // Playwright loads these by path string (reporter flag, webServer command).
     "apps/e2e/support/receipt-reporter.ts",
     "apps/e2e/support/server/start-servers.ts",
@@ -92,6 +94,8 @@
     }
   },
   // Tests read recordings by file path; the declared edge makes Turbo rerun them when a fixture changes.
+  // Bombadil reads the spec exports; nothing imports them.
+  "ignoreExports": [{ "file": "apps/e2e/fuzz/spec.ts", "exports": ["*"] }],
   "ignoreDependencies": ["@raceiq/test-fixtures"],
   // Tools installed on the machine, not npm packages: Claude Code CLI, macOS iconutil, LM Studio CLI.
   "ignoreBinaries": ["claude", "iconutil", "lms"],

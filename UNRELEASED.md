@@ -106,6 +106,7 @@
 
 - On Windows, `bun run dev` no longer restarts the desktop app when a program only reads its native source files.
 - `bun run dev` starts a fake RaceIQ Online server on this computer instead of using the hosted development server.
+- `bun run test:fuzz` clicks through an area of the app at random and reports crashes and broken values.
 - RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
 - Integration tests run on two CI runners, and a failed upload of their times no longer fails the job.
 - Code quality checks now run the same Fallow version on a developer's machine and in CI.
