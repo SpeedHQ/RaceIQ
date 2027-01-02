@@ -107,7 +107,7 @@ const GAP_TREND_PACE_SEMANTIC_IDS = [
 ] as const;
 const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["timing.last-lap", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.position", ...GAP_TREND_PACE_SEMANTIC_IDS],
-  "ac-evo": ["timing.last-lap", "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.car-number", "race.competitor.position", "race.competitor.pit-status"],
+  "ac-evo": ["timing.last-lap", "timing.best-lap", "timing.lap-fraction", "timing.lap-number", "timing.session-time-left-ms", "timing.total-laps", "race.is-timed-race", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.car-number", "race.competitor.position", "race.competitor.pit-status"],
   "f1-2025": ["timing.last-lap", "race.race-position", "race.competitor.position", "timing.competitor.gap-to-ahead", ...GAP_TREND_PACE_SEMANTIC_IDS],
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status", ...GAP_TREND_PACE_SEMANTIC_IDS],
   lmu: [

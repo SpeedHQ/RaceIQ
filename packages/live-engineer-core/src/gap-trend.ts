@@ -23,6 +23,7 @@ import { TrackCorridorIndex } from "./track-corridor";
 import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
 import { AcEvoLapTimer } from "./ac-evo-lap-timer";
 import { validBestLap, fastestLapOf, lapSeconds, paceOf, type LapPaceRow } from "./lap-pace";
+import { createTimedRaceClock, stepTimedRaceClock } from "./race-events/detectors/timed-race-clock";
 import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
@@ -213,6 +214,7 @@ export class GapTrendTracker {
   private readonly screenBehind = new SideWindow(SCREEN_LIMITS);
   private readonly acEvoGaps = new AcEvoGapDeriver();
   private readonly acEvoLaps = new AcEvoLapTimer();
+  private raceClock = createTimedRaceClock();
   private readonly validBestLaps = new Map<string, number>();
   private readonly acEvoKeys: string[] = [];
   private readonly paceRows = new Map<string, LapPaceRow>();
@@ -266,6 +268,7 @@ export class GapTrendTracker {
     this.riskyCars = NO_RISKY;
     this.acEvoGaps.reset();
     this.acEvoLaps.reset();
+    this.raceClock = createTimedRaceClock();
     this.validBestLaps.clear();
     this.acEvoKeys.length = 0;
     this.paceRows.clear();
@@ -558,6 +561,7 @@ export class GapTrendTracker {
       skip,
       timeMs: sessionTimeMs,
       playerLapFraction: finite(lapFraction) ? lapFraction : null,
+      raceTimeUp: this.raceClock.expired,
     });
   }
 
@@ -577,6 +581,7 @@ export class GapTrendTracker {
   }
 
   private readAcEvoDerived(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): void {
+    stepTimedRaceClock(this.raceClock, { ok: <T,>(id: string) => this.fresh(frame, id) as T | undefined });
     const reading = this.acEvoReading(frame, sessionTimeMs);
     if (!reading) return;
     this.carsCloseAhead = reading.carsCloseAhead;

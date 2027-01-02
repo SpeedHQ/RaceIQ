@@ -52,6 +52,12 @@ const CRASH_STOP_MPS = 3;
 const CRASH_RUNOFF_M = 80;
 const CRASH_WINDOW_MS = 4000;
 const RESUME_MPS = 10;
+// A pit limiter holds one speed for seconds; a car that crashes does not.
+const LIMITER_MIN_MPS = 10;
+const LIMITER_MAX_MPS = 25;
+const LIMITER_TOLERANCE_MPS = 1.5;
+const LIMITER_HOLD_MS = 2_500;
+const LIMITER_RELEASE_MS = 1_500;
 const PILEUP_CARS = 2;
 const PILEUP_RADIUS_M = 150;
 const PILEUP_WINDOW_MS = 30_000;
@@ -72,6 +78,8 @@ interface AcEvoGapInputs {
   skip: (row: number) => boolean;
   timeMs: number;
   playerLapFraction: number | null;
+  /** Race time is up: cars stop after the finish all over the track. */
+  raceTimeUp?: boolean;
 }
 
 interface AcEvoGapCar {
@@ -183,6 +191,9 @@ export class AcEvoGapDeriver {
   private readonly onTrack = new Uint8Array(MAX_CARS);
   private readonly lastFastMs = new Float64Array(MAX_CARS).fill(Number.NEGATIVE_INFINITY);
   private readonly stopMs = new Float64Array(MAX_CARS);
+  private readonly heldMps = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private readonly heldSinceMs = new Float64Array(MAX_CARS);
+  private readonly lastLimiterMs = new Float64Array(MAX_CARS).fill(Number.NEGATIVE_INFINITY);
   private readonly stopped = new Uint8Array(MAX_CARS);
   private readonly fractions = new Map<number, number>();
   private readonly playerProfile = new Float64Array(PROFILE_BINS).fill(Number.NaN);
@@ -245,6 +256,8 @@ export class AcEvoGapDeriver {
     this.offTrackBeyond.fill(0);
     this.riskySnapshot = NO_RISKY;
     this.lastFastMs.fill(Number.NEGATIVE_INFINITY);
+    this.heldMps.fill(Number.NaN);
+    this.lastLimiterMs.fill(Number.NEGATIVE_INFINITY);
     this.stopped.fill(0);
     this.onTrack.fill(0);
     this.seen.fill(0);
@@ -329,6 +342,8 @@ export class AcEvoGapDeriver {
       this.onTrack[slot] = 0;
       this.stopped[slot] = 0;
       this.lastFastMs[slot] = Number.NEGATIVE_INFINITY;
+      this.heldMps[slot] = Number.NaN;
+      this.lastLimiterMs[slot] = Number.NEGATIVE_INFINITY;
       this.cutState[slot] = CUT_INSIDE;
       this.offTrackBeyond[slot] = 0;
     }
@@ -383,6 +398,7 @@ export class AcEvoGapDeriver {
     const instant = distance / (dtMs / 1000);
     const known = this.speed[row]!;
     this.speed[row] = Number.isNaN(known) ? instant : known + (instant - known) * SPEED_SMOOTHING;
+    this.trackLimiter(row, timeMs);
     this.stillMs[row] = this.speed[row]! < STOPPED_MPS ? this.stillMs[row]! + dtMs : 0;
     if (this.speed[row]! >= CRASH_FAST_MPS && this.onRacingSurface(x, z, PATH_SURFACE_CELLS)) {
       this.lastFastMs[row] = timeMs;
@@ -390,6 +406,16 @@ export class AcEvoGapDeriver {
       this.lastFastZ[row] = z;
     }
     if (!skipped) this.rasterize(row, this.prevX[row]!, this.prevZ[row]!, x, z, this.prevMs[row]!, timeMs, distance, instant);
+  }
+
+  private trackLimiter(row: number, timeMs: number): void {
+    const speed = this.speed[row]!;
+    if (!(Math.abs(speed - this.heldMps[row]!) <= LIMITER_TOLERANCE_MPS)) {
+      this.heldMps[row] = speed;
+      this.heldSinceMs[row] = timeMs;
+    } else if (speed >= LIMITER_MIN_MPS && speed <= LIMITER_MAX_MPS && timeMs - this.heldSinceMs[row]! >= LIMITER_HOLD_MS) {
+      this.lastLimiterMs[row] = timeMs;
+    }
   }
 
   private resetMotion(row: number, x: number, z: number, timeMs: number, skipped: boolean): void {
@@ -659,10 +685,11 @@ export class AcEvoGapDeriver {
       incident.rows = incident.rows.filter((row) => this.stopped[row] === 1);
       if (incident.fraction === null) incident.fraction = this.incidentFraction(incident.rows, xs, zs);
     }
-    this.incidents = this.incidents.filter((incident) => incident.rows.length > 0 && timeMs - incident.startedAtMs <= INCIDENT_MAX_MS);
+    this.incidents = this.incidents.filter((incident) => !input.raceTimeUp && incident.rows.length > 0 && timeMs - incident.startedAtMs <= INCIDENT_MAX_MS);
     for (let row = 0; row < count; row += 1) {
       if (row === playerRow || this.stopped[row] === 1 || this.moved[row] === 0 || input.skip(row)) continue;
       if (this.speed[row]! >= CRASH_STOP_MPS || timeMs - this.lastFastMs[row]! > CRASH_WINDOW_MS) continue;
+      if (input.raceTimeUp || this.lastFastMs[row]! - this.lastLimiterMs[row]! <= LIMITER_RELEASE_MS) continue;
       const x = xs[row];
       const z = zs[row];
       if (!finite(x) || !finite(z)) continue;

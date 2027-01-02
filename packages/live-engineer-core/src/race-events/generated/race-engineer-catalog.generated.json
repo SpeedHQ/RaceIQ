@@ -3015,12 +3015,16 @@
             "race.competitor.car-index",
             "race.competitor.car-number",
             "race.flag-status",
+            "race.is-timed-race",
             "race.pit-status",
             "timing.best-lap",
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms",
             "timing.lap-fraction",
-            "timing.last-lap"
+            "timing.lap-number",
+            "timing.last-lap",
+            "timing.session-time-left-ms",
+            "timing.total-laps"
           ],
           "readiness": [],
           "optional": [],

@@ -31,6 +31,24 @@ function frame(x: number, z: number, timeMs: number) {
   return { playerRow: 0, carIndexes: null, xs: [PLAYER.x, x], zs: [PLAYER.z, z], skip: () => false, timeMs, playerLapFraction: null };
 }
 
+test.each([[0, 1], [5, 0]])("a car that brakes to a stop after %d s on the pit limiter is %d incidents", (limiterS, incidents) => {
+  const deriver = new AcEvoGapDeriver();
+  const LIMITER_MPS = 16.7;
+  let x = 0;
+  let speed = FAST_MPS;
+  let reading: AcEvoGapReading | null = null;
+  for (let step = 0; step <= 200; step += 1) {
+    const seconds = step * 0.1;
+    if (seconds > 5) speed = limiterS > 0 && seconds <= 5 + limiterS ? LIMITER_MPS : Math.max(0, speed - 0.8);
+    x += speed * 0.1;
+    reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [PLAYER.x, FAST_MPS * seconds + 60, x], zs: [PLAYER.z, 2, 0],
+      skip: () => false, timeMs: seconds * 1000, playerLapFraction: null,
+    });
+  }
+  expect(reading!.incidents).toHaveLength(incidents);
+});
+
 test("a car stopping on track is an incident while the player is stationary", () => {
   expect(scenario(true, 0).incidents).toHaveLength(1);
 });
