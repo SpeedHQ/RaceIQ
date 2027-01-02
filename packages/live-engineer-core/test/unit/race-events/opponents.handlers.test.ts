@@ -620,6 +620,17 @@ const supportedFrameCells = CELLS.flatMap(({ game, event, cell }) => {
   return handler ? [{ game, event, handler }] : [];
 });
 
+test.each(GAP_GAMES.flatMap((game) => ["qualifying", "superpole"].map((type) => [game, type] as const)))("%s calls no gap to another car in %s", (game, type) => {
+  const { handler } = supportedFrameCells.find((cell) => cell.game === game && cell.event === "gap-trend")!;
+  const called = gapTrendScenarios(game).filter(({ emits }) => emits.flat().length > 0);
+  expect(called.length).toBeGreaterThan(0);
+  for (const scenario of called) {
+    const inSession = (sessionType: string) => ({ ...scenario, steps: scenario.steps.map((step) => ({ ...step, values: { ...step.values, "session.session-type": sessionType } })) });
+    expect(emittedVariants(game, handler, inSession("race")).variants).toEqual(scenario.emits);
+    expect(emittedVariants(game, handler, inSession(type)).variants.flat()).toEqual([]);
+  }
+});
+
 describe("opponents area: handlers fire and stay silent on the characterization inputs", () => {
   for (const { game, event, handler } of supportedFrameCells) {
     const scenarios = SCENARIO_BUILDERS[event]!(game);

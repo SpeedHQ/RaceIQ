@@ -1041,16 +1041,22 @@ export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, c
   },
 });
 
+const QUALIFYING_SESSION = /qualif|superpole|shootout/i;
+
+/** Lap times decide the order there, so reaching a car means nothing. */
+const isQualifying = (type: unknown): boolean => typeof type === "string" && QUALIFYING_SESSION.test(type);
+
 export const gapTrendHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
   ids: GateIds<Req, Ready>,
   timing: TimingGate<Req>,
 ) => defineHandler({
   event: "gap-trend", method: "gap trend of the cars directly ahead and behind",
-  requires: ids.requires, readiness: ids.readiness, optional: [],
+  requires: ids.requires, readiness: ids.readiness, optional: ["session.session-type"],
   emits: GAP_TREND_VARIANTS,
   createState: createGapTrendState,
   run({ frame, context, sessionTimeMs }, state, emit) {
-    runGapTrend(timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
+    const sessionType = (frame as { ok(id: "session.session-type"): unknown }).ok("session.session-type");
+    runGapTrend(!isQualifying(sessionType) && timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
   },
 });
 

@@ -1036,7 +1036,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
@@ -1091,7 +1093,9 @@
           "readiness": [
             "motion.speed"
           ],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
@@ -1153,7 +1157,9 @@
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms"
           ],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
@@ -1207,7 +1213,9 @@
           "readiness": [
             "motion.speed"
           ],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
@@ -1261,7 +1269,9 @@
           "readiness": [
             "motion.speed"
           ],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
@@ -1316,7 +1326,9 @@
             "timing.gap.car-ahead",
             "timing.gap.car-behind"
           ],
-          "optional": [],
+          "optional": [
+            "session.session-type"
+          ],
           "variants": {
             "gap-ahead-closing": {
               "status": "supported"
