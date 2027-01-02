@@ -32,7 +32,7 @@ export type LiveEngineerEventPhraseId =
   | `hazard-${"slow" | "stopped"}-ahead.${"ahead" | TrackSide}`
   | `hazard-stopped-ahead.${"blocked" | `${"gap" | "many-gap"}.${TrackSide}`}`
   | `incident-${"crash" | "pileup"}${IncidentTrackSuffix}`
-  | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
+  | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered" | "unnamed"}.${"medium" | "high"}`
   | "multiclass-traffic.behind"
   | "multiclass-traffic.faster-behind"
   | "incident-limit-near"
@@ -293,31 +293,60 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
 }
 const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)(?:-explicit)?$/;
 const REPEAT_GAP_KEY = /^gap-(ahead|behind)-still-(closing|growing)$/;
-const gapRateSpeech = (key: GapEventKey, payload: EventPayload, gapWords: string | undefined, locale: CalloutLocale): string | undefined => {
+const gapRateWords = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
   if (key.startsWith("gap-behind-")) return undefined;
   const perLap = finiteNumber(payload.closingSPerLap);
   const gap = finiteNumber(payload.gapSeconds);
-  const rate = perLap !== undefined && perLap !== 0 && (gap === undefined || Math.abs(perLap) < gap)
+  return perLap !== undefined && perLap !== 0 && (gap === undefined || Math.abs(perLap) < gap)
     ? gapDurationSpeech(Math.abs(perLap), locale)
-    : null;
-  if (!rate) return undefined;
-  const driverGaining = key.startsWith("gap-ahead-") === /-closing(?:-explicit)?$/.test(key);
-  return driverGaining ? locale.gapRate.gaining(rate, gapWords) : locale.gapRate.losing(rate, gapWords);
+    : undefined;
 };
+const gapRateSpeech = (key: GapEventKey, payload: EventPayload, gapWords: string | undefined, locale: CalloutLocale): string | undefined => {
+  const rate = gapRateWords(key, payload, locale);
+  if (!rate) return undefined;
+  return gapTrendKey(key) === "closingAhead" ? locale.gapRate.gaining(rate, gapWords) : locale.gapRate.losing(rate, gapWords);
+};
+const gapTrendKey = (key: GapEventKey): "closingAhead" | "growingAhead" | "closingBehind" | "growingBehind" =>
+  `${/-growing(?:-explicit)?$/.test(key) ? "growing" : "closing"}${key.startsWith("gap-ahead-") ? "Ahead" : "Behind"}`;
+const fillLine = (template: string, values: Readonly<Record<string, string>>): string => {
+  const line = template.replace(/\{(\w+)\}/g, (_match, id: string) => values[id] ?? "");
+  return line.charAt(0).toUpperCase() + line.slice(1);
+};
+const boardText = (value: unknown): string | undefined => typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+const boardCarWords = (payload: EventPayload, { gapNamed }: CalloutLocale): string | undefined => {
+  const number = boardText(payload.boardNumber);
+  return boardText(payload.boardName) ?? (number && gapNamed.carNumbered.replace("{number}", number));
+};
+function namedGapLine(key: GapEventKey, payload: EventPayload, gap: string | undefined, locale: CalloutLocale): string | undefined {
+  const name = boardCarWords(payload, locale);
+  if (!name || !gap) return undefined;
+  const { gapNamed } = locale;
+  const trend = gapTrendKey(key);
+  if (REPEAT_GAP_KEY.test(key)) return fillLine(trend.endsWith("Ahead") ? gapNamed.nowAhead : gapNamed.nowBehind, { name, gap });
+  const rate = gapRateWords(key, payload, locale);
+  if (!rate) return fillLine(gapNamed[trend], { name, gap });
+  return fillLine(trend === "closingAhead" ? gapNamed.gaining : gapNamed.losing, { name, gap, rate });
+}
 const gapLines = (key: GapEventKey, line: CalloutLocale["gaps"][GapEventKey], gap: string | undefined, rate: string | undefined): Variants => {
   if (rate) return [rate];
   if (!gap) return line.generic;
   return CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic];
 };
+const gapRiskLevel = (key: GapEventKey, payload: EventPayload): "high" | "medium" | undefined => {
+  const isLeavingAhead = gapTrendKey(key) === "growingAhead";
+  if (isLeavingAhead || !RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return undefined;
+  return payload.riskLevel === "high" ? "high" : "medium";
+};
 const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const line = locale.gaps[key];
   const gap = gapSpeech(payload, locale);
   const detail = gap ? "with-gap" : "generic";
-  if (gap && REPEAT_GAP_KEY.test(key)) return speech(`${key}.${detail}`, [locale.gapRepeat(gap)]);
+  const named = namedGapLine(key, payload, gap, locale);
+  if (gap && REPEAT_GAP_KEY.test(key)) return speech(`${key}.${detail}`, [named ?? locale.gapRepeat(gap)]);
   const rate = gapRateSpeech(key, payload, gap ?? undefined, locale);
-  const variants = gapLines(key, line, gap, rate);
-  if (!RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return speech(`${key}.${detail}`, variants);
-  const level = payload.riskLevel === "high" ? "high" : "medium";
+  const variants = named ? [named] : gapLines(key, line, gap, rate);
+  const level = gapRiskLevel(key, payload);
+  if (!level) return speech(`${key}.${detail}`, variants);
   return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level]}`));
 };
 function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
@@ -357,11 +386,15 @@ const incidentVariants = (kind: "crash" | "pileup"): EventVariants => (payload, 
 };
 const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale) => {
   const side = ahead ? "ahead" : "behind";
-  const name = typeof payload.driverName === "string" ? payload.driverName.trim() : "";
   const level = payload.level === "high" ? "high" : "medium";
-  if (name) return speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, level));
-  const number = typeof payload.carNumber === "string" || typeof payload.carNumber === "number" ? String(payload.carNumber).trim() : "";
-  return speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, level));
+  const named = (name: string) => speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, level));
+  const numbered = (number: string) => speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number, ahead, level));
+  const readsBoard = payload.boardName !== undefined;
+  const name = boardText(readsBoard ? payload.boardName : payload.driverName);
+  if (name) return named(name);
+  if (!readsBoard) return numbered(boardText(typeof payload.carNumber === "number" ? String(payload.carNumber) : payload.carNumber) ?? String(payload.carId));
+  const number = boardText(payload.boardNumber);
+  return number ? numbered(number) : speech(`risky-driver-${side}.unnamed.${level}`, [locale.riskyDriver.unnamed[level][side]]);
 };
 const HAZARD_ACROSS_COVERAGE = 0.5;
 const cautionLine = (where: string, distance?: string): string => (distance ? `${where}, ${distance}.` : `${where}.`);

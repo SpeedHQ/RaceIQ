@@ -232,20 +232,20 @@ describe("Source-backed strategy boundaries", () => {
     expect(strategy.consume({ ...deficit, "fuel.remaining-volume": 62 })).toEqual([]);
     expect(strategy.consume({ ...deficit, "fuel.remaining-volume": 65 })).toMatchObject([{ eventKey: "fuel-to-finish", payload: { reserveLaps: 0.5 } }]);
     strategy.reset();
-    expect(strategy.consume(deficit)).toEqual([]);
+    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-save-required" }]);
     expect(strategy.consume(deficit)).toEqual([]);
   });
 
-  test("pit, caution, non-race and end states rebaseline strategy instead of delayed advice", () => {
+  test("pit, caution, non-race and end states hold fuel advice until the race runs", () => {
     const strategy = detector(triggerStrategy, "acc", accRace);
     strategy.consume();
     const deficit = { "fuel.remaining-volume": 30 };
     expect(strategy.consume({ ...deficit, "race.pit-status": "pit_lane" })).toEqual([]);
-    expect(strategy.consume(deficit)).toEqual([]);
+    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-save-required" }]);
     expect(strategy.consume({ ...deficit, "race.flag-status": "yellow" })).toEqual([]);
     expect(strategy.consume()).toEqual([]);
     expect(strategy.consume({ ...deficit, "session.session-state": 6 })).toEqual([]);
-    expect(strategy.consume(deficit)).toEqual([]);
+    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-save-required" }]);
     expect(strategy.consume({ ...deficit, "session.session-type": "practice" })).toEqual([]);
     expect(strategy.consume()).toEqual([]);
   });

@@ -11,6 +11,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { Deferred, Effect, Fiber } from "effect";
 import { isRaceSession } from "../race-session";
 import { LapCountTracker } from "./lap-count";
+import type { SpokenBoard } from "./board-drivers";
 import { READ_EXPIRES_MS, ScreenStandingsTracker } from "./tracker";
 import { TireTracker } from "./tire";
 import { validateScreenRead, type TelemetryGaps } from "./validate";
@@ -242,6 +243,12 @@ export class LiveScreenStandings {
 
   get standings(): ScreenStandings | null {
     return this.refreshGate() ? this.tracker.standings(this.deps.now()) : null;
+  }
+
+  /** What the Race Engineer may call other cars by. Null while RaceIQ does not read the board. */
+  get spokenBoard(): SpokenBoard | null {
+    if (!this.refreshGate() || !this.packet?.gameId) return null;
+    return { standings: this.tracker.standings(this.deps.now()), sayDriversBy: this.settings?.[this.packet.gameId].sayDriversBy ?? "name" };
   }
 
   get totalLaps(): number | null {

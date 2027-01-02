@@ -54,6 +54,8 @@ export const DAMAGE_LINE_COMPONENTS = [
 ] as const;
 export type DamageLineComponent = (typeof DAMAGE_LINE_COMPONENTS)[number];
 
+type NamedGapLine = "closingAhead" | "growingAhead" | "closingBehind" | "growingBehind" | "gaining" | "losing" | "nowAhead" | "nowBehind";
+
 export interface GapLine {
   withGap(gap: string): string;
   generic: readonly [string, string];
@@ -128,6 +130,8 @@ export interface CalloutLocale {
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
   gapRate: { gaining(rate: string, gap?: string): string; losing(rate: string, gap?: string): string };
   gapRepeat(gap: string): string;
+  /** Templates with {name}, {gap}, {rate} or {number}, for a car whose driver or number the board shows. */
+  gapNamed: Readonly<Record<NamedGapLine | "carNumbered", string>>;
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
   nextCarGap(gap: string): string;
@@ -140,7 +144,7 @@ export interface CalloutLocale {
   standingsPenalty: Record<StandingsPenaltyRole, { time(amount: string): Variants; driveThrough: Variants; generic: Variants }>;
   paceLineup: { single(row: string): Variants; left(row: string): Variants; right(row: string): Variants };
   gapRisk: Readonly<Record<RiskyLevel, string>>;
-  riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
+  riskyDriver: { unnamed: Readonly<Record<RiskyLevel, Readonly<Record<"ahead" | "behind", string>>>>; named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {
     caution: SideLines & { ahead: string };
     metres: Readonly<Record<50 | 100 | 200 | 300 | 400 | 500, string>>;

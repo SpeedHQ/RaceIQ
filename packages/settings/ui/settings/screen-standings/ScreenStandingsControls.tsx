@@ -2,9 +2,10 @@ import { useSaveSettings, type ScreenStandingsSettingsUpdate } from "@raceiq/cli
 import { m } from "@raceiq/client-platform/messages";
 import { getLocale } from "@raceiq/client-platform/runtime";
 import { Button } from "@raceiq/client-ui/button";
+import { NativeSelect } from "@raceiq/client-ui/native-select";
 import { SettingRow } from "@raceiq/client-ui/setting-row";
 import { Switch } from "@raceiq/client-ui/switch";
-import type { ScreenCar, ScreenPenalty, ScreenStandings, ScreenStandingsGame } from "@raceiq/shared/telemetry/live/screen-standings";
+import type { ScreenCar, ScreenPenalty, ScreenStandings, ScreenStandingsGame, ScreenStandingsGameSettings } from "@raceiq/shared/telemetry/live/screen-standings";
 import { stateText } from "./state-text";
 import { useBoardEdit } from "./useBoardEdit";
 import { useScreenStandings } from "./useScreenStandings";
@@ -55,6 +56,29 @@ function EditActions({ edit }: { edit: BoardEdit }) {
     : <Button className="!rounded-full" disabled={edit.active === "waiting"} onClick={edit.start}>{m.settings_standings_edit_window()}</Button>;
 }
 
+function SayDriversByRow({ gameId, settings, settingsLoaded, saveSettings }: {
+  gameId: ScreenStandingsGame;
+  settings: ScreenStandingsGameSettings;
+  settingsLoaded: boolean;
+  saveSettings: ReturnType<typeof useSaveSettings>;
+}) {
+  if (gameId !== "ac-evo" || !settings.enabled) return null;
+  const id = `screen-standings-${gameId}-say-by`;
+  return (
+    <SettingRow id={id} label={m.settings_standings_say_by_label()} help={m.settings_standings_say_by_help()}>
+      <NativeSelect
+        id={id}
+        value={settings.sayDriversBy ?? "name"}
+        disabled={!settingsLoaded || saveSettings.isPending}
+        onChange={(event) => saveSettings.mutate({ screenStandings: { "ac-evo": { sayDriversBy: event.target.value === "number" ? "number" : "name" } } })}
+      >
+        <option value="name">{m.settings_standings_say_by_name()}</option>
+        <option value="number">{m.settings_standings_say_by_number()}</option>
+      </NativeSelect>
+    </SettingRow>
+  );
+}
+
 export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenStandingsGame; gameName: string }) {
   const { settings, settingsLoaded, state, status } = useScreenStandings(gameId, STATUS_INTERVAL_MS);
   const saveSettings = useSaveSettings();
@@ -82,6 +106,7 @@ export function ScreenStandingsControls({ gameId, gameName }: { gameId: ScreenSt
           onCheckedChange={setEnabled}
         />
       </SettingRow>
+      <SayDriversByRow gameId={gameId} settings={settings} settingsLoaded={settingsLoaded} saveSettings={saveSettings} />
       <p role="status" className={text ? "text-app-detail text-app-text" : "sr-only"}>{text}</p>
       {settings.enabled && status.isError && <ErrorText>{m.settings_standings_status_error()}</ErrorText>}
       {saveSettings.isError && <ErrorText>{m.settings_standings_save_error()}</ErrorText>}

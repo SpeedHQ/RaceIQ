@@ -147,6 +147,9 @@ export function riskyDriverReason(car: Pick<LiveRiskyCar, "incidentCount" | "tra
   return "track-cuts";
 }
 
+/** How the Race Engineer refers to a car that the standings board on screen shows. */
+export type BoardDriver = { name: string } | { number: string };
+
 export interface LiveGapTrendData {
   version: 1;
   state: "live" | "waiting";
@@ -167,4 +170,6 @@ export interface LiveGapTrendData {
   /** Player's own laps; delta fields are null. Null when the source has no lap timing. */
   playerPace: LiveLapPace | null;
   fastestLap: LiveFastestLap | null;
+  /** Absent unless RaceIQ reads the standings from the screen; null for a car the board does not clearly show. */
+  boardDrivers?: Readonly<Record<"ahead" | "behind", BoardDriver | null>>;
 }

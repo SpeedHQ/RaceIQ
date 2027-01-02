@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { withBoardDrivers } from "../../../live-strategy/screen-standings/board-drivers";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { extractRaceSource } from "@raceiq/backend-core/race-results/source";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
@@ -68,8 +70,8 @@ describe("Forza board", () => {
     expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
       gameId: "fm-2023", playerPosition: 9, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
-        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
+        { position: 8, name: "Fast Fox", carNumber: null, side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
+        { position: 10, name: "Slow Snail", carNumber: null, side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
       ],
     });
   });
@@ -585,5 +587,32 @@ describe("a check at once", () => {
     const off = board("fm-2023", 9, { ...ON, "fm-2023": { enabled: false, region: REGION } }).live;
     off.questionAsked();
     expect(await isDone(off.questionRead())).toBe(true);
+  });
+});
+
+describe("names for the Race Engineer", () => {
+  const trend = (ahead: number | null, behind: number | null) => ({
+    ahead: ahead === null ? null : { gapS: ahead }, behind: behind === null ? null : { gapS: behind },
+  }) as unknown as LiveGapTrendData;
+  const spoken = (rows: ScreenRow[], gaps: [number | null, number | null], settings = ON) => {
+    const { live, feed } = board("ac-evo", 4, settings);
+    feed(rows, rows);
+    return live.spokenBoard && withBoardDrivers(trend(...gaps), live.spokenBoard).boardDrivers;
+  };
+  const byNumber: ScreenStandingsSettings = { ...ON, "ac-evo": { enabled: true, region: REGION, sayDriversBy: "number" } };
+
+  test("gives the name or the number of the car at the same gap", () => {
+    expect(spoken(acEvo(), [0.4, 9.9])).toEqual({ ahead: { name: "Alex Example" }, behind: { name: "Sam Sample" } });
+    expect(spoken(acEvo(), [0.4, 9.9], byNumber)).toEqual({ ahead: { number: "11" }, behind: { number: "21" } });
+  });
+
+  test("names nobody when no gap matches, two cars are as close, or cars share a number", () => {
+    expect(spoken(acEvo(), [3, null])).toEqual({ ahead: null, behind: null });
+    expect(spoken(acEvo({ 4: { gap: "+10.4" } }), [0.4, 10.2])).toEqual({ ahead: { name: "Alex Example" }, behind: null });
+    expect(spoken(acEvo({ 4: { carNumber: "21" } }), [0.4, 10.1], byNumber)).toEqual({ ahead: { number: "11" }, behind: null });
+  });
+
+  test("stays out of the way while the board is not read", () => {
+    expect(spoken(acEvo(), [0.4, 9.9], { ...ON, "ac-evo": { enabled: false, region: REGION } })).toBeNull();
   });
 });

@@ -26,6 +26,8 @@ To move the box later, select **Edit window**. **Cancel** closes the box and kee
 
 The same setting is in **Settings** → **Games**, under your game. On the **Live** page, a green dot on **OCR** means that RaceIQ is reading the board. An orange dot means that it needs your help: select **OCR** to see why.
 
+In AC Evo, **Say drivers by** sets how the Race Engineer refers to the cars around you: by **Name** or by **Car number**. If he cannot tell which car on the board it is, he gives no name or number.
+
 You can also use the keyboard: the arrow keys move the box, Shift with the arrow keys resizes it, Tab switches to the next box, Enter saves and Esc cancels. **Reset** returns the box to the usual place for your game.
 
 If you open the box from RaceIQ in a browser, Windows may leave the game behind the browser. Switch to the game, then select the box once before you use the keyboard.

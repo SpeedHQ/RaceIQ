@@ -177,7 +177,7 @@ export const en: CalloutLocale = {
   fuel: {
     low: { generic: ["Fuel is low.", "Fuel is getting low.", "Fuel is low, watch it."], withLaps: (laps) => [`Fuel is low, ${laps} left.`, `Fuel is getting low, ${laps} left.`] },
     critical: { generic: ["Fuel is critical.", "Fuel critical.", "Fuel is critical."], withLaps: (laps) => [`Fuel is critical, ${laps} left.`, `Fuel critical, ${laps} left.`] },
-    save: (shortfall) => present(shortfall ? `At this consumption you're ${shortfall} short on fuel.` : undefined, "At this consumption, you'll need more fuel to finish.", "You need to save fuel to make the finish."),
+    save: (shortfall) => present(shortfall ? `At this consumption you're ${shortfall} short on fuel. Save fuel or pit.` : undefined, "At this consumption, you'll need more fuel to finish.", "You need to save fuel to make the finish."),
     toFinish: (spare) => present(spare ? `You have enough fuel to finish, ${spare} spare.` : undefined, "You now have enough fuel to finish at this consumption.", "Fuel is good to the finish."),
   },
   plan: {
@@ -201,6 +201,17 @@ export const en: CalloutLocale = {
     losing: (rate, gap) => gap ? `Losing ${rate} to the car ahead, ${gap} gap.` : `Losing ${rate} to the car ahead.`,
   },
   gapRepeat: (gap) => `Now ${gap} gap.`,
+  gapNamed: {
+    closingAhead: "You're closing on {name}, {gap} gap.",
+    growingAhead: "{name} ahead is pulling away, {gap} gap.",
+    closingBehind: "{name} behind is closing, {gap} gap.",
+    growingBehind: "You're pulling away, {gap} to {name}.",
+    gaining: "Gaining {rate} on {name}, {gap} gap.",
+    losing: "Losing {rate} to {name}, {gap} gap.",
+    nowAhead: "{name} ahead, {gap}.",
+    nowBehind: "{name} behind, {gap}.",
+    carNumbered: "car {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("You're closing on the car ahead, {gap} gap.", "You're closing the gap to the car ahead.", "Closing on the car ahead."),
     "gap-ahead-growing": gapLine("The car ahead is pulling away, {gap} gap.", "The car ahead is pulling away.", "Car ahead is getting away."),
@@ -256,6 +267,10 @@ export const en: CalloutLocale = {
   riskyDriver: {
     named: (name, ahead, level) => [`${level === "high" ? "Red risk" : "Orange risk"}, ${name} ${ahead ? "ahead" : "behind"}.`],
     numbered: (number, ahead, level) => [`${level === "high" ? "Red risk" : "Orange risk"}, car ${number} ${ahead ? "ahead" : "behind"}.`],
+    unnamed: {
+      medium: { ahead: "Orange risk ahead.", behind: "Orange risk behind." },
+      high: { ahead: "Red risk ahead.", behind: "Red risk behind." },
+    },
   },
   hazards: {
     caution: { ahead: "Caution ahead", left: "Caution left side", centre: "Caution in the middle", right: "Caution right side" },
@@ -277,7 +292,7 @@ export const en: CalloutLocale = {
     green: ["Green flag.", "We're green."],
     yellow: ["Yellow flag."],
     red: ["Red flag."],
-    white: ["White flag.", "White flag, slow car ahead.", "Slow car ahead, white flag."],
+    white: ["White flag."],
     checkered: ["Checkered flag."],
     penalty: ["Penalty flag shown.", "Penalty flag."],
     black_white: ["Black and white flag. That's a warning, keep it clean.", "Black and white flag, you've been warned. Watch the track limits.", "Warning flag, black and white. Clean it up."],

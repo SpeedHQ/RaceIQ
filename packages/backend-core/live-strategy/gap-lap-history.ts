@@ -18,7 +18,7 @@ const CROSSINGS_KEPT = 10;
 const SAMPLE_INTERVAL_MS = 500;
 const MAX_GAP_S = 1800;
 /** The board and the telemetry show the same car when their gaps are this close. */
-const SAME_CAR_S = 0.5;
+export const SAME_CAR_S = 0.5;
 const PIT_CLASSIFICATIONS: Partial<Record<LapClassification, true>> = { out_lap: true, in_lap: true, pit_lap: true };
 
 type NativeValues = Readonly<Record<string, unknown>>;

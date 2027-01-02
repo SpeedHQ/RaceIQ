@@ -17,6 +17,7 @@ import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/typ
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SuspensionIdleTracker, type SuspensionIdlePacket } from "@raceiq/shared/telemetry/suspension-idle";
 import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
+import { withBoardDrivers } from "../live-strategy/screen-standings/board-drivers";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { GapLapHistory } from "../live-strategy/gap-lap-history";
@@ -1697,6 +1698,8 @@ export class LiveTelemetryPipeline {
       this._latestGapTrend = this._gapTrend.feedScreen(screenGapsOf(this._screenStandings.standings), semanticFrameTimeMs(projection.semanticFrame), packet.LastLap);
     } else return null;
     this._screenStandings?.observeGaps(this._latestGapTrend);
+    const board = this._screenStandings?.spokenBoard;
+    if (board && this._latestGapTrend) this._latestGapTrend = withBoardDrivers(this._latestGapTrend, board);
     return this._latestGapTrend;
   }
 

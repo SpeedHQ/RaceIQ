@@ -21,9 +21,11 @@ const ScreenStandingsGameSettingsSchema = z.object({
   lapRegion: NormalizedRectSchema.optional(),
   /** Forza's tire letter, with the same rule. */
   tireRegion: NormalizedRectSchema.optional(),
+  /** How the Race Engineer refers to other cars in AC Evo, by name when absent; Forza's board shows no car numbers. */
+  sayDriversBy: z.enum(["name", "number"]).optional(),
 });
 export type ScreenStandingsGameSettings = z.infer<typeof ScreenStandingsGameSettingsSchema>;
-export type ScreenStandingsRegions = Omit<ScreenStandingsGameSettings, "enabled">;
+export type ScreenStandingsRegions = Omit<ScreenStandingsGameSettings, "enabled" | "sayDriversBy">;
 
 export type ScreenStandingsSettings = Record<ScreenStandingsGame, ScreenStandingsGameSettings>;
 export const DEFAULT_SCREEN_STANDINGS_SETTINGS: ScreenStandingsSettings = {
@@ -145,6 +147,8 @@ export interface ScreenReading {
 export interface ScreenCar {
   position: number;
   name: string | null;
+  /** Null for Forza, whose board does not show it, and when two cars share a number. */
+  carNumber: string | null;
   /** On track for AC Evo, in the race for Forza. */
   side: "ahead" | "behind";
   /** Always >= 0; null when the board shows no readable gap. */

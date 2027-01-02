@@ -650,7 +650,7 @@
     },
     {
       "segmentId": "race-engineer.white-flag",
-      "spokenText": "White flag, slow car ahead.",
+      "spokenText": "White flag.",
       "role": "fixed"
     },
     {

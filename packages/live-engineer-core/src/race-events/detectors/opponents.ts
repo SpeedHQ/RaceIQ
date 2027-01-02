@@ -116,10 +116,17 @@ const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null
   return sample;
 };
 
+/** Empty while RaceIQ does not read the standings from the screen. */
+const boardDriverOf = (boardDrivers: LiveGapTrendData["boardDrivers"], side: GapSide): { boardName?: string | null; boardNumber?: string | null } => {
+  if (!boardDrivers) return {};
+  const driver = boardDrivers[side];
+  return { boardName: driver && "name" in driver ? driver.name : null, boardNumber: driver && "number" in driver ? driver.number : null };
+};
+
 const announceSide = (
   side: GapSide,
   neighbour: Neighbour,
-  riskyCars: LiveGapTrendData["riskyCars"],
+  { riskyCars, boardDrivers }: LiveGapTrendData,
   now: number,
   evidence: readonly TelemetryVariableId[],
   state: GapTrendState,
@@ -140,7 +147,7 @@ const announceSide = (
   const risky = found && isCalloutRiskLevel(found.level) && neighbour.gapS <= MAX_RISK_CALLOUT_GAP_S ? { ...found, level: found.level } : undefined;
   emit(
     GAP_VARIANTS[side][stage][trend],
-    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null },
+    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null, ...boardDriverOf(boardDrivers, side) },
     evidence,
     `${side}:${neighbour.carId ?? "unknown"}`,
   );
@@ -162,7 +169,7 @@ function runGapTrend(
   for (const side of GAP_SIDES) {
     const neighbour = gapTrend[side];
     if (!neighbour) continue;
-    if (isAnnounceable(side, neighbour)) announceSide(side, neighbour, gapTrend.riskyCars, now, evidence, state, emit);
+    if (isAnnounceable(side, neighbour)) announceSide(side, neighbour, gapTrend, now, evidence, state, emit);
     else trackedSample(state, side, neighbour.carId, now);
   }
 }
@@ -1120,7 +1127,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
       const neighbour = gapTrend[side];
       if (!neighbour || neighbour.carId === null || neighbour.gapS > RISKY_DRIVER_GAP_S) continue;
       const risky = gapTrend.riskyCars.find((car) => car.carId === neighbour.carId);
-      if (!risky || !isCalloutRiskLevel(risky.level)) continue;
+      if (!risky || !isCalloutRiskLevel(risky.level) || (side === "ahead" && trendFromRates(neighbour.closingSPerS, neighbour.closingSPerLap) === "growing")) continue;
       near.add(risky.carId);
       const car = state.cars.get(risky.carId) ?? { inside: false, lastAt: Number.NEGATIVE_INFINITY };
       state.cars.set(risky.carId, car);
@@ -1128,7 +1135,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
       car.inside = true;
       if (sessionTimeMs - car.lastAt < RISKY_DRIVER_REPEAT_MS) continue;
       car.lastAt = sessionTimeMs;
-      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber, reason: riskyDriverReason(risky), level: risky.level }, ["motion.speed"]);
+      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber, reason: riskyDriverReason(risky), level: risky.level, ...boardDriverOf(gapTrend.boardDrivers, side) }, ["motion.speed"]);
     }
     for (const [carId, car] of state.cars) if (!near.has(carId)) car.inside = false;
   },

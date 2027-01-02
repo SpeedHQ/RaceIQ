@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
 import { composeRadioMessage, renderRaceEngineerEvent, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderSpotter, urgentPhrases, type LiveEngineerPhraseId } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { CALLOUT_LOCALES } from "../../src/callout-locales";
 import type { GapEventKey } from "../../src/callout-locales/types";
 import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
@@ -286,6 +287,39 @@ test("gap callouts append the neighbour's risk context", () => {
   expect(standalone?.phraseId).toBe(phrase("risky-driver-behind.named.high"));
   expect(standalone?.text).toBe("Red risk, Ann behind.");
   expect(render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "medium" })?.text).toBe("Orange risk, Ann behind.");
+});
+
+test("gap callouts leave out the risk of a car that pulls away ahead", () => {
+  for (const key of ["gap-ahead-growing", "gap-ahead-still-growing", "gap-ahead-reversed-growing"] as const) {
+    expect(render(key, { gapSeconds: 3.2, riskReason: "incidents", riskLevel: "high" })?.text).not.toContain("risk");
+  }
+});
+
+test("callouts use the name or number from the standings board, never the lobby number", () => {
+  const risk = { carId: "7", driverName: null, carNumber: "7", reason: "incidents", level: "medium" };
+  const text = (key: Parameters<typeof render>[0], payload: NonNullable<Parameters<typeof render>[1]>) => render(key, payload)?.text;
+  expect(text("risky-driver-ahead", { ...risk, boardName: "Murphy", boardNumber: null })).toBe("Orange risk, Murphy ahead.");
+  expect(text("risky-driver-ahead", { ...risk, boardName: null, boardNumber: "21" })).toContain("21");
+  expect(text("risky-driver-ahead", { ...risk, boardName: null, boardNumber: null })).toBe("Orange risk ahead.");
+  expect(text("risky-driver-ahead", risk)).toContain("7");
+  const gap = { gapSeconds: 1.2, boardName: "Murphy", boardNumber: null };
+  expect(text("gap-ahead-closing", gap)).toMatch(/^You're closing on Murphy, .+ gap\.$/);
+  expect(text("gap-ahead-still-closing", gap)).toMatch(/^Murphy ahead, .+\.$/);
+  expect(text("gap-ahead-closing", { ...gap, closingSPerLap: 0.3 })).toMatch(/^Gaining .+ on Murphy, .+ gap\.$/);
+  expect(text("gap-behind-closing", { ...gap, boardName: null, boardNumber: "21" })).toMatch(/^Car 21 behind is closing/);
+  expect(text("gap-ahead-growing", { ...gap, boardName: null })).not.toContain("null");
+});
+
+test("every voice language names the driver in gap callouts", () => {
+  for (const locale of Object.values(CALLOUT_LOCALES)) {
+    const { carNumbered, ...lines } = locale.gapNamed;
+    expect(carNumbered).toContain("{number}");
+    for (const [id, line] of Object.entries(lines)) {
+      expect(line).toContain("{name}");
+      expect(line).toContain("{gap}");
+      expect(line.includes("{rate}")).toBe(id === "gaining" || id === "losing");
+    }
+  }
 });
 
 test("conversation-context gap keys render pronoun lines, explicit lines when context-free, and battle-ahead", () => {

@@ -84,6 +84,18 @@ test("turning reading on with a saved board area starts no edit", async () => {
   expect(calls.some(({ path }) => path === `${API}/edit`)).toBe(false);
 });
 
+test("AC Evo lets the driver choose how others are named, and Forza does not", async () => {
+  const on = { enabled: true, region: REGION };
+  const { user, calls, unmount } = openControls("ac-evo", {}, { "ac-evo": on });
+  const select = screen.getByRole("combobox") as HTMLSelectElement;
+  expect(select.value).toBe("name");
+  await user.selectOptions(select, "number");
+  await waitFor(() => expect(calls.find(({ method }) => method === "PUT")?.body).toEqual({ screenStandings: { "ac-evo": { sayDriversBy: "number" } } }));
+  unmount();
+  openControls("fm-2023", {}, { "fm-2023": on });
+  expect(screen.queryByRole("combobox")).toBeNull();
+});
+
 test("the switch sends only its own change, and the page keeps every saved board area", async () => {
   const chosen = { "fm-2023": { enabled: false, region: REGION }, "ac-evo": { enabled: true, region: NEW_REGION } };
   const { user, calls, toggle, queryClient } = openControls("fm-2023", {}, chosen, { "GET /api/settings": () => Response.json({}, { status: 500 }) });

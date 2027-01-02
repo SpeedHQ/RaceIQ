@@ -486,6 +486,10 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
     steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 5), near(3_000, "ahead", 2), near(100_000, "ahead", 5), near(110_000, "ahead", 2), near(120_000, "ahead", 5), near(121_000, "ahead", 2)],
     emits: [["risky-driver-ahead"], [], [], [], [], [], ["risky-driver-ahead"]],
   }, {
+    name: "silent for a risky car that pulls away ahead, until it stops doing so",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, -0.1), riskyCars: [riskyCar("6", 2)] })), near(2_000, "ahead", 2)],
+    emits: [[], ["risky-driver-ahead"]],
+  }, {
     name: "silent below 20 m/s", steps: [near(1_000, "ahead", 2, 2, { "motion.speed": 19.99 })], emits: [[]],
   }, {
     name: "silent without a gap trend", steps: [gapStep(game, 1_000, null)], emits: [[]],

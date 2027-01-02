@@ -721,7 +721,9 @@
             "race.flag-status",
             "race.pit-status"
           ],
-          "optional": [],
+          "optional": [
+            "timing.lap-fraction"
+          ],
           "variants": {
             "fuel-save-required": {
               "status": "supported"

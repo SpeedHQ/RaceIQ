@@ -166,7 +166,7 @@ export const nl: CalloutLocale = {
   fuel: {
     low: { generic: ["De brandstof is laag.", "De brandstof raakt op.", "Brandstof laag, hou het in de gaten."], withLaps: (laps) => [`Brandstof laag, nog ${laps}.`, `De brandstof raakt op, nog ${laps}.`] },
     critical: { generic: ["De brandstof is kritiek.", "Brandstof kritiek.", "De brandstof is kritiek."], withLaps: (laps) => [`Brandstof kritiek, nog ${laps}.`, `De brandstof is kritiek, nog ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `Bij dit verbruik kom je ${shortfall} aan brandstof tekort.` : undefined, "Bij dit verbruik heb je meer brandstof nodig om te finishen.", "Je moet brandstof besparen om de finish te halen."),
+    save: (shortfall) => present(shortfall ? `Bij dit verbruik kom je ${shortfall} aan brandstof tekort. Spaar brandstof of kom naar de pits.` : undefined, "Bij dit verbruik heb je meer brandstof nodig om te finishen.", "Je moet brandstof besparen om de finish te halen."),
     toFinish: (spare) => present(spare ? `Je hebt genoeg brandstof om te finishen, ${spare} over.` : undefined, "Je hebt nu genoeg brandstof om te finishen bij dit verbruik.", "Brandstof is goed tot de finish."),
   },
   plan: {
@@ -190,6 +190,17 @@ export const nl: CalloutLocale = {
     losing: (rate, gap) => gap ? `Je verliest ${rate} op je voorganger, gat ${gap}.` : `Je verliest ${rate} op je voorganger.`,
   },
   gapRepeat: (gap) => `Nu ${gap} gat.`,
+  gapNamed: {
+    closingAhead: "Je komt dichter bij {name}, gat van {gap}.",
+    growingAhead: "{name} voor je loopt weg, gat van {gap}.",
+    closingBehind: "{name} achter je komt dichterbij, gat van {gap}.",
+    growingBehind: "Je loopt weg, {gap} op {name}.",
+    gaining: "Je pakt {rate} op {name}, gat van {gap}.",
+    losing: "Je verliest {rate} op {name}, gat van {gap}.",
+    nowAhead: "{name} voor je, {gap}.",
+    nowBehind: "{name} achter je, {gap}.",
+    carNumbered: "auto {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Je komt dichter bij de auto voor je, op {gap}.", "Je verkleint het gat naar de auto voor je.", "Je komt dichter bij de auto voor je."),
     "gap-ahead-growing": gapLine("De auto voor je rijdt weg, op {gap}.", "De auto voor je rijdt weg.", "De auto voor je loopt uit."),
@@ -248,6 +259,10 @@ export const nl: CalloutLocale = {
     numbered: (number, ahead, level) => level === "high"
       ? [`Rood risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`]
       : [`Oranje risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`],
+    unnamed: {
+      medium: { ahead: "Oranje risico voor je.", behind: "Oranje risico achter je." },
+      high: { ahead: "Rood risico voor je.", behind: "Rood risico achter je." },
+    },
   },
   hazards: {
     caution: { ahead: "Pas op voor je", left: "Pas op links", centre: "Pas op midden", right: "Pas op rechts" },
@@ -269,7 +284,7 @@ export const nl: CalloutLocale = {
     green: ["Groene vlag.", "We zijn groen."],
     yellow: ["Gele vlag."],
     red: ["Rode vlag."],
-    white: ["Witte vlag.", "Witte vlag, langzame auto voor je.", "Langzame auto voor je, witte vlag."],
+    white: ["Witte vlag."],
     checkered: ["Geblokte vlag."],
     penalty: ["Strafvlag getoond.", "Strafvlag."],
     black_white: ["Zwart-witte vlag. Dat is een waarschuwing, rij schoon.", "Zwart-witte vlag, je bent gewaarschuwd. Let op de baanlimieten.", "Waarschuwingsvlag, zwart en wit. Rij schoner."],

@@ -472,9 +472,9 @@ describe("fuel to finish: fuel-save-required and fuel-to-finish", () => {
       expect(d.consume(input(10))).toEqual([finish(10)]);
       expect(d.consume(input(s.remaining - 1))).toEqual([save(s.remaining - 1)]);
     });
-    test(`${s.game} ${name} fuel-save-required: starting short only baselines, fuel-to-finish then fires on recovery`, () => {
+    test(`${s.game} ${name} fuel-save-required: starting short warns once, fuel-to-finish then fires on recovery`, () => {
       const d = detector(triggerStrategy, s.game, s.base);
-      expect(d.consume(input(s.remaining - 1))).toEqual([]);
+      expect(d.consume(input(s.remaining - 1))).toEqual([save(s.remaining - 1)]);
       expect(d.consume(input(s.remaining - 1))).toEqual([]);
       expect(d.consume(input(10))).toEqual([finish(10)]);
     });
@@ -525,11 +525,11 @@ describe("fuel to finish: strategy gates", () => {
     d.consume();
     expect(d.consume({ "fuel.remaining-volume": 60 })).toHaveLength(1);
   });
-  test("acc strategy: leaving the running state re-baselines, so a shortfall on re-entry is silent", () => {
+  test("acc strategy: a shortfall found on return to the running state is called", () => {
     const d = detector(triggerStrategy, "acc", accRace);
     d.consume();
     d.consume({ "race.is-race-on": false });
-    expect(d.consume({ "fuel.remaining-volume": 60 })).toEqual([]);
+    expect(d.consume({ "fuel.remaining-volume": 60 })).toMatchObject([{ eventKey: "fuel-save-required" }]);
     expect(d.consume({ "fuel.remaining-volume": 100 })).toEqual([
       strategyDraft("fuel-to-finish", { basis: "timed", estimatedRaceLapsRemaining: 7, fuelLapsRemaining: 10, reserveLaps: 3 }, ACC_EVIDENCE),
     ]);

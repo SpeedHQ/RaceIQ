@@ -1,6 +1,6 @@
 # fuel-to-finish
 
-Fuel becomes enough to finish near the end of a timed race.
+Two laps to go in a timed race with just enough fuel: no fuel call, and a push call near the end.
 
 - Game: Assetto Corsa Evo, version string in the recorded data `0.10.2`
 - Session: online race, 2026-12-20, `2026-12-20T20-25-59-932Z-21ec8d7f-e8fe-4045-a392-f570ed654269`

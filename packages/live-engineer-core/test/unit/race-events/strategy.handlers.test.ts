@@ -272,11 +272,19 @@ describe("fuel-to-finish handlers", () => {
       expect(run(s.remaining - 1, s.remaining + 0.4, s.remaining, s.remaining + 0.5, s.remaining + 3))
         .toEqual([[save(s.remaining - 1)], [], [], [finish(s.remaining + 0.5)], []]);
     });
-    test(`${s.game} ${name} re-arms after recovering, and starting short only baselines`, () => {
+    test(`${s.game} ${name} re-arms after recovering, and a race that starts short of fuel is called at once`, () => {
       expect(run(s.remaining - 1, 10, s.remaining - 1)).toEqual([[save(s.remaining - 1)], [finish(10)], [save(s.remaining - 1)]]);
-      expect(finishSteps("fuel-to-finish", s.game, { ...s.base, ...input(s.remaining - 1) }, input(s.remaining - 1), input(10))).toEqual([[], [finish(10)]]);
+      expect(drive(s.game, "fuel-to-finish", withBase({ ...s.base, ...input(s.remaining - 1) }, input(s.remaining - 1), input(10)))).toEqual([[save(s.remaining - 1)], [], [finish(10)]]);
     });
   }
+  test("ac-evo counts whole laps to the flag at the typical pace and warns again below three laps of fuel", () => {
+    const at = (lap: number, fraction: number, secondsLeft: number, fuelLaps: number, lastLap: number): Values =>
+      ({ "timing.lap-number": lap, "timing.lap-fraction": fraction, "timing.session-time-left-ms": secondsLeft * 1000, "fuel.laps-remaining": fuelLaps, "timing.last-lap": lastLap });
+    const out = drive("ac-evo", "fuel-to-finish", withBase({ ...evoTimedRace, ...at(2, 0.25, 1029, 7.1, 169) },
+      at(3, 0.01, 931, 6.17, 139), at(3, 0.25, 897, 5.9, 139), at(4, 0.25, 755, 5, 142), at(6, 0.25, 473, 3.1, 141), at(6, 0.5, 438, 2.8, 141)));
+    expect(out.map((drafts) => drafts.map(({ variant, payload }) => [variant, (payload as { reserveLaps: number }).reserveLaps.toFixed(2)])))
+      .toEqual([[], [], [["fuel-save-required", "-0.85"]], [], [], [["fuel-save-required", "-0.70"]]]);
+  });
   test("ac-evo timed projection adds one lap because the race ends at the next line crossing", () => {
     expect(finishSteps("fuel-to-finish", "ac-evo", evoTimedRace, { "timing.session-time-left-ms": 250_000, "timing.last-lap": 100, "fuel.laps-remaining": 3 })).toEqual([[
       { variant: "fuel-save-required", payload: { basis: "timed", estimatedRaceLapsRemaining: 3.5, fuelLapsRemaining: 3, reserveLaps: -0.5 }, evidenceSemanticIds: EVO_TIMED_EVIDENCE },
@@ -317,9 +325,11 @@ describe("fuel-to-finish handlers", () => {
   test("acc without a session-state still counts as running", () => {
     expect(shortAfterBaseline("acc", { ...accRace, "session.session-state": undefined }, {})).toHaveLength(1);
   });
-  test("acc leaving the running state re-baselines, so a shortfall on re-entry is silent", () => {
+  test("acc leaving the running state re-baselines, so a shortfall on re-entry is called", () => {
     const out = finishSteps("fuel-to-finish", "acc", accRace, { "race.is-race-on": false }, { "fuel.remaining-volume": 60 }, { "fuel.remaining-volume": 100 });
-    expect(out).toEqual([[], [], [
+    expect(out).toEqual([[], [
+      { variant: "fuel-save-required", payload: { basis: "timed", estimatedRaceLapsRemaining: 7, fuelLapsRemaining: 6, reserveLaps: -1 }, evidenceSemanticIds: ACC_EVIDENCE },
+    ], [
       { variant: "fuel-to-finish", payload: { basis: "timed", estimatedRaceLapsRemaining: 7, fuelLapsRemaining: 10, reserveLaps: 3 }, evidenceSemanticIds: ACC_EVIDENCE },
     ]]);
   });

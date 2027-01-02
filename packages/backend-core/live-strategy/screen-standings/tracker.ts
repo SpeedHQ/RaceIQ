@@ -141,7 +141,7 @@ export class ScreenStandingsTracker {
       const { gap, didNotFinish } = state;
       const gapS = !didNotFinish && gap && nowMs - gap.atMs <= READ_EXPIRES_MS ? gap.gapS : null;
       const penalty = cells?.penalty.penalty ?? null;
-      return gapS === null && penalty === null && !didNotFinish ? [] : [{ position, name: cells?.name.name ?? null, side: state.side, gapS, didNotFinish, penalty, pitStops: cells?.pitStops.pitStops ?? null, offLap: state.offLap, inPit: state.inPit }];
+      return gapS === null && penalty === null && !didNotFinish ? [] : [{ position, name: cells?.name.name ?? null, carNumber: state.carNumber, side: state.side, gapS, didNotFinish, penalty, pitStops: cells?.pitStops.pitStops ?? null, offLap: state.offLap, inPit: state.inPit }];
     });
     const isFresh = nowMs - this.lastReadAtMs <= READ_EXPIRES_MS;
     const playerPenalty = isFresh ? this.playerPenalty.penalty : null;

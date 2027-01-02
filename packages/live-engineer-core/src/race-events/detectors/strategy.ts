@@ -192,6 +192,7 @@ interface Projection {
 
 const volumeTimedEvidence = ["timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"] as const;
 const lapsTimedEvidence = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.laps-remaining"] as const;
+const lapsTimedFinishEvidence = [...lapsTimedEvidence, "timing.lap-number", "timing.lap-fraction"] as const;
 const lapsRaceEvidence = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.laps-remaining"] as const;
 
 const raceRunning = (
@@ -244,20 +245,53 @@ const projectFromLapsRemaining = (
   return lapRaceProjection(fuelLaps, frame.ok("timing.lap-number"), frame.ok("timing.total-laps"));
 };
 
+interface RecentPace { laps: number[]; typical?: number }
+interface OwnFinishState extends ClockedFlagState, FuelFinishState {
+  pace: RecentPace;
+  finish: { lap: number; lapsFromStart: number } | null;
+}
+const createOwnFinishState = (): OwnFinishState => ({ ...createClockedFlagState(), ...createFuelFinishState(), pace: { laps: [] }, finish: null });
+
+/** The lap number and the lap fraction can wrap a few frames apart. */
+const LAP_LINE_MARGIN = 0.02;
+
+/** A timed race ends with the lap running when the clock does, so the laps left are whole laps less the part already driven. */
+const projectTimedFinish = (
+  projection: Projection, timeLeftMs: number | undefined, lap: unknown, fraction: unknown, state: OwnFinishState,
+): Projection | null | undefined => {
+  if (!finite(fraction) || !wholeNumber(lap) || timeLeftMs === undefined || !state.pace.typical) return projection;
+  if (fraction < LAP_LINE_MARGIN || fraction > 1 - LAP_LINE_MARGIN) return undefined;
+  if (state.finish?.lap !== lap) state.finish = { lap, lapsFromStart: ownLapsUntil(timeLeftMs / 1000, fraction, state.pace.typical, 0) };
+  return { ...projection, estimatedRaceLapsRemaining: state.finish.lapsFromStart - fraction, evidence: lapsTimedFinishEvidence };
+};
+
 type FuelToFinishEmit = Emit<"fuel-to-finish", "fuel-save-required" | "fuel-to-finish">;
 type PushNowEmit = Emit<"push-now", "push-now">;
 
-const stepFuelToFinish = (state: FlagState, projection: Projection | null, emit: FuelToFinishEmit): void => {
+interface FuelFinishState extends FlagState { saidShort: boolean; saidLastCall: boolean }
+const createFuelFinishState = (): FuelFinishState => ({ ...createFlagState(), saidShort: false, saidLastCall: false });
+
+/** Repeat the warning while the driver can still act on it. */
+const LAST_CALL_FUEL_LAPS = 3;
+
+const shouldSayShort = (state: FuelFinishState, { fuelLapsRemaining }: Projection): boolean => {
+  const lastCall = fuelLapsRemaining < LAST_CALL_FUEL_LAPS;
+  const say = !state.saidShort || (lastCall && !state.saidLastCall);
+  state.saidShort = true;
+  state.saidLastCall ||= lastCall;
+  return say;
+};
+
+const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null, emit: FuelToFinishEmit): void => {
   if (!projection) return disarm(state);
   const reserveLaps = projection.fuelLapsRemaining - projection.estimatedRaceLapsRemaining;
   const wasShort = state.previous === true;
   const short = wasShort ? reserveLaps < 0.5 : reserveLaps < 0;
+  const isFirst = !state.armed;
+  state.armed = true;
   state.previous = short;
-  if (!state.armed) {
-    state.armed = true;
-    return;
-  }
-  if (short === wasShort) return;
+  if (!short) state.saidShort = state.saidLastCall = false;
+  if (short ? !shouldSayShort(state, projection) : isFirst || !wasShort) return;
   const payload = {
     basis: projection.basis,
     estimatedRaceLapsRemaining: projection.estimatedRaceLapsRemaining,
@@ -297,7 +331,7 @@ export const fuelToFinishFromVolume = (livePhase: number) => defineHandler({
   ],
   readiness: ["race.pit-status", "race.flag-status"], optional: ["session.session-state"],
   emits: ["fuel-save-required", "fuel-to-finish"],
-  createState: createFlagState,
+  createState: createFuelFinishState,
   run({ frame, context }, state, emit) {
     const live = () => {
       const phase = frame.ok("session.session-state");
@@ -313,12 +347,17 @@ export const fuelToFinishFromLapsRemaining = defineHandler({
     "session.session-type", "race.is-race-on", "race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap",
     "timing.total-laps", "timing.lap-number", "fuel.laps-remaining",
   ],
-  readiness: ["race.pit-status", "race.flag-status"], optional: [],
+  readiness: ["race.pit-status", "race.flag-status"], optional: ["timing.lap-fraction"],
   emits: ["fuel-save-required", "fuel-to-finish"],
-  createState: createClockedFlagState,
+  createState: createOwnFinishState,
   run({ frame, context }, state, emit) {
     const timeLeftMs = stepTimedRaceClock(state.clock, frame);
-    stepFuelToFinish(state, raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame, timeLeftMs) : null, emit);
+    updatePace(state.pace, frame.ok("timing.last-lap"));
+    const projection = raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame, timeLeftMs) : null;
+    const finish = projection?.basis === "timed"
+      ? projectTimedFinish(projection, timeLeftMs, frame.ok("timing.lap-number"), frame.ok("timing.lap-fraction"), state)
+      : projection;
+    if (finish !== undefined) stepFuelToFinish(state, finish, emit);
   },
 });
 
@@ -357,8 +396,6 @@ export const pushNowFromLapsRemaining = defineHandler({
 const RECENT_LAPS = 3;
 
 /** Typical recent lap time: one pit or incident lap must not swing the estimate. */
-interface RecentPace { laps: number[]; typical?: number }
-
 const updatePace = (pace: RecentPace, lapTime: unknown): void => {
   const { laps } = pace;
   if (!finite(lapTime) || lapTime <= 0 || lapTime === laps[laps.length - 1]) return;
@@ -377,13 +414,13 @@ interface FinishEstimate {
   evidence: readonly TelemetryVariableId[];
 }
 
-interface WhiteFlagFinishState extends FlagState {
+interface WhiteFlagFinishState extends FuelFinishState {
   estimate: FinishEstimate | null;
   ownPace: RecentPace;
   leaderPace: RecentPace;
   leaderCar?: number;
 }
-const createWhiteFlagFinishState = (): WhiteFlagFinishState => ({ ...createFlagState(), estimate: null, ownPace: { laps: [] }, leaderPace: { laps: [] } });
+const createWhiteFlagFinishState = (): WhiteFlagFinishState => ({ ...createFuelFinishState(), estimate: null, ownPace: { laps: [] }, leaderPace: { laps: [] } });
 
 const whiteFlagFinishRequires = [
   "session.session-type", "race.is-race-on", "session.session-state", "session.session-flags", "timing.session-time-remain",

@@ -162,7 +162,7 @@ export const pt: CalloutLocale = {
   fuel: {
     low: { generic: ["O combustível está baixo.", "O combustível está a baixar.", "Combustível baixo, atenção."], withLaps: (laps) => [`Combustível baixo, dá para ${laps}.`, `O combustível está a baixar, dá para ${laps}.`] },
     critical: { generic: ["O combustível está crítico.", "Combustível crítico.", "O combustível está crítico."], withLaps: (laps) => [`Combustível crítico, dá para ${laps}.`, `O combustível está crítico, dá para ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `A este consumo faltam-te ${shortfall} de combustível.` : undefined, "A este consumo vais precisar de mais combustível para acabar.", "Tens de poupar combustível para chegar ao fim."),
+    save: (shortfall) => present(shortfall ? `A este consumo faltam-te ${shortfall} de combustível. Poupa combustível ou vai às boxes.` : undefined, "A este consumo vais precisar de mais combustível para acabar.", "Tens de poupar combustível para chegar ao fim."),
     toFinish: (spare) => present(spare ? `Tens combustível suficiente para acabar, com ${spare} de margem.` : undefined, "Já tens combustível suficiente para acabar a este consumo.", "O combustível chega até ao fim."),
   },
   plan: {
@@ -186,6 +186,17 @@ export const pt: CalloutLocale = {
     losing: (rate, gap) => gap ? `Estás a perder ${rate} para o carro da frente, diferença de ${gap}.` : `Estás a perder ${rate} para o carro da frente.`,
   },
   gapRepeat: (gap) => `Agora ${gap} de diferença.`,
+  gapNamed: {
+    closingAhead: "Estás a aproximar-te de {name}, diferença de {gap}.",
+    growingAhead: "{name} à frente está a fugir, diferença de {gap}.",
+    closingBehind: "{name} atrás está a aproximar-se, diferença de {gap}.",
+    growingBehind: "Estás a fugir, {gap} para {name}.",
+    gaining: "Estás a ganhar {rate} a {name}, diferença de {gap}.",
+    losing: "Estás a perder {rate} para {name}, diferença de {gap}.",
+    nowAhead: "{name} à frente, {gap}.",
+    nowBehind: "{name} atrás, {gap}.",
+    carNumbered: "carro {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Estás a aproximar-te do carro da frente, a {gap}.", "Estás a reduzir a distância para o carro da frente.", "Estás a aproximar-te do carro da frente."),
     "gap-ahead-growing": gapLine("O carro da frente está a fugir, a {gap}.", "O carro da frente está a fugir.", "O carro da frente está a afastar-se."),
@@ -244,6 +255,10 @@ export const pt: CalloutLocale = {
     numbered: (number, ahead, level) => level === "high"
       ? [`Risco vermelho, carro ${number} ${ahead ? "à frente" : "atrás"}.`]
       : [`Risco laranja, carro ${number} ${ahead ? "à frente" : "atrás"}.`],
+    unnamed: {
+      medium: { ahead: "Risco laranja à frente.", behind: "Risco laranja atrás." },
+      high: { ahead: "Risco vermelho à frente.", behind: "Risco vermelho atrás." },
+    },
   },
   hazards: {
     caution: { ahead: "Cuidado à frente", left: "Cuidado à esquerda", centre: "Cuidado ao meio", right: "Cuidado à direita" },
@@ -265,7 +280,7 @@ export const pt: CalloutLocale = {
     green: ["Bandeira verde.", "Estamos em verde."],
     yellow: ["Bandeira amarela."],
     red: ["Bandeira vermelha."],
-    white: ["Bandeira branca.", "Bandeira branca, carro lento à frente.", "Carro lento à frente, bandeira branca."],
+    white: ["Bandeira branca."],
     checkered: ["Bandeira axadrezada."],
     penalty: ["Bandeira de penalização exibida.", "Bandeira de penalização."],
     black_white: ["Bandeira preta e branca. É um aviso, conduz limpo.", "Bandeira preta e branca, foste avisado. Atenção aos limites da pista.", "Bandeira de aviso, preta e branca. Limpa a tua condução."],

@@ -93,7 +93,7 @@ export type FamilyEventOrder = Partial<Record<RaceEngineerEventFamily, readonly 
 export type AreaCallouts<G extends GameId, A extends CalloutArea> = Pick<GameCallouts<G>, (typeof CALLOUT_AREAS)[A][number]>;
 
 type Scalar = RaceEventValueV1;
-type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null };
+type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null; boardName?: string | null; boardNumber?: string | null };
 type Finish = { basis: Scalar; estimatedRaceLapsRemaining: number; fuelLapsRemaining: number; reserveLaps: number };
 type FuelRemaining = { remainingLaps: number; remainingVolume?: number; fuelPerLap?: number };
 type Tyre = { lap: number; temperature: number; sector?: number };
@@ -139,7 +139,7 @@ type EventPayloads = DefinePayloads<{
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number; behind?: true; faster?: true } };
   "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
-  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high" } };
+  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high"; boardName?: string | null; boardNumber?: string | null } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
   "proximity-spotter": {
     "spotter-position": { previous: Scalar; current: Scalar };
