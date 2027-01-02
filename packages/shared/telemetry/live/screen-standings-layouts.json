@@ -11,6 +11,6 @@
     "window": { "width": 1280, "height": 720 },
     "region": { "x": 4, "y": 552, "width": 312, "height": 166 },
     "rows": { "top": 2, "height": 18, "step": 21, "count": 7 },
-    "columns": { "position": [5, 26], "name": [31, 151], "carNumber": [154, 171], "gap": [200, 250], "penalty": [250, 312] }
+    "columns": { "position": [5, 26], "name": [31, 145], "carNumber": [147, 166], "gap": [200, 252], "penalty": [252, 312] }
   }
 }
