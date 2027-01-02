@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
+import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { transferRoutes } from "@raceiq/backend/test-support/transfer-routes";
 import { readLMUDuckDBFrames } from "@raceiq/game-lmu/import-duckdb";
 import { lmuParser } from "@raceiq/game-lmu/game-parser";
 import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { temporaryDirectory, createLMUDuckDB, populateLMUDuckDB } from "@raceiq/game-lmu/test-support/duckdb";
+
+initServerGameAdapters();
+
+const MONZA_RECORDING = join(import.meta.dir, "../../../../fixtures/duckdb/lmu-monza-practice-2027-01-02.duckdb.gz");
 
 describe("LMU DuckDB upload detection", () => {
 test("rejects zero-lap recordings during detection", async () => {
@@ -152,3 +158,22 @@ describe("LMU DuckDB lap distance", () => {
     expect(first!.DistanceTraveled).toBeCloseTo(666.67, 1);
   });
 });
+
+test("imports every complete lap of a real recording as valid", async () => {
+  const form = new FormData();
+  form.append("file", new File([gunzipSync(readFileSync(MONZA_RECORDING))], "monza.duckdb"));
+  form.append("ownership", "mine");
+
+  const response = await transferRoutes.request("/api/laps/import", { method: "POST", body: form });
+  const body = await response.json() as { laps: { lapNumber: number; lapTime: number; isValid: boolean }[] };
+
+  expect(response.status).toBe(200);
+  expect(body.laps.map(({ lapNumber, lapTime, isValid }) => [lapNumber, Number(lapTime.toFixed(3)), isValid])).toEqual([
+    [2, 124.06, false],
+    [3, 108.424, true],
+    [4, 105.334, true],
+    [5, 104.6, true],
+    [6, 102.136, true],
+    [7, 17.5, false],
+  ]);
+}, 30_000);
