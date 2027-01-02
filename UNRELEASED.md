@@ -49,7 +49,6 @@
 - Race Engineer: calls you to the pits for a tire only when its measured wear reaches your cliff or dead limit, in F1 25, Assetto Corsa EVO, Le Mans Ultimate, Automobilista 2 and Forza Motorsport. For damage he calls you in only for suspension damage, a puncture or a lost wheel.
 - Race Engineer: no longer warns about the risk of a car that is pulling away ahead, and a white flag call says only "White flag".
 - Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and you can press your talk key instead of saying it.
-- Overlays: the brake point countdown beeps are louder and easier to hear over the engine.
 - Race Engineer: after you first start voice, or turn on the wake word or a talk key, it starts by itself while your game runs and works on every page, not only the Live page.
 - Race Engineer: choose your microphone and test it in **Settings** > **Race Engineer**.
 - Race Engineer: remembers everything you asked and he said during the session, also after RaceIQ restarts.

@@ -17,7 +17,7 @@ beforeEach(() => {
     currentTime = 0;
     destination = {};
     createOscillator = () => ({ frequency: { set value(hz: number) { tones.push(hz); } }, connect: (node: unknown) => node, start() {}, stop() {} });
-    createGain = () => ({ gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (node: unknown) => node });
+    createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (node: unknown) => node });
     close = async () => {};
   });
 });

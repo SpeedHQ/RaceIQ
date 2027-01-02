@@ -124,8 +124,6 @@ function playBuffer(buf: AudioBuffer, pitch = 1): void {
   source.start();
 }
 
-const TONE_RAMP_S = 0.005;
-
 /** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. Holds full level, because a fading tone is lost under engine noise. */
 export function playCountdownTone(frequencyHz: number, durationS: number): void {
   const volume = getCountdownVolume();
@@ -135,14 +133,11 @@ export function playCountdownTone(frequencyHz: number, durationS: number): void 
   const gain = ctx.createGain();
   const start = ctx.currentTime;
   oscillator.frequency.value = frequencyHz;
-  const end = start + durationS;
-  gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(volume, start + TONE_RAMP_S);
-  gain.gain.setValueAtTime(volume, end - TONE_RAMP_S);
-  gain.gain.linearRampToValueAtTime(0, end);
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationS);
   oscillator.connect(gain).connect(ctx.destination);
   oscillator.start(start);
-  oscillator.stop(end);
+  oscillator.stop(start + durationS);
 }
 
 export function previewCountdownTone(): void {
