@@ -210,6 +210,35 @@ test("LMU uses the time behind the leader and says what it cannot know", () => {
   expect(report.limitations).toEqual(["The game does not report whether this car's laps were valid."]);
 });
 
+test("LMU practice gives the gap on track, also across the line and before a lap is timed", () => {
+  const competitor = (vehicleId: number, isPlayer: boolean, place: number, timeIntoLapS: number, inPit = false) => ({
+    vehicleId, incarnation: 0, isPlayer,
+    channels: Object.fromEntries(Object.entries({
+      "identity.competitor.driver-name": `Driver ${vehicleId}`, "identity.competitor.vehicle-class": "LMGT3", "race.competitor.position": place, "race.competitor.class-position": place,
+      "race.competitor.in-pits": inPit, "race.competitor.time-into-lap-estimate": timeIntoLapS, "race.competitor.estimated-lap-time": 110,
+    }).map(([id, value]) => [id, { state: "ok", value }])),
+  });
+  const field = readRaceField({
+    gameId: "lmu", LapNumber: 1, lmu: { sessionType: "practice-1", yellowFlagState: 0, inPits: false },
+    lmuContext: { competitors: [competitor(7, true, 1, 108), competitor(8, false, 4, 3), competitor(9, false, 2, 104), competitor(10, false, 3, 107, true)] },
+  } as unknown as TelemetryPacket);
+  const ahead = found(resolveCar(field, "next"));
+  const behind = found(resolveCar(field, "behind"));
+  expect([ahead.name, ahead.trackGapS]).toEqual(["Driver 8", 5]);
+  expect([behind.name, behind.trackGapS]).toEqual(["Driver 9", -4]);
+  const inPit = field.cars.find(({ id }) => id.startsWith("10"))!;
+  expect(inPit.trackGapS).toBeNull();
+  expect(new GapLapHistory().report(field, inPit, "behind", RACE).limitations).toHaveLength(1);
+});
+
+test("F1 practice turns the distance into the lap into a gap on track", () => {
+  const packet = f1Packet({ lap: 5, gapS: -2, sessionType: "practice-1", rival: { lapDistance: 1500 } });
+  packet.f1!.trackLength = 4400;
+  packet.f1!.grid[0]!.lapDistance = 1000;
+  const field = readRaceField(packet);
+  expect(found(resolveCar(field, "next")).trackGapS).toBeCloseTo(10, 9);
+});
+
 test("ACC gives a neighbour's gap only when it is in the same class", () => {
   const field = (aheadClass: string) => readRaceField({
     gameId: "acc", LapNumber: 5,

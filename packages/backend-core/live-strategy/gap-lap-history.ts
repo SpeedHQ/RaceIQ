@@ -43,6 +43,9 @@ export interface RaceCar {
   lapFraction: number | null;
   /** Distance into the current lap, for games that do not give the fraction; negative before the line at a race start. */
   lapDistanceM: number | null;
+  /** The game's own estimate of the time driven in this lap, and of a whole lap. */
+  timeIntoLapS: number | null;
+  estimatedLapS: number | null;
   speedMps: number | null;
   /** World position, only for games that give neither. */
   worldX: number | null;
@@ -57,7 +60,7 @@ export interface RaceCar {
   /** Each is filled only for games whose gap source it is. */
   gapToAheadS: number | null;
   gapToLeaderS: number | null;
-  /** Signed time on track, positive when ahead; whole laps are not counted. Only for games whose cars RaceIQ follows itself. */
+  /** Signed time on track, positive when ahead; whole laps are not counted. Known for cars that RaceIQ follows itself, and outside races. */
   trackGapS: number | null;
   incidents: number | null;
   trackCuts: number | null;
@@ -144,7 +147,7 @@ const itemAt = (values: unknown, index: number): unknown => Array.isArray(values
 function car(id: string, isPlayer: boolean, known: Partial<RaceCar>): RaceCar {
   return {
     id, isPlayer,
-    name: null, number: null, trackGapS: null, incidents: null, trackCuts: null, position: null, classId: null, classPosition: null, lapsComplete: null, lapFraction: null, lapDistanceM: null, speedMps: null, worldX: null, worldZ: null, currentLapTimeS: null, inPit: null,
+    name: null, number: null, trackGapS: null, incidents: null, trackCuts: null, position: null, classId: null, classPosition: null, lapsComplete: null, lapFraction: null, lapDistanceM: null, timeIntoLapS: null, estimatedLapS: null, speedMps: null, worldX: null, worldZ: null, currentLapTimeS: null, inPit: null,
     lastLapS: null, bestLapS: null, lastLapValid: null, tyreCompound: null, tyreAgeLaps: null, gapToAheadS: null, gapToLeaderS: null, board: null,
     ...known,
   };
@@ -182,6 +185,7 @@ function iracingCars(packet: TelemetryPacket, native: NativeValues | undefined):
       classPosition: positive(entry.classPosition),
       lapsComplete: notNegative(entry.lapsComplete),
       lapFraction: fractionOf(itemAt(native?.CarIdxLapDistPct, entry.carIndex)),
+      timeIntoLapS: notNegative(itemAt(native?.CarIdxEstTime, entry.carIndex)),
       inPit: entry.onPitRoad,
       lastLapS: positive(entry.lastLapTime),
       bestLapS: positive(entry.bestLapTime),
@@ -204,6 +208,8 @@ function lmuCars(competitors: readonly LmuCompetitor[]): RaceCar[] {
       classPosition: positive(read("race.competitor.class-position")),
       lapsComplete: notNegative(read("race.competitor.total-laps")),
       lapFraction: fractionOf(read("race.competitor.lap-fraction")),
+      timeIntoLapS: notNegative(read("race.competitor.time-into-lap-estimate")),
+      estimatedLapS: positive(read("race.competitor.estimated-lap-time")),
       speedMps: notNegative(read("motion.competitor.speed")),
       inPit: flagOf(read("race.competitor.in-pits")),
       lastLapS: positive(read("race.competitor.last-lap-time")),
@@ -322,6 +328,30 @@ function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: Telemetr
   return { cars: [...placed, ...elsewhere], onTrack: onTrack && known, neighbourGapS };
 }
 
+function lapProgressS({ timeIntoLapS, lapFraction, lapDistanceM }: RaceCar, lapS: number, trackLengthM: number | null): number | null {
+  if (timeIntoLapS !== null) return timeIntoLapS;
+  const fraction = lapFraction ?? (trackLengthM === null || lapDistanceM === null ? null : lapDistanceM / trackLengthM);
+  return fraction === null ? null : fraction * lapS;
+}
+
+function trackGapTo(player: RaceCar, target: RaceCar, trackLengthM: number | null): number | null {
+  const lapS = player.estimatedLapS ?? player.bestLapS ?? player.lastLapS ?? target.bestLapS ?? target.lastLapS;
+  if (lapS === null || player.inPit || target.inPit) return null;
+  const own = lapProgressS(player, lapS, trackLengthM);
+  const other = lapProgressS(target, lapS, trackLengthM);
+  if (own === null || other === null) return null;
+  const gap = other - own;
+  return gap - lapS * Math.round(gap / lapS);
+}
+
+/** Outside races the positions follow the best laps, so only the track tells how far away a car is. */
+function withTrackGaps(reported: FieldCars, packet: TelemetryPacket): FieldCars {
+  const player = reported.cars.find(({ isPlayer }) => isPlayer);
+  if (!player || isRaceSession(packet) !== false) return reported;
+  const trackLengthM = positive(packet.f1?.trackLength);
+  return { ...reported, cars: reported.cars.map((entry) => entry.isPlayer ? entry : { ...entry, trackGapS: trackGapTo(player, entry, trackLengthM) }) };
+}
+
 function reportedCars(packet: TelemetryPacket, native: NativeValues | undefined): FieldCars {
   const neighbours = packet.gameId === "acc" ? packet.acc : undefined;
   return {
@@ -348,7 +378,7 @@ function cautionOf(packet: TelemetryPacket): boolean | null {
  * AC Evo's cars come from the gap trend that the callouts use, and Forza's from the standings board.
  */
 export function readRaceField(packet: TelemetryPacket, native?: NativeValues, trend: LiveGapTrendData | null = null, standings: ScreenStandings | null = null, tracked: readonly TrackedCar[] = []): RaceField {
-  const reported = packet.gameId === "ac-evo" ? acEvoCars(packet, trend, tracked) : reportedCars(packet, native);
+  const reported = packet.gameId === "ac-evo" ? acEvoCars(packet, trend, tracked) : withTrackGaps(reportedCars(packet, native), packet);
   const { cars, onTrack, neighbourGapS } = standings ? withBoard(reported, packet, standings) : reported;
   const player = cars.find(({ isPlayer }) => isPlayer) ?? null;
 
@@ -588,6 +618,9 @@ export function resolveCar(field: RaceField, target: string, lastDiscussedCarId:
   if (wanted === "last discussed") return lastDiscussedCarId === null ? resolveCar(field, "next") : discussedCar(field, player, lastDiscussedCarId);
   if (field.standings) return carOnBoard(field, player, target, wanted);
   if (field.onTrack) return carOnTrack(field, player, target, wanted);
+  const relation = field.isRace === false ? NEIGHBOUR_RELATIONS.get(wanted) : undefined;
+  const nearest = relation && nearestOnTrack(field, relation);
+  if (nearest) return foundCar(player, nearest);
   return carByPlace(cars, player, wanted) ?? carByName(cars, player, target);
 }
 
@@ -710,7 +743,7 @@ export class GapLapHistory {
     if (field.isRace === null && !field.onTrack) return { gapS: null, bestLapDeltaS: null, catch: null, limitations: ["The game does not say what type of session this is."] };
     if (field.isRace === false) {
       const own = field.player?.bestLapS ?? null;
-      return { gapS: null, bestLapDeltaS: own === null || target.bestLapS === null ? null : target.bestLapS - own, catch: null, limitations: [] };
+      return { gapS: null, bestLapDeltaS: own === null || target.bestLapS === null ? null : target.bestLapS - own, catch: null, limitations: target.trackGapS === null ? [NO_TRACK_GAP] : [] };
     }
     if (target.board?.didNotFinish) return { gapS: null, bestLapDeltaS: null, catch: null, limitations: ["This car is out of the race (DNF), so it has no gap and is not a rival."] };
     const signed = signedGapS(field, target);
@@ -735,6 +768,8 @@ function lapLimitations({ caution, playerInPit }: RaceField, { inPit, lastLapVal
   if (lastLapValid === null) limitations.push("The game does not report whether this car's laps were valid.");
   return limitations;
 }
+
+const NO_TRACK_GAP = "The gap on track is not known: one of the two cars is in the pits, no lap time is known yet, or the game does not say where the cars are.";
 
 const missingGap = ({ gameId }: RaceField): string => gameId === "acc"
   ? "ACC reports gaps only to the cars directly ahead and behind, and only cars of the same class are used."

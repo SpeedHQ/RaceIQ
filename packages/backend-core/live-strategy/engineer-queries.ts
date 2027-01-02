@@ -433,7 +433,7 @@ function rivals(view: LiveView): EngineerToolResult<EngineerRivals> {
   if (listed.length === 0) return unavailable("No other car is in the session.");
   const limitations = packet.gameId === "ac-evo"
     ? ["RaceIQ follows these cars itself. Gaps are on track, so a car may be laps ahead or behind. A null lap time means no full lap of that car is timed yet."]
-    : ["Null incidents or track cuts: none worth a warning, or the game does not report them."];
+    : ["Null incidents or track cuts: none worth a warning, or the game does not report them.", ...(field.isRace === false ? ["Gaps are on track, because this is not a race."] : [])];
   return {
     status: "ok", asOfLap: packet.LapNumber, limitations,
     data: {
