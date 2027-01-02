@@ -62,6 +62,7 @@ demo-frames/
 
 # Mobile responsive screenshot captures
 apps/e2e/screenshots/
+apps/e2e/fuzz-results/
 
 # Local main-vs-worktree UI comparison reports
 .ui-diff/
