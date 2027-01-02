@@ -1,10 +1,10 @@
 import type { OnlineKeystore } from "@raceiq/online/contracts";
 import { confineFetch, createOnlineTestFetch, createOnlineTestKeystore, readOnlineTestPlatform, type OnlineTestPlatform } from "./online-test-platform";
 
-const PRODUCTION = { baseUrl: "https://api.getraceiq.com", signInOrigin: "https://online.getraceiq.com" };
+const PRODUCTION = { baseUrl: "https://online.getraceiq.com" };
 
 type OnlinePlatform =
-  | { kind: "production"; baseUrl: string; signInOrigin: string }
+  | { kind: "production"; baseUrl: string }
   | { kind: "disabled" }
   | (OnlineTestPlatform & { kind: "local"; fetch: typeof globalThis.fetch; keystore: OnlineKeystore });
 

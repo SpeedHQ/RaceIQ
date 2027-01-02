@@ -9,7 +9,7 @@ import { z } from "zod";
 import { LEADERBOARD_GAME_IDS, type LapAid, type LeaderboardCar, type LeaderboardLap, type LeaderboardTrack } from "../contracts/leaderboard";
 import { createWorkerApi, type WorkerApi } from "./worker-api";
 
-const DEFAULT_BOARDS_URL = "https://api.getraceiq.com";
+const DEFAULT_BOARDS_URL = "https://online.getraceiq.com";
 const PARALLEL_BOARDS = 8;
 
 type BoardSummary = BoardIndex["boards"][number];
