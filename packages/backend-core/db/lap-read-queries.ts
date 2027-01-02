@@ -801,6 +801,7 @@ export async function getLapsRaw(ids?: number[]) {
     rawFrameCount: laps.rawFrameCount,
     rawFile: sessions.rawFile,
     source: sessions.source,
+    sessionOwnership: sessions.ownership,
     captureManifestFile: sessions.captureManifestFile,
     captureLayoutVersion: sessions.captureLayoutVersion,
     captureArchiveFile: sessions.captureArchiveFile,

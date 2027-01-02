@@ -811,7 +811,6 @@
   "analyse_search_laps_placeholder": "Buscar vueltas...",
   "analyse_car_setup_button": "Configuración del coche",
   "analyse_guide_button": "Guía",
-  "analyse_export_csv_button": "Exportar CSV",
   "analyse_export_import_button": "Exportar / Importar",
   "analyse_import_result_title": "Importación completada",
   "analyse_import_packets_label": "paquetes",
