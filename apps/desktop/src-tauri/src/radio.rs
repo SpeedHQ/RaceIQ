@@ -9,6 +9,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use crate::backend::Addresses;
 use render::Shared;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -26,11 +27,11 @@ struct Player {
 
 impl Player {
     fn start<O: output::Output>(
-        backend_url: &Url,
+        addresses: &Addresses,
         timing: output::Timing,
         create_output: impl FnOnce() -> O + Send + 'static,
     ) -> std::io::Result<Self> {
-        let url = client::main_url(backend_url);
+        let url = client::main_url(addresses);
         let shared = Arc::new(Shared::default());
         let (events, received) = channel();
 
@@ -47,8 +48,8 @@ impl Player {
         Ok(player)
     }
 
-    fn serves(&self, backend_url: &Url) -> bool {
-        self.url == client::main_url(backend_url) && !self.connection.is_finished()
+    fn serves(&self, addresses: &Addresses) -> bool {
+        self.url == client::main_url(addresses) && !self.connection.is_finished()
     }
 }
 
@@ -61,13 +62,13 @@ impl Drop for Player {
 }
 
 /// Starts the radio player, or restarts it when the backend origin changed or the player gave up.
-pub fn ensure(backend_url: &Url) {
+pub fn ensure(addresses: &Addresses) {
     let mut player = PLAYER.lock().unwrap_or_else(PoisonError::into_inner);
-    if player.as_ref().is_some_and(|player| player.serves(backend_url)) {
+    if player.as_ref().is_some_and(|player| player.serves(addresses)) {
         return;
     }
     *player = None;
-    match Player::start(backend_url, output::Timing::default(), output::DeviceOutput::new) {
+    match Player::start(addresses, output::Timing::default(), output::DeviceOutput::new) {
         Ok(started) => *player = Some(started),
         Err(error) => eprintln!("RaceIQ radio: could not start the audio player: {error}"),
     }

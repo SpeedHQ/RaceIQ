@@ -345,9 +345,10 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {
-                    Ok(backend::Addresses { dashboard: url, backend }) => {
+                    Ok(addresses) => {
+                        radio::ensure(&addresses);
+                        let backend::Addresses { dashboard: url, backend } = addresses;
                         navigation::set_home(&handle, url.clone());
-                        radio::ensure(&url);
                         standings::ensure(&handle, &backend);
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {

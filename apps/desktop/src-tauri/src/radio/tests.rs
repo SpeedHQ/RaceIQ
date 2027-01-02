@@ -2,6 +2,7 @@ use super::client::main_url;
 use super::output::{FailureSignal, Output, Timing};
 use super::render::{Renderer, Shared, PACKET_BYTES};
 use super::Player;
+use crate::backend::Addresses;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -51,9 +52,9 @@ impl Recorder {
         RecordingOutput { recorder: self.clone(), pump: None }
     }
 
-    fn play_from(self: &Arc<Self>, backend_url: &Url, timing: Timing) -> Player {
+    fn play_from(self: &Arc<Self>, addresses: &Addresses, timing: Timing) -> Player {
         let recorder = self.clone();
-        Player::start(backend_url, timing, move || recorder.output()).unwrap()
+        Player::start(addresses, timing, move || recorder.output()).unwrap()
     }
 }
 
@@ -129,8 +130,8 @@ impl Server {
         self.0.local_addr().unwrap().port()
     }
 
-    fn url(&self) -> Url {
-        Url::parse(&format!("http://127.0.0.1:{}/", self.port())).unwrap()
+    fn addresses(&self) -> Addresses {
+        served_by(Url::parse(&format!("http://127.0.0.1:{}/", self.port())).unwrap())
     }
 
     fn try_accept(&self, limit: Duration) -> Option<Peer> {
@@ -228,6 +229,11 @@ impl Peer {
     }
 }
 
+/// As in development, where Vite serves the dashboard and the player must not use it.
+fn served_by(backend: Url) -> Addresses {
+    Addresses { dashboard: Url::parse("http://127.0.0.1:1/").unwrap(), backend }
+}
+
 fn eventually(what: &str, condition: impl Fn() -> bool) {
     let deadline = Instant::now() + LIMIT;
     while !condition() {
@@ -240,7 +246,7 @@ fn eventually(what: &str, condition: impl Fn() -> bool) {
 fn moves_to_the_direct_socket_and_plays_there() {
     let (main, direct) = (Server::new(), Server::new());
     let recorder = Recorder::new(44_100, 1);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
 
     let mut first = main.accept();
     assert_eq!(first.target, "/api/live-engineer/audio?client=desktop");
@@ -269,7 +275,7 @@ fn stays_on_the_main_socket_when_the_direct_port_is_unreachable() {
     let main = Server::new();
     let unreachable = Server::new().port();
     let recorder = Recorder::new(48_000, 2);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
 
     let mut peer = main.accept();
     peer.send_endpoint(Some(unreachable));
@@ -283,7 +289,7 @@ fn stays_on_the_main_socket_when_the_direct_port_is_unreachable() {
 fn stays_on_the_main_socket_when_the_direct_socket_sends_no_format() {
     let (main, silent) = (Server::new(), Server::new());
     let recorder = Recorder::new(48_000, 2);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
 
     let mut peer = main.accept();
     peer.send_endpoint(Some(silent.port()));
@@ -298,7 +304,7 @@ fn stays_on_the_main_socket_when_the_direct_socket_sends_no_format() {
 fn reconnects_after_the_backend_drops_the_socket() {
     let main = Server::new();
     let recorder = Recorder::new(48_000, 2);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
 
     let mut first = main.accept_with_format();
     first.expect_ready(true);
@@ -315,7 +321,7 @@ fn reports_when_the_output_disappears_and_returns() {
     let main = Server::new();
     let recorder = Recorder::new(48_000, 2);
     recorder.set_device(None);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
 
     let mut peer = main.accept_with_format();
     peer.expect_ready(false);
@@ -333,7 +339,7 @@ fn reports_when_the_output_disappears_and_returns() {
 fn rebuilds_the_output_after_a_device_change_and_after_an_error() {
     let main = Server::new();
     let recorder = Recorder::new(48_000, 2);
-    let _player = recorder.play_from(&main.url(), TIMING);
+    let _player = recorder.play_from(&main.addresses(), TIMING);
     let opened = || recorder.opened.load(Ordering::SeqCst);
 
     eventually("the output opens", || opened() == 1);
@@ -348,7 +354,7 @@ fn pauses_a_silent_output_and_resumes_it_for_new_audio() {
     let main = Server::new();
     let recorder = Recorder::new(48_000, 2);
     let timing = Timing { pause_after: Duration::from_millis(200), ..TIMING };
-    let _player = recorder.play_from(&main.url(), timing);
+    let _player = recorder.play_from(&main.addresses(), timing);
 
     let mut peer = main.accept_with_format();
     peer.expect_ready(true);
@@ -361,23 +367,23 @@ fn pauses_a_silent_output_and_resumes_it_for_new_audio() {
 #[test]
 fn gives_up_on_an_unsupported_version_until_started_again() {
     let main = Server::new();
-    let player = Recorder::new(48_000, 2).play_from(&main.url(), TIMING);
-    assert!(player.serves(&main.url()));
+    let player = Recorder::new(48_000, 2).play_from(&main.addresses(), TIMING);
+    assert!(player.serves(&main.addresses()));
 
     let mut peer = main.accept();
     peer.send_endpoint(None);
     peer.send_text(&FORMAT.replace("Version\":1", "Version\":2"));
     assert!(peer.is_closed_by_player());
     assert!(main.try_accept(Duration::from_millis(600)).is_none());
-    assert!(!player.serves(&main.url()));
+    assert!(!player.serves(&main.addresses()));
 }
 
 #[test]
 fn stopping_closes_the_socket_and_the_output() {
     let main = Server::new();
     let recorder = Recorder::new(48_000, 2);
-    let player = recorder.play_from(&main.url(), TIMING);
-    assert!(!player.serves(&Url::parse("http://127.0.0.1:1/").unwrap()));
+    let player = recorder.play_from(&main.addresses(), TIMING);
+    assert!(!player.serves(&served_by(Url::parse("http://127.0.0.1:1/").unwrap())));
 
     let mut peer = main.accept_with_format();
     peer.expect_ready(true);
@@ -392,7 +398,7 @@ fn stopping_closes_the_socket_and_the_output() {
 #[ignore = "needs a running backend in RACEIQ_RADIO_E2E_URL"]
 fn records_audio_from_a_real_backend() {
     let backend = std::env::var("RACEIQ_RADIO_E2E_URL").expect("RACEIQ_RADIO_E2E_URL is not set");
-    let backend = Url::parse(&backend).unwrap();
+    let backend = served_by(Url::parse(&backend).unwrap());
     println!("connecting to {}", main_url(&backend));
     let recorder = Recorder::new(44_100, 1);
     let _player = recorder.play_from(&backend, Timing::default());

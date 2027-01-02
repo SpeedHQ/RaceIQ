@@ -2,6 +2,7 @@
 
 use super::output::Event;
 use super::render::{Shared, PACKET_BYTES, SAMPLE_RATE};
+use crate::backend::Addresses;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::Ordering;
@@ -18,8 +19,9 @@ const DIRECT_TIMEOUT: Duration = Duration::from_secs(1);
 const FIRST_RETRY: Duration = Duration::from_millis(250);
 const LAST_RETRY: Duration = Duration::from_secs(5);
 
-pub fn main_url(backend_url: &Url) -> Url {
-    audio_url(backend_url, "/api/live-engineer/audio")
+/// Vite's proxy hides that the player runs on this PC, so a backend with a sign-in refuses it there.
+pub fn main_url(addresses: &Addresses) -> Url {
+    audio_url(&addresses.backend, "/api/live-engineer/audio")
 }
 
 fn direct_url(main_url: &Url, port: u16) -> Url {
@@ -310,9 +312,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn urls_keep_the_backend_host_and_name_the_client() {
+    fn urls_use_the_backend_instead_of_vite_and_name_the_client() {
         let base = Url::parse("http://127.0.0.1:3117/live?x=1#h").unwrap();
-        let main = main_url(&base);
+        let vite = Url::parse("http://127.0.0.1:5173/").unwrap();
+        let main = main_url(&Addresses { dashboard: vite, backend: base });
         assert_eq!(main.as_str(), "ws://127.0.0.1:3117/api/live-engineer/audio?client=desktop");
         assert_eq!(direct_url(&main, 53140).as_str(), "ws://127.0.0.1:53140/audio?client=desktop");
     }

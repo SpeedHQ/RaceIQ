@@ -27,6 +27,7 @@ export async function runRadioWorker(): Promise<void> {
   const speech = new RadioSpeech(send);
   /** Who sent each line, so its statuses return there. */
   const receivers = new Map<string, StatusReceiver>();
+  const reportedRefusals = new Set<string>();
   const relayed = new Map<number, RelayedClient>();
   let listening = false;
   const clients = new RadioClients(() => {
@@ -44,6 +45,10 @@ export async function runRadioWorker(): Promise<void> {
       const receive = receivers.get(status.deliveryId);
       if (status.status !== "started") receivers.delete(status.deliveryId);
       receive?.(status);
+      const { reason } = status;
+      if (!reason || reason === "superseded" || reportedRefusals.has(reason)) return;
+      reportedRefusals.add(reason);
+      console.warn(`[RadioWorker] Voice line not played: ${reason}. Later lines with this reason are not logged.`);
     },
     onSpeakingChange: (speaking) => send({ type: "speaking", speaking }),
     onCalloutChange: (text) => send({ type: "callout", text }),
