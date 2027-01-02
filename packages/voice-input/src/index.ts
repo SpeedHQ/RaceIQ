@@ -6,3 +6,4 @@ export { SpeechModelSetup } from "./speech-model-setup";
 export { TalkButton } from "./talk-button";
 export { VoiceModeSwitch } from "./voice-mode-switch";
 export { type InputLevel, type InputLevelSource, type InputListener, VoiceWaveform } from "./voice-waveform";
+export { chooseMicrophone, chosenMicrophone, listMicrophones, type Microphone } from "./microphone-choice";

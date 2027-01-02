@@ -1,11 +1,14 @@
-import { act, answerRequests, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { ControlLabelsProvider } from "@raceiq/client-ui/control-labels";
+import { act, answerRequests, controlLabels, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { m } from "@raceiq/client-platform/messages";
 import { setTimeout as sleep } from "node:timers/promises";
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
-import { DEFAULT_DISPLAY_SETTINGS } from "@raceiq/client-platform/stores/telemetry";
+import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { EngineerVoiceControls } from "../../../ui/radio/EngineerVoiceControls";
+import { EngineerVoiceProvider } from "../../../ui/radio/EngineerVoiceProvider";
 import { useEngineerVoice } from "../../../ui/radio/useEngineerVoice";
+import { MicrophoneSetting } from "../../../ui/settings/MicrophoneSetting";
 import { type FakeMicrophone, installFakeMicrophone } from "../../support/fake-microphone";
 
 Object.assign(globalThis, { __RACEIQ_DEV_WS_TARGET__: undefined });
@@ -16,7 +19,8 @@ let settings: Record<string, unknown>;
 beforeEach(() => {
   localStorage.clear();
   microphone = installFakeMicrophone();
-  settings = { ...DEFAULT_DISPLAY_SETTINGS, raceEngineerTalkKey: "F9" };
+  settings = { ...DEFAULT_DISPLAY_SETTINGS, raceEngineerTalkKey: "F9", radioRaceEngineerEnabled: true };
+  driving(false);
   answerRequests({
     "GET /api/voice-chat/models": { language: "en", model: "parakeet-110m", state: "installed", downloadBytes: 0 },
     "GET /api/overlays/host": { talkKeyRegistered: null },
@@ -39,6 +43,8 @@ function open() {
   queryClient.setQueryData(queryKeys.settings, settings);
   return renderWithQueries(<Radio />, queryClient);
 }
+
+const driving = (isGameRunning: boolean) => telemetryStore.setState((state) => ({ ...state, serverStatus: isGameRunning ? { detectedGame: { id: "ac-evo", name: "AC Evo" } } as never : null }));
 
 type Page = ReturnType<typeof open>;
 
@@ -127,9 +133,10 @@ test("the chosen mode is still there after a reload, and leaving the page releas
   expect(microphone.sockets[0]!.readyState).toBe(3);
 });
 
-test("voice he started listens again when he comes back, and stays off once he stops it", async () => {
+test("voice he started listens again when he comes back to a running game, and stays off once he stops it", async () => {
   const first = open();
   await start(first);
+  act(() => driving(true));
   first.unmount();
 
   const second = open();
@@ -151,4 +158,33 @@ test("voice listens again after the connection to RaceIQ drops", async () => {
   await waitFor(() => expect(microphone.sockets).toHaveLength(2), { timeout: 4_000 });
   act(() => microphone.ready());
   expect(status()).toBe(m.ai_voice_state_listening());
+});
+
+test("a talk key is enough for voice to start with the game and to stop after it", async () => {
+  open();
+  await act(() => sleep(50));
+  expect(microphone.sockets).toHaveLength(0);
+  act(() => driving(true));
+  await waitFor(() => expect(microphone.sockets).toHaveLength(1));
+  act(() => microphone.ready());
+  expect(status()).toBe(m.ai_voice_state_listening());
+  act(() => driving(false));
+  expect(microphone.tracks.map(({ stopped }) => stopped)).toEqual([true]);
+});
+
+test("the microphone test shows the recognised words, asks nothing and opens the chosen microphone", async () => {
+  localStorage.setItem("raceiq-microphone", "usb");
+  const queryClient = testQueryClient();
+  queryClient.setQueryData(queryKeys.settings, settings);
+  const page = renderWithQueries(<ControlLabelsProvider labels={controlLabels}><EngineerVoiceProvider><MicrophoneSetting /></EngineerVoiceProvider></ControlLabelsProvider>, queryClient);
+  const getUserMedia = spyOn(navigator.mediaDevices, "getUserMedia");
+  await page.user.click(button(m.race_engineer_mic_test()));
+  await waitFor(() => expect(microphone.sockets).toHaveLength(1));
+  expect(getUserMedia.mock.calls[0]![0]).toMatchObject({ audio: { deviceId: { exact: "usb" } } });
+  act(() => microphone.ready());
+  expect(microphone.sockets[0]!.sent[0]).not.toHaveProperty("purpose");
+  act(() => microphone.receive({ type: "final", utterance: 1, text: "can you hear me" }));
+  expect(screen.getByText("can you hear me")).toBeDefined();
+  await page.user.click(button(m.race_engineer_mic_test_stop()));
+  expect(microphone.tracks.map(({ stopped }) => stopped)).toEqual([true]);
 });

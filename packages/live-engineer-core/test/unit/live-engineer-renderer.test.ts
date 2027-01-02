@@ -310,6 +310,15 @@ test("callouts use the name or number from the standings board, never the lobby 
   expect(text("gap-ahead-growing", { ...gap, boardName: null })).not.toContain("null");
 });
 
+test("a driver is called without the initials in front of the name", () => {
+  const spoken = (boardName: string) => render("risky-driver-ahead", { carId: "7", driverName: null, carNumber: "7", reason: "incidents", level: "medium", boardName, boardNumber: null })?.text;
+  expect(spoken("A. Cooper")).toBe("Orange risk, Cooper ahead.");
+  expect(spoken("A Cooper")).toBe("Orange risk, Cooper ahead.");
+  expect(spoken("J.P. Montoya")).toBe("Orange risk, Montoya ahead.");
+  expect(spoken("Al Unser")).toBe("Orange risk, Al Unser ahead.");
+  expect(spoken("X")).toBe("Orange risk, X ahead.");
+});
+
 test("every voice language names the driver in gap callouts", () => {
   for (const locale of Object.values(CALLOUT_LOCALES)) {
     const { carNumbered, ...lines } = locale.gapNamed;

@@ -259,13 +259,15 @@ test("a race engineer socket asks in the context it was opened in and follows th
   const recognizer = createRecognizer({ spawn: () => worker });
   const access = new AsyncLocalStorage<string>();
   const heard: unknown[] = [];
-  const pushToTalk: boolean[] = [];
+  const listening: boolean[] = [];
+  let wakes = 0;
   const talkKey = new Set<(held: boolean) => void>();
   let clock = 0;
   const handlers = createListenSocketHandlers(recognizer, { installed: () => ({ directory: "m", vad: "v", runtime: "r" }) } as never, () => clock, {
     heard: (speech) => heard.push({ ...speech, access: access.getStore() }),
     subscribeTalkKey: (listener) => { talkKey.add(listener); return () => { talkKey.delete(listener); }; },
-    pushToTalkActive: (active) => pushToTalk.push(active),
+    listening: (active) => listening.push(active),
+    wake: () => { wakes += 1; },
   });
   const deliver = (message: VoiceChatServerMessage) => worker.onmessage?.({ data: { type: "message", id: session, message } } as never);
   const speak = () => {
@@ -283,7 +285,15 @@ test("a race engineer socket asks in the context it was opened in and follows th
   expect(engineer.messages.at(-1)).toEqual({ type: "talk", held: true });
   handlers.close(engineer.value);
   expect(talkKey.size).toBe(0);
-  expect(pushToTalk).toEqual([true, false]);
+  expect(listening).toEqual([true, false]);
+  expect(wakes).toBe(0);
+
+  const handsFree = socket();
+  handlers.open(handsFree.value);
+  handlers.message(handsFree.value, JSON.stringify({ type: "start", mode: "auto", keyTerms: [], purpose: "race-engineer" }));
+  for (const held of [true, false]) for (const listener of talkKey) listener(held);
+  expect(wakes).toBe(1);
+  handlers.close(handsFree.value);
 
   const chat = socket();
   handlers.open(chat.value);
@@ -303,7 +313,8 @@ test("a question cut off by a new mode is never asked, and the next one is asked
   const handlers = createListenSocketHandlers(recognizer, { installed: () => ({ directory: "m", vad: "v", runtime: "r" }) } as never, () => 0, {
     heard: ({ text, mode }) => heard.push([text, mode]),
     subscribeTalkKey: () => () => {},
-    pushToTalkActive() {},
+    listening() {},
+    wake() {},
   });
   const deliver = (id: number, message: VoiceChatServerMessage) => worker.onmessage?.({ data: { type: "message", id, message } } as never);
   const listen = (mode: string) => {

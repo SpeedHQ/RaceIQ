@@ -6,9 +6,6 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { m } from "@raceiq/client-platform/messages";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 
-/** Dots keep their place until the session has more laps than this. */
-const MIN_LAP_SLOTS = 10;
-
 /**
  * LapTimeChart — Canvas-drawn lap time trend with pace reference lines.
  * "Optimum" = median of top 5 laps (robust to single-flier best laps).
@@ -139,12 +136,12 @@ export function LapTimeChart({
       ctx.fillText(`avg`, width - rightPad - 2, avgY - 5);
     }
 
-    const denom = Math.max(MIN_LAP_SLOTS, laps.length) - 1;
-    const step = chartW / denom;
+    const step = chartW / Math.max(1, laps.length - 1);
+    const xOf = (index: number) => width - rightPad - (laps.length - 1 - index) * step;
     const dotR = Math.max(2, Math.min(4.5, step * 0.35));
     ctx.beginPath();
     for (let i = 0; i < laps.length; i++) {
-      const x = leftPad + i * step;
+      const x = xOf(i);
       const y = yOf(laps[i].time);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
@@ -155,7 +152,7 @@ export function LapTimeChart({
 
     const labelEvery = Math.max(1, Math.ceil((laps.length * 32) / Math.max(1, chartW)));
     for (let i = 0; i < laps.length; i++) {
-      const x = leftPad + i * step;
+      const x = xOf(i);
       const y = yOf(laps[i].time);
       const isBest = laps[i].setsPace && laps[i].time === best;
       ctx.beginPath();

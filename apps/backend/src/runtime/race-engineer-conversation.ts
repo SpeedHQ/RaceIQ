@@ -192,6 +192,13 @@ export class RaceEngineerConversation {
     this.askHeard(text);
   }
 
+  /** Opens the same window as the wake phrase on its own. */
+  wake(): void {
+    if (!this.deps.needsWakePhrase()) return;
+    this.awakeUntil = this.now() + WAKE_WINDOW_MS;
+    this.chime();
+  }
+
   private askHeard(question: string): void {
     this.ask(question.trim().slice(0, ENGINEER_QUESTION_MAX_CHARS), this.deps.liveGameId());
   }

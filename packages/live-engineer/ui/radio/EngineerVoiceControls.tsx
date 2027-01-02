@@ -41,7 +41,7 @@ export function EngineerWakeHint() {
 }
 
 /** Hands-free and push to talk are shared with AI Chat; a running microphone follows the saved value. */
-export function EngineerVoiceMode() {
+function EngineerVoiceMode() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [saveError, setSaveError] = useState(false);
@@ -57,7 +57,7 @@ export function EngineerVoiceMode() {
 }
 
 export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
-  const { snapshot, setup, mic } = voice;
+  const { snapshot, setup } = voice;
   const active = snapshot.phase !== "off";
   const status = voiceStatusKey(snapshot);
   const wakePhrase = useWakePhrase();
@@ -70,12 +70,21 @@ export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
         : !setup.open && <Button type="button" variant="app-outline" size="app-sm" onClick={voice.start}>{m.race_engineer_voice_start()}</Button>}
     </div>
     <p role="status" aria-live="polite" className="text-sm">{isAwaitingPhrase ? m.race_engineer_voice_wake_ready({ phrase: wakePhrase }) : status ? m[status]() : ""}</p>
-    {setup.open && !active && <SpeechModelSetup model={setup.model} onBegin={voice.begin} onCancel={voice.stop} />}
+    <VoiceActivity voice={voice} />
+  </div>;
+}
+
+/** What the microphone picks up, and what stops it from working. */
+export function VoiceActivity({ voice: { snapshot, setup, mic, begin, stop } }: { voice: EngineerVoice }) {
+  const active = snapshot.phase !== "off";
+  const text = snapshot.partial || snapshot.heard;
+  return <>
+    {setup.open && !active && <SpeechModelSetup model={setup.model} onBegin={begin} onCancel={stop} />}
     {active && <div className="flex flex-col items-center gap-2">
       <VoiceWaveform source={mic} />
       {snapshot.mode === "push-to-talk" && <TalkButton talking={snapshot.talking} disabled={snapshot.phase !== "on"} onTalk={(talking) => mic.setTalking(talking)} />}
-      {snapshot.partial && <p className="max-w-full break-words text-sm text-app-text-muted">{snapshot.partial}</p>}
+      {text && <p className="max-w-full break-words text-sm text-app-text-muted">{text}</p>}
     </div>}
     {snapshot.error && <p role="alert" className="text-sm text-status-danger">{m[VOICE_ERRORS[snapshot.error]]()}</p>}
-  </div>;
+  </>;
 }

@@ -11,20 +11,25 @@ export interface EngineerMicSnapshot {
   mode: VoiceChatMode;
   talking: boolean;
   partial: string;
+  /** The last finished sentence. */
+  heard: string;
   error: EngineerVoiceError | null;
 }
 
 /** Sends microphone audio to the server, which recognises it and asks the question itself. */
 export class EngineerMic implements InputLevelSource {
-  private snapshot: EngineerMicSnapshot = { phase: "off", mode: "auto", talking: false, partial: "", error: null };
+  private snapshot: EngineerMicSnapshot = { phase: "off", mode: "auto", talking: false, partial: "", heard: "", error: null };
   private readonly listeners = new Set<() => void>();
   private readonly inputListeners = new Set<InputListener>();
   private controller: AbortController | null = null;
   private socket: WebSocket | null = null;
   private readonly host: VoiceCaptureSource;
+  private readonly asks: boolean;
 
-  constructor(host: VoiceCaptureSource) {
+  /** Without `asks`, speech is only recognised and never reaches the Race Engineer. */
+  constructor(host: VoiceCaptureSource, asks = true) {
     this.host = host;
+    this.asks = asks;
   }
 
   subscribe = (listener: () => void) => {
@@ -44,7 +49,7 @@ export class EngineerMic implements InputLevelSource {
     if (!microphoneSupported()) return this.update({ error: "insecure" });
     const controller = new AbortController();
     this.controller = controller;
-    this.update({ phase: "starting", error: null });
+    this.update({ phase: "starting", heard: "", error: null });
     void this.connect(controller.signal);
   }
 
@@ -84,7 +89,7 @@ export class EngineerMic implements InputLevelSource {
     }
     const socket = new WebSocket(this.host.listenUrl());
     this.socket = socket;
-    socket.onopen = () => this.send(JSON.stringify({ type: "start", mode: this.snapshot.mode, keyTerms: [], purpose: "race-engineer" }));
+    socket.onopen = () => this.send(JSON.stringify({ type: "start", mode: this.snapshot.mode, keyTerms: [], ...(this.asks && { purpose: "race-engineer" }) }));
     socket.onmessage = ({ data }) => { if (!signal.aborted) this.readMessage(JSON.parse(String(data))); };
     socket.onclose = () => { if (!signal.aborted) this.end("connection"); };
   }
@@ -95,8 +100,8 @@ export class EngineerMic implements InputLevelSource {
       case "error": return this.end(message.code);
       case "talk": return this.setTalking(message.held);
       case "partial": return this.update({ partial: message.text });
-      case "speech-start":
-      case "final": return this.update({ partial: "" });
+      case "speech-start": return this.update({ partial: "" });
+      case "final": return this.update({ partial: "", heard: message.text });
     }
   }
 

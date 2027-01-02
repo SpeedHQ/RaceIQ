@@ -7,7 +7,7 @@ import { m } from "@raceiq/client-platform/messages";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
 
-/** Mount once per page: every mounted copy plays its own blips. */
+/** Mount once per window: every mounted copy plays its own blips. */
 export function useSectorSounds(sectors: LiveSectorData | null) {
   const prevSectorRef = useRef<number>(-1);
   const prevLapTimeRef = useRef<number>(0);
@@ -63,7 +63,6 @@ export function sectorSplit(sectors: LiveSectorData, index: number) {
  * All timing computation happens server-side in SectorTracker.
  */
 export function SectorTimes({ sectors, compact = false }: { sectors: LiveSectorData | null; compact?: boolean }) {
-  useSectorSounds(sectors);
   if (!sectors) return null;
 
   return (

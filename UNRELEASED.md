@@ -47,11 +47,17 @@
 - Race Engineer: with **Read the game screen (OCR)** on, gap and risk calls say the name of the driver ahead or behind, and in Assetto Corsa EVO you can choose the car number instead with **Say drivers by**.
 - Race Engineer: tells you early in the race when your fuel will not last to the finish, also when you start short, and again while you still have about three laps of fuel left.
 - Race Engineer: no longer warns about the risk of a car that is pulling away ahead, and a white flag call says only "White flag".
-- Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and voice you started comes back by itself when you return to the Live page or the connection drops.
+- Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and you can press your talk key instead of saying it.
 - Overlays: the brake point countdown beeps are louder and easier to hear over the engine.
+- Race Engineer: voice starts by itself while your game runs and works on every page, not only the Live page.
+- Race Engineer: choose your microphone and test it in **Settings** > **Race Engineer**.
+- Race Engineer: gap and risk calls say a driver's name without the initial.
+- Race Engineer: answers to your questions are shorter and only give what you asked for.
+- Sector blips play on every page, not only the Live page.
+- Overlays: the brake temperature in the tires widget has no degree sign and sits next to the brake.
 - Sector blips and brake countdown beeps come back by themselves when sound output stops or the sound device changes, without a restart.
 - **AI chat** uses the model you chose: a choice made just before leaving Settings is kept, a change in the chat shows in Settings, and with a remote OpenAI-compatible server RaceIQ asks you to pick a model instead of using "local-model".
-- The lap time chart shows every lap of the session, including invalid laps and laps through the pits, not only the last 10.
+- The lap time chart shows every lap of the session, including invalid laps and laps through the pits, not only the last 10, and uses its full width.
 - Race Engineer: in Forza Motorsport, he now tells you when you leave the track, once per lap, on tracks where RaceIQ knows the track edges.
 - Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.
 - On the **Tracks** page, your best lap time is now above the map, and **Review best lap** and **Open track** are at the top right of the card.

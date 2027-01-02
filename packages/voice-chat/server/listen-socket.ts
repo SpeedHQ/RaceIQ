@@ -40,7 +40,9 @@ export interface HeardSpeech {
 export interface RaceEngineerListening {
   heard(speech: HeardSpeech): void;
   subscribeTalkKey(listener: (held: boolean) => void): () => void;
-  pushToTalkActive(active: boolean): void;
+  listening(active: boolean): void;
+  /** The talk key counts as the wake phrase when hands-free speech needs one. */
+  wake(): void;
 }
 
 interface Connection {
@@ -70,13 +72,16 @@ export function createListenSocketHandlers(recognizer: Recognizer, models: Speec
   }
 
   function startRaceEngineer(socket: ListenSocket, connection: Connection, engineer: RaceEngineerListening, mode: VoiceChatMode) {
-    const unsubscribe = engineer.subscribeTalkKey((held) => send(socket, { type: "talk", held }));
-    if (mode === "push-to-talk") engineer.pushToTalkActive(true);
+    const unsubscribe = engineer.subscribeTalkKey((held) => {
+      send(socket, { type: "talk", held });
+      if (held && mode === "auto") engineer.wake();
+    });
+    engineer.listening(true);
     connection.raceEngineer = {
       mode,
       stop: () => {
         unsubscribe();
-        if (mode === "push-to-talk") engineer.pushToTalkActive(false);
+        engineer.listening(false);
       },
     };
   }

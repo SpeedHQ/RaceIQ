@@ -28,13 +28,19 @@ Voice has three modes. **Hands-free** and **Push to talk** share their setting w
 - **Wake word**: he answers only when you start with "Engineer", such as "Engineer, what's the gap ahead?" You can also say "Engineer", then ask within 6 seconds. In other callout languages, the panel shows the word to use. AI voice chat stays in **Hands-free**.
 - **Push to talk**: hold **Hold to talk**, or your talk key.
 
-Voice stops when you leave the live dashboard and starts again when you come back, until you select **Stop voice**. In **Wake word** mode you hear a short chime when he hears the word.
+After you start voice once, choose **Wake word** or set a talk key, voice starts by itself while your game runs, on every page. Select **Stop voice** to keep it off. In **Wake word** mode you hear a short chime when he hears the word.
+
+## Choose and test your microphone
+
+1. Open **Settings** → **Race Engineer**.
+2. Under **Microphone**, select **Test microphone** and speak. The bars move, and your words appear below them.
+3. If nothing moves, choose another microphone in the list. AI voice chat uses the same one.
 
 ## Use a talk key in your game
 
 1. Open **Settings** → **Race Engineer**.
 2. Under **Talk key**, select **Set key** and press a key your game does not use, such as F13.
-3. Choose **Push to talk**, then start voice on the live dashboard and keep it open.
+3. In **Push to talk**, hold the key while you speak. In **Wake word**, press it once instead of saying the word.
 
 The key works in your game only with the Windows desktop app. Elsewhere, RaceIQ must have focus. To use a wheel button, assign the same key to it in your wheel software.
 
@@ -84,4 +90,4 @@ Check that the mode is **Wake word** and voice is on, and start your sentence wi
 
 ### The talk key does nothing
 
-Check that voice is on, the mode is **Push to talk** and the live dashboard is open. If RaceIQ says another app is using the key, choose a different one.
+Check that voice is on, and the mode is **Push to talk** or **Wake word**. If RaceIQ says another app is using the key, choose a different one.

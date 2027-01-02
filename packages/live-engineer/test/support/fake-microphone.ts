@@ -37,6 +37,7 @@ export function installFakeMicrophone() {
   if (typeof document === "undefined") {
     define(globalThis, "window", { isSecureContext: true });
     define(globalThis, "navigator", { mediaDevices });
+    define(globalThis, "localStorage", { getItem: () => null });
   } else {
     define(window, "isSecureContext", true);
     define(navigator, "mediaDevices", mediaDevices);

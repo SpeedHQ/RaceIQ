@@ -372,7 +372,7 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
   const rows: TileRow[] = temperatures.rows.filter(({ kind, value }) => kind !== "core" || value == null).map(({ kind, value }) => ({
     id: kind, label: temperatureLabels[kind]?.() ?? m.analyse_wheels_temp(), value: tireTemperature(value), color: temperatureColor(value, thresholds),
   }));
-  if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: `${tempFn(brakeTempC).toFixed(0)}°`, color: brakeTempColor(brakeTempC, isRear) });
+  if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: tempFn(brakeTempC).toFixed(0), color: brakeTempColor(brakeTempC, isRear) });
   if (healthPct !== undefined) rows.push({ id: "health", value: `${healthPct.toFixed(0)}%`, suffix: m.streaming_health_suffix(), color: "var(--app-text)" });
   if (pressure) rows.push({ id: "pressure", value: pressure.value, suffix: pressure.unit, color: "var(--app-text)" });
 
@@ -393,14 +393,16 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
       {temperatures.surfaceBands.map(({ kind, value }, index) => (
         <text key={kind} x={tireX + (index - 1) * 29} y={TILE_TREAD_TEXT_Y} textAnchor="middle" fontSize={15} fill={temperatureColor(value, thresholds)}>{tireTemperature(value)}</text>
       ))}
-      {rows.map(({ id, label: caption, value, suffix, color }, index) => (
-        <g key={id} transform={`translate(${columnX} ${firstRowY + index * TILE_ROW_STEP})`}>
-          {caption && <text fontSize={9} fontWeight="normal" fill="var(--app-text-muted)">{caption}</text>}
-          <text x={TILE_COLUMN_WIDTH} textAnchor="end" fontSize={17} fill={color}>
+      {rows.map(({ id, label: caption, value, suffix, color }, index) => {
+        // The brake number sits next to the brake disc, which is on the inner side of the tire.
+        const startsAtTire = id === "brake" && outerSide === "left";
+        return <g key={id} transform={`translate(${columnX} ${firstRowY + index * TILE_ROW_STEP})`}>
+          {caption && <text x={startsAtTire ? TILE_COLUMN_WIDTH : 0} textAnchor={startsAtTire ? "end" : "start"} fontSize={9} fontWeight="normal" fill="var(--app-text-muted)">{caption}</text>}
+          <text x={startsAtTire ? 0 : TILE_COLUMN_WIDTH} textAnchor={startsAtTire ? "start" : "end"} fontSize={17} fill={color}>
             {value}{suffix && <tspan dx={3} fontSize={10} fill="var(--app-text-muted)">{suffix}</tspan>}
           </text>
-        </g>
-      ))}
+        </g>;
+      })}
     </svg>
   );
 }

@@ -28,9 +28,10 @@ import { ClassificationMigrationDock } from "@raceiq/sessions-page/ui";
 import { useLocalStorage } from "@raceiq/client-platform/hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
+import { useSectorSounds } from "@raceiq/client-ui/sector-times";
 import { telemetryStore, useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { updateStore, useUpdate, useUpdateCardOpen } from "@raceiq/client-platform/stores/update";
-import { RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { EngineerVoiceProvider, RadioAudio, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
 import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/client-platform/hooks/feature-flags";
 import { gameIdForPathname } from "@raceiq/client-platform/routes/game-routes";
@@ -269,6 +270,7 @@ function AppShell() {
 }
 function DashboardConnection() {
   useWebSocket();
+  useSectorSounds(useTelemetryStore((state) => state.sectors));
   return null;
 }
 
@@ -293,7 +295,7 @@ function RootLayout() {
       <FeatureHostsProvider>
         <GameRouteProvider value={gameId}>
           {auth.authenticated && !isOverlayPath(pathname) && <DashboardConnection />}
-          {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
+          {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <EngineerVoiceProvider><AppShell /></EngineerVoiceProvider>}
         </GameRouteProvider>
       </FeatureHostsProvider>
     </QueryClientProvider>

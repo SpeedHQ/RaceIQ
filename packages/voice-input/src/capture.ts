@@ -1,4 +1,5 @@
 import { VOICE_CHAT_SAMPLE_RATE } from "@raceiq/shared/platform/voice-chat/protocol";
+import { chosenMicrophone } from "./microphone-choice";
 import { Resampler } from "./resampler";
 
 export type MicrophoneError = "insecure" | "denied" | "no-mic" | "mic-lost" | "mic-failed";
@@ -32,6 +33,19 @@ function releaseMicrophone(claim: MicrophoneClaim): void {
   if (owner === claim) owner = null;
 }
 
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+
+async function openMicrophone(): Promise<MediaStream> {
+  const deviceId = chosenMicrophone();
+  if (!deviceId) return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: { ...AUDIO, deviceId: { exact: deviceId } } });
+  } catch (error) {
+    if (microphoneError(error) !== "no-mic") throw error;
+    return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+  }
+}
+
 /** Only one capture is open at a time across features; opening one takes the microphone from the other. */
 export async function openCapture({ workletUrl, signal, onFrame, onEnded, onTaken }: {
   workletUrl: string;
@@ -45,9 +59,7 @@ export async function openCapture({ workletUrl, signal, onFrame, onEnded, onTake
   claimMicrophone(claim);
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-    });
+    stream = await openMicrophone();
   } catch (error) {
     releaseMicrophone(claim);
     throw error;

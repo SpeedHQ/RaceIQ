@@ -7,11 +7,11 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AskEngineerPanel } from "./AskEngineerPanel";
 import { voiceStatusKey } from "./EngineerVoiceControls";
 import { RadioAudioSettings, RadioGameSettings } from "./RadioSettings";
-import { useEngineerVoice } from "./useEngineerVoice";
+import { useSharedEngineerVoice } from "./useEngineerVoice";
 
 /** `inline` puts a labelled button where the page renders it instead of the fixed corner dock. */
 export function RadioDock({ children, inline = false }: { children?: ReactNode; inline?: boolean }) {
-  const voice = useEngineerVoice();
+  const voice = useSharedEngineerVoice();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const voiceStatus = voiceStatusKey(voice.snapshot);
