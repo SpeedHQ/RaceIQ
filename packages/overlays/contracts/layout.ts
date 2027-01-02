@@ -114,9 +114,9 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
 };
 
 export const MAX_OVERLAY_PLACEMENTS = 24;
-export const OVERLAY_MIN_WIDTH = 80;
+export const OVERLAY_MIN_WIDTH = 40;
 export const OVERLAY_MAX_WIDTH = 3840;
-export const OVERLAY_MIN_HEIGHT = 40;
+export const OVERLAY_MIN_HEIGHT = 24;
 export const OVERLAY_MAX_HEIGHT = 2160;
 export const OVERLAY_MIN_OPACITY = 0.2;
 export const OVERLAY_MAX_OPACITY = 1;

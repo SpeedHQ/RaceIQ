@@ -9,6 +9,7 @@ import {
   InputGroupInput,
 } from "./input-group"
 import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react"
+import { usePopupPlacement } from "./popup-bounds"
 
 const Combobox = ComboboxPrimitive.Root
 
@@ -89,9 +90,11 @@ function ComboboxContent({
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
   >) {
+  const { container, collisionBoundary } = usePopupPlacement()
   return (
-    <ComboboxPrimitive.Portal>
+    <ComboboxPrimitive.Portal container={container}>
       <ComboboxPrimitive.Positioner
+        collisionBoundary={collisionBoundary}
         side={side}
         sideOffset={sideOffset}
         align={align}

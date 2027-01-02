@@ -7,7 +7,7 @@ import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
-import { fakeForzaSemanticFixture, fakeIRacingSemanticFixture, fakeLastPitTires } from "./fakeData";
+import { fakeAcEvoSemanticFixture, fakeForzaSemanticFixture, fakeIRacingSemanticFixture, fakeLastPitTires } from "./fakeData";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;
@@ -169,6 +169,15 @@ export const PitEstimateWaiting: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
       <WidgetGallery fixture={pitWaitingFixture()} widgets={["pit"]} />
+    </StoryShell>
+  ),
+};
+
+/** AC Evo reports the inner, middle and outer temperature of each tire. */
+export const TiresWithProbes: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <WidgetGallery fixture={fakeAcEvoSemanticFixture} widgets={["tires"]} />
     </StoryShell>
   ),
 };

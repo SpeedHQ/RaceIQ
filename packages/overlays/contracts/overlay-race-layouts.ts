@@ -43,7 +43,7 @@ const TIRES_TO_RADAR: readonly RaceLayoutPlacement[] = [
   { widget: "race", enabled: true, x: 2760, y: 1680, width: 560, height: 480, opacity: 1 },
   { widget: "fuel", enabled: true, x: 3320, y: 1680, width: 520, height: 200, opacity: 1 },
   { widget: "damage", enabled: true, x: 3320, y: 1880, width: 520, height: 280, opacity: 1 },
-  { widget: "radar", enabled: true, x: 1770, y: 930, width: 300, height: 300, opacity: 0.5 },
+  { widget: "radar", enabled: true, x: 1680, y: 840, width: 480, height: 480, opacity: 0.5 },
 ];
 
 const INPUTS_AND_STEERING: readonly RaceLayoutPlacement[] = [
@@ -52,7 +52,7 @@ const INPUTS_AND_STEERING: readonly RaceLayoutPlacement[] = [
 ];
 
 const MENU: readonly RaceLayoutPlacement[] = [
-  { widget: "menu", enabled: true, x: 3760, y: 0, width: 80, height: 56, opacity: 1, menuWindow: { x: 1440, y: 760, width: 960, height: 640 } },
+  { widget: "menu", enabled: true, x: 0, y: 1600, width: 80, height: 80, opacity: 1, menuWindow: { x: 1440, y: 760, width: 960, height: 640 } },
 ];
 
 export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
@@ -84,22 +84,22 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
     ...MENU,
   ],
   "ac-evo": [
-    { widget: "delta", enabled: true, x: 1600, y: 1536, width: 640, height: 80, opacity: 1 },
+    { widget: "delta", enabled: true, x: 1480, y: 1568, width: 880, height: 48, opacity: 1 },
+    { widget: "segments", enabled: true, x: 2360, y: 1504, width: 440, height: 112, opacity: 1 },
     { widget: "driving", enabled: true, x: 1040, y: 1616, width: 440, height: 168, opacity: 1 },
     { widget: "brakepoints", enabled: true, x: 1480, y: 1616, width: 440, height: 168, opacity: 1, reference: "racing-line", audibleCountdown: true },
     { widget: "throttlepoints", enabled: true, x: 1920, y: 1616, width: 440, height: 168, opacity: 1, reference: "racing-line" },
     { widget: "flags", enabled: true, x: 2360, y: 1616, width: 440, height: 168, opacity: 1 },
     { widget: "tires", enabled: true, x: 1040, y: 1784, width: 440, height: 376, opacity: 1 },
-    { widget: "race", enabled: true, x: 1480, y: 1784, width: 880, height: 376, opacity: 1 },
-    { widget: "relative", enabled: true, x: 2360, y: 1784, width: 440, height: 376, opacity: 1 },
-    { widget: "fuel", enabled: true, x: 2800, y: 1616, width: 440, height: 200, opacity: 1 },
-    { widget: "pitwindow", enabled: true, x: 2800, y: 1816, width: 440, height: 344, opacity: 1 },
-    { widget: "pace", enabled: true, x: 3240, y: 1616, width: 600, height: 260, opacity: 1 },
-    { widget: "trackmap", enabled: true, x: 3240, y: 1876, width: 300, height: 284, opacity: 1 },
+    { widget: "race", enabled: true, x: 1480, y: 1784, width: 720, height: 376, opacity: 1 },
+    { widget: "fuel", enabled: true, x: 2640, y: 1840, width: 400, height: 320, opacity: 1 },
+    { widget: "pitwindow", enabled: true, x: 2200, y: 1784, width: 440, height: 376, opacity: 1 },
+    { widget: "pace", enabled: true, x: 3040, y: 1840, width: 500, height: 320, opacity: 1 },
+    { widget: "trackmap", enabled: true, x: 0, y: 0, width: 380, height: 380, opacity: 1 },
     { widget: "trackmap", enabled: true, x: 1240, y: 1110, width: 420, height: 420, opacity: 1, mapZoom: "proximity" },
-    { widget: "damage", enabled: true, x: 3540, y: 1876, width: 300, height: 284, opacity: 1 },
-    { widget: "radar", enabled: true, x: 1770, y: 930, width: 300, height: 300, opacity: 0.5 },
-    ...MENU,
+    { widget: "damage", enabled: true, x: 3540, y: 1840, width: 300, height: 320, opacity: 1 },
+    { widget: "radar", enabled: true, x: 1680, y: 840, width: 480, height: 480, opacity: 0.5 },
+    ...MENU.map((menu) => ({ ...menu, y: 2104, height: 56 })),
   ],
   iracing: [
     ...TRACK_MAPS,
@@ -110,7 +110,7 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
     { widget: "race", enabled: true, x: 2760, y: 1680, width: 560, height: 480, opacity: 1 },
     { widget: "weather", enabled: true, x: 3320, y: 1680, width: 520, height: 180, opacity: 1 },
     { widget: "pace", enabled: true, x: 3320, y: 1860, width: 520, height: 300, opacity: 1 },
-    { widget: "radar", enabled: true, x: 1770, y: 930, width: 300, height: 300, opacity: 0.5 },
+    { widget: "radar", enabled: true, x: 1680, y: 840, width: 480, height: 480, opacity: 0.5 },
     ...MENU,
   ],
   ams2: [
@@ -152,6 +152,6 @@ export const RACE_LAYOUTS: Record<GameId, readonly RaceLayoutPlacement[]> = {
     { widget: "tires", enabled: true, x: 2320, y: 1680, width: 440, height: 480, opacity: 1 },
     { widget: "inputs", enabled: true, x: 3320, y: 1680, width: 520, height: 240, opacity: 1 },
     { widget: "steering", enabled: true, x: 3320, y: 1920, width: 520, height: 240, opacity: 1 },
-    { widget: "menu", enabled: true, x: 3760, y: 0, width: 80, height: 56, opacity: 1, menuWindow: { x: 1440, y: 760, width: 960, height: 640 } },
+    ...MENU,
   ],
 };

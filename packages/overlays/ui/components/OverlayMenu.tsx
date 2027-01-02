@@ -13,6 +13,7 @@ import { FuelCalculatorPanel } from "./widgets/FuelCalculatorWidget";
 import { m } from "@raceiq/client-platform/messages";
 import { useTelemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { Button } from "@raceiq/client-ui/button";
+import { PopupBounds } from "@raceiq/client-ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@raceiq/client-ui/tabs";
 
 function RacePlannerTab() {
@@ -33,7 +34,11 @@ function FuelCalculatorTab({ unit }: { unit: OverlayConfig["unit"] }) {
   return <FuelCalculatorPanel data={data} unit={unit} />;
 }
 
-export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
+function cssRect(rect: CanvasRect, dpr: number) {
+  return { left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr };
+}
+
+export function OverlayMenu({ rect, monitor, dpr, unit, onClose }: { rect: CanvasRect; monitor: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const racePlanner = useFeatureFlag("racePlanner");
   const experimentActions = useFeatureFlag("experimentOverlayActions");
@@ -52,6 +57,7 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-40 bg-overlay-scrim" onPointerDown={onClose}>
+      <PopupBounds rect={cssRect(monitor, dpr)}>
         <div
           ref={dialogRef}
           role="dialog"
@@ -60,7 +66,7 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
           tabIndex={-1}
           onPointerDown={(event) => event.stopPropagation()}
           className="fixed flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl outline-none"
-          style={{ left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr }}
+          style={cssRect(rect, dpr)}
         >
           <Tabs value={tab} onValueChange={setChosenTab} className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between gap-2 border-b border-app-border px-3 py-2">
@@ -76,6 +82,7 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
             {experimentRun && <TabsContent value="experiment" className="min-h-0 flex-1 overflow-auto"><ExperimentPanel run={experimentRun} variant="menu" interactive /></TabsContent>}
           </Tabs>
         </div>
+      </PopupBounds>
     </div>
   );
 }

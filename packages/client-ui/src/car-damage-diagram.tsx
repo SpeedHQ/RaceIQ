@@ -13,6 +13,8 @@ type Chip = { key: string; label: string; reading?: Reading; color?: string };
 
 const CENTER_X = 180;
 const MIRROR = `matrix(-1 0 0 1 ${CENTER_X * 2} 0)`;
+/** The car and its short labels, without the room the longer open-wheel labels need. */
+const CLOSED_WHEEL_CONTENT = "18 20 324 262";
 const LEFT_TEXT_X = 84;
 const RIGHT_TEXT_X = 276;
 
@@ -196,7 +198,7 @@ function ClosedWheelCar({ damage, zone, glowId }: { damage: ClosedWheelDamage; z
  * zone is tinted by its own channel; readings sit in aligned columns with
  * leader lines so the diagram stays legible at stream-overlay distance.
  */
-export function CarDamageDiagram({ damage, className }: { damage: CarDamage; className?: string }) {
+export function CarDamageDiagram({ damage, className, fillPanel = false }: { damage: CarDamage; className?: string; fillPanel?: boolean }) {
   const glowId = useId();
   const zone = zoneStyle(glowId);
   const rows = damage.variant === "open-wheel" ? openWheelRows(damage) : closedWheelRows(damage);
@@ -234,7 +236,7 @@ export function CarDamageDiagram({ damage, className }: { damage: CarDamage; cla
 
   return (
     <div className={cn("flex flex-col", className)}>
-      <svg viewBox="-30 0 420 290" className="min-h-0 w-full flex-auto" role="img" aria-label={summary}>
+      <svg viewBox={fillPanel && damage.variant === "closed-wheel" ? CLOSED_WHEEL_CONTENT : "-30 0 420 290"} className="min-h-0 w-full flex-auto" role="img" aria-label={summary}>
         <defs>
           <filter id={glowId} x="-60%" y="-60%" width="220%" height="220%">
             <feGaussianBlur stdDeviation="3.5" result="blur" />

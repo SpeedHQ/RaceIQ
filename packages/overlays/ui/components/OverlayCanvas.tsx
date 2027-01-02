@@ -457,7 +457,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
           </Fragment>
         );
       })}
-      {menuRect ? <OverlayMenu rect={menuRect} dpr={dpr} unit={layout.unit} onClose={closeMenu} /> : null}
+      {menuRect && menuMonitor ? <OverlayMenu rect={menuRect} monitor={menuMonitor} dpr={dpr} unit={layout.unit} onClose={closeMenu} /> : null}
       {editing ? <OverlayEditToolbar draft={draft} loadState={displayed.query.isPending ? "loading" : displayed.query.isError ? "failed" : "loaded"} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
     </div>
   );

@@ -5,7 +5,6 @@ import { m } from "@raceiq/client-platform/messages";
 import { formatClock } from "../lib/overlay-widgets/timing-common";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { LapPacePanel } from "./LapPacePanel";
 import { SectorTimes } from "@raceiq/client-ui/sector-times";
 export function RaceInfo({
   view,
@@ -66,7 +65,6 @@ export function RaceInfo({
             <div className="mt-3" />
             {showSectors && <SectorTimes sectors={sectors} compact={compactSectors} />}
           </div>
-          <LapPacePanel />
         </div>
 
         {/* Track Map sidebar — only in pit crew mode */}

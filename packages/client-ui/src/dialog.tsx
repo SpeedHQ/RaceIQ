@@ -6,6 +6,7 @@ import type * as React from "react";
 import { Button } from "./button";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { useControlLabels } from "./control-labels";
+import { NestedPopupBounds, usePopupPlacement } from "./popup-bounds";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -15,8 +16,13 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+function DialogPortal({ children, ...props }: DialogPrimitive.Portal.Props) {
+  const { container } = usePopupPlacement();
+  return (
+    <DialogPrimitive.Portal data-slot="dialog-portal" container={container} {...props}>
+      <NestedPopupBounds>{children}</NestedPopupBounds>
+    </DialogPrimitive.Portal>
+  );
 }
 
 function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
@@ -47,6 +53,8 @@ function DialogContent({
   overlayClassName?: string;
 }) {
   const labels = useControlLabels();
+  const { bounded } = usePopupPlacement();
+  const fitsBounds = bounded && layout !== "fullscreen";
   const sizeClasses = {
     default: "max-w-sm",
     sm: "max-w-md max-h-[90vh] overflow-y-auto",
@@ -65,7 +73,9 @@ function DialogContent({
           layout === "fullscreen" ? "inset-2 flex min-h-0 flex-col overflow-hidden p-0 sm:inset-4" : "top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-5",
           layout === "scrollable" ? "max-h-[90vh] overflow-y-auto" : "",
           layout === "fullscreen" ? "" : sizeClasses[size],
+          fitsBounds && "overflow-y-auto",
           className,
+          fitsBounds && "max-h-[90%]",
         )}
         {...props}
       >
@@ -116,4 +126,5 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
+export { PopupBounds } from "./popup-bounds";
 export { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger };

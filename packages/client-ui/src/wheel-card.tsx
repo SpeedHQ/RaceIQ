@@ -1,5 +1,4 @@
 import { useId } from "react";
-import type { WheelState } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile"
 import { brakeTempColor, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "@raceiq/client-platform/messages";
@@ -7,6 +6,7 @@ import { m } from "@raceiq/client-platform/messages";
 type TemperatureKind = TireTemperatureReading["kind"];
 type CarcassBands = readonly [number | null, number | null, number | null];
 type OuterSide = "left" | "right";
+type Traction = "grip" | "lockup" | "spin" | "idle";
 interface TemperatureScale {
   thresholds: { cold: number; warm: number; hot: number };
   tempFn: (f: number) => number;
@@ -164,7 +164,7 @@ function LockupMark({ cx, color }: { cx: number; color?: string }) {
 
 /** The tire turns with the steering; its spin and lockup flashes turn with it. */
 function Tire({ cx, steerAngle, temperatures, carcassBands, thresholds, state, stateColor }: {
-  cx: number; steerAngle: number; temperatures: TireTemperatures; carcassBands: CarcassBands; thresholds: TemperatureScale["thresholds"]; state: WheelState["state"] | null; stateColor?: string;
+  cx: number; steerAngle: number; temperatures: TireTemperatures; carcassBands: CarcassBands; thresholds: TemperatureScale["thresholds"]; state: Traction | null; stateColor?: string;
 }) {
   const flashing = state === "lockup" || state === "spin";
   return (
@@ -271,7 +271,7 @@ export function WheelCard({
   wear,
   tireStatus,
   outerSide,
-  wheelState,
+  traction,
   steerAngle,
   thresholds,
   tempFn,
@@ -292,7 +292,7 @@ export function WheelCard({
   /** Resolved with the data panel (`resolveTireStatuses`); null when the game cannot supply it. */
   tireStatus: TireState | null;
   outerSide: OuterSide;
-  wheelState: WheelState;
+  traction: Traction;
   steerAngle: number;
   thresholds: { cold: number; warm: number; hot: number };
   tempFn: (f: number) => number;
@@ -318,7 +318,7 @@ export function WheelCard({
     <div className="flex flex-col items-center">
       <svg role="img" aria-label={`${label} ${readingsText}`} viewBox={`0 0 ${width} ${height}`} width={width} height={height}>
         {/* Use canonical wheel state from vehicle-dynamics */}
-        <Tire cx={cx} steerAngle={steerAngle} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={showWheelState ? wheelState.state : null} stateColor={tireStatus?.color} />
+        <Tire cx={cx} steerAngle={steerAngle} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={showWheelState ? traction : null} stateColor={tireStatus?.color} />
         {hasProfile && <SurfaceProfileReadout cx={cx} bands={surfaceBands} scale={scale} readable={readable} />}
         {rows.map(({ kind, value }, index) => (
           <TemperatureReadout key={kind} cx={cx} y={rowsY + index * readingStep} label={temperatureLabels[kind]?.() ?? tempCaption} display={temperatureText(value, scale)} color={temperatureColor(value, thresholds)} readable={readable} hasProfile={hasProfile} />
@@ -340,5 +340,67 @@ export function WheelCard({
         )}
       </svg>
     </div>
+  );
+}
+
+const TILE_WIDTH = 158;
+const TILE_TIRE_X = 44;
+const TILE_COLUMN_WIDTH = 66;
+const TILE_TIRE_SCALE = 1.7;
+const TILE_ROW_STEP = 28;
+const TILE_TOP_Y = 2;
+const TILE_TREAD_TEXT_Y = 123;
+const TILE_BOTTOM_Y = 127;
+
+interface TileRow { id: string; label?: string; value: string; suffix?: string; color: string }
+
+/** One wheel for small panels: the tire with its tread temperatures below, and every other reading in large text beside it. */
+export function WheelTile({ label, temperatureReadings, carcassBands, outerSide, thresholds, tempFn, tempUnit, brakeTempC, healthPct, pressure }: TemperatureScale & {
+  label: string;
+  temperatureReadings: TireTemperatureReading[];
+  carcassBands: CarcassBands;
+  outerSide: OuterSide;
+  brakeTempC?: number;
+  healthPct?: number;
+  pressure?: { value: string; unit: string };
+}) {
+  const scale = { thresholds, tempFn, tempUnit };
+  const isRear = label.startsWith("R");
+  const degrees = { ...scale, tempUnit: "" };
+  const temperatures = groupTemperatures(temperatureReadings, carcassBands);
+  const { core } = temperatures;
+  const rows: TileRow[] = temperatures.rows.filter(({ kind, value }) => kind !== "core" || value == null).map(({ kind, value }) => ({
+    id: kind, label: temperatureLabels[kind]?.() ?? m.analyse_wheels_temp(), value: temperatureText(value, degrees), color: temperatureColor(value, thresholds),
+  }));
+  if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: temperatureText(brakeTempC, degrees), color: brakeTempColor(brakeTempC, isRear) });
+  if (healthPct !== undefined) rows.push({ id: "health", value: `${healthPct.toFixed(0)}%`, suffix: m.streaming_health_suffix(), color: "var(--app-text)" });
+  if (pressure) rows.push({ id: "pressure", value: pressure.value, suffix: pressure.unit, color: "var(--app-text)" });
+
+  const tireX = outerSide === "left" ? TILE_TIRE_X : TILE_WIDTH - TILE_TIRE_X;
+  const columnX = outerSide === "left" ? TILE_WIDTH - TILE_COLUMN_WIDTH : 0;
+  const firstRowY = (TILE_TOP_Y + TILE_BOTTOM_Y) / 2 + 6 - ((rows.length - 1) / 2) * TILE_ROW_STEP;
+  const top = Math.min(TILE_TOP_Y, firstRowY - 16);
+  const bottom = Math.max(TILE_BOTTOM_Y, firstRowY + (rows.length - 1) * TILE_ROW_STEP + 4);
+  const readingsText = temperatureReadings.map(({ kind, value }) => `${kind}: ${temperatureText(value, scale, m.analyse_unavailable())}`).join(", ");
+
+  return (
+    <svg role="img" aria-label={`${label} ${readingsText}`} viewBox={`0 ${top} ${TILE_WIDTH} ${bottom - top}`} width={TILE_WIDTH} height={bottom - top} fontFamily="var(--font-mono)" fontWeight="var(--font-weight-bold)">
+      <g transform={`translate(${tireX} ${TIRE_CENTER_Y}) scale(${TILE_TIRE_SCALE}) translate(0 ${-TIRE_CENTER_Y})`}>
+        <Tire cx={0} steerAngle={0} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={null} />
+      </g>
+      {core != null && <text x={tireX} y={TIRE_CENTER_Y + 6} textAnchor="middle" fontSize={17} fill="var(--app-bg)">{temperatureText(core, degrees)}</text>}
+      {brakeTempC !== undefined && <rect x={outerSide === "left" ? tireX + 38 : tireX - 45} y={TIRE_CENTER_Y - 27} width={7} height={54} rx={1.5} fill={brakeTempColor(brakeTempC, isRear)} />}
+      {temperatures.surfaceBands.map(({ kind, value }, index) => (
+        <text key={kind} x={tireX + (index - 1) * 29} y={TILE_TREAD_TEXT_Y} textAnchor="middle" fontSize={15} fill={temperatureColor(value, thresholds)}>{value == null ? "—" : tempFn(value).toFixed(0)}</text>
+      ))}
+      {rows.map(({ id, label: caption, value, suffix, color }, index) => (
+        <g key={id} transform={`translate(${columnX} ${firstRowY + index * TILE_ROW_STEP})`}>
+          {caption && <text fontSize={9} fontWeight="normal" fill="var(--app-text-muted)">{caption}</text>}
+          <text x={TILE_COLUMN_WIDTH} textAnchor="end" fontSize={17} fill={color}>
+            {value}{suffix && <tspan dx={3} fontSize={10} fill="var(--app-text-muted)">{suffix}</tspan>}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }

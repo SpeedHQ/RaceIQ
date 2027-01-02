@@ -107,7 +107,7 @@ describe("segments", () => {
     expect(cards.map((card) => [card.dataset.offset, card.dataset.tone, card.getAttribute("aria-current")])).toEqual([
       ["-3", "faster", null], ["-2", "slower", null], ["-1", "none", null], ["0", "none", "step"],
     ]);
-    expect(cards[0]!.textContent).toBe("Turn 110.00 s−0.20 sLast 10.20 s");
+    expect(cards[0]!.textContent).toBe("Turn 110.00 s−0.20 s");
     expect(cards[1]!.textContent).toContain("+0.30 s");
     expect(cards[2]!.textContent).toContain("9.00 s–");
   });
@@ -158,7 +158,7 @@ test("timing widgets show the values, trends and flags the game sends", () => {
   expect(screen.getAllByLabelText(/^Gaining \d+\.\d s\/lap$/)).toHaveLength(2);
   expect(session).toContain("Lap5 / 12");
   expect(flags).toContain("Yellow flag");
-  expect(delta).toBe("Best lap1:32.341+0.345");
+  expect(delta).toBe("+0.345");
   expect(sectors).toMatch(/S1.*S2.*S3.*Best 1:32\.341/);
 });
 

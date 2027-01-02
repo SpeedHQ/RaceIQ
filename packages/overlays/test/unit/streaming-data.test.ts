@@ -34,7 +34,6 @@ describe("streaming data", () => {
     const schema = makeSchema(["tires.tire-wear"], "iracing");
     const wheels = { fl: 0.25, fr: null, rl: 0.5, rr: 0 };
     const tires = project(schema, makeFrame(schema, [null], { lastPitTires: { wear: { wheels, unchangedForMs: 120_000 } } })).tires;
-    expect(tires?.lastPitUnchangedForMs).toBe(120_000);
     expect(tires?.wheels.fl.healthPct).toBe(75);
     expect(tires?.wheels.fr.healthPct).toBeUndefined();
     expect(tires?.wheels.rl.healthPct).toBe(50);
@@ -227,6 +226,15 @@ describe("streaming data", () => {
     expect(nine.sectors).toBeUndefined();
     expect(nine.sectorsDataStatus).toBe("unsupported");
     expect(project(schema, makeFrame(schema, [50])).sectorsDataStatus).toBe("waiting");
+  });
+
+  it("keeps the inner, middle and outer surface temperature of each tire, even as the only tire channels", () => {
+    const ids = ["tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer"];
+    const schema = makeSchema(ids, "ac-evo", Object.fromEntries(ids.map((id) => [id, "°C"])));
+    const projected = project(schema, makeFrame(schema, [[80, 81, 82, 83], [90, 91, 92, 93], [100, 101, 102, 103]]));
+    expect(projected.tiresDataStatus).toBe("available");
+    expect(projected.tires?.wheels.fl.surfaceProfileC).toEqual({ inner: 80, middle: 90, outer: 100 });
+    expect(projected.tires?.wheels.rr.surfaceProfileC).toEqual({ inner: 83, middle: 93, outer: 103 });
   });
 
   it("converts tyre pressure from its declared unit and keeps each temperature band separate", () => {

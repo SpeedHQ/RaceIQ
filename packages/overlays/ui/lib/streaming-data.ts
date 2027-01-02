@@ -24,9 +24,12 @@ export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
 type OverlayPressureUnit = "kPa" | "psi";
 export interface OverlayPressure { value: number; unit: OverlayPressureUnit }
 /** Each temperature band is its own channel; none stands in for another. */
+interface TireSurfaceProfile { inner: number; middle: number; outer: number }
+
 interface OverlayWheel {
   /** Representative surface temperature. */
   tempC?: number;
+  surfaceProfileC?: TireSurfaceProfile;
   coreTempC?: number;
   /** Single carcass temperature when the game reports no left/middle/right split. */
   carcassTempC?: number;
@@ -37,10 +40,7 @@ interface OverlayWheel {
 }
 interface OverlayTires {
   wheels: Readonly<Record<OverlayCorner, OverlayWheel>>;
-  compound?: string;
   thresholdsC?: { cold: number; warm: number; hot: number };
-  /** Set when tire health is a pit-stop reading instead of a live one. */
-  lastPitUnchangedForMs?: number;
 }
 type OverlayDataAvailability = "available" | "unsupported" | "waiting";
 const MAX_SECTOR_COLUMNS = 8;
@@ -169,6 +169,11 @@ function projectCarcassBands(carcass: { left?: number; middle?: number; right?: 
   return [carcass.left, carcass.middle, carcass.right];
 }
 
+function projectSurfaceProfile(surface: { inner?: number; middle?: number; outer?: number } | undefined): TireSurfaceProfile | undefined {
+  if (!surface || !finite(surface.inner) || !finite(surface.middle) || !finite(surface.outer)) return undefined;
+  return { inner: surface.inner, middle: surface.middle, outer: surface.outer };
+}
+
 function projectPressure(raw: number | undefined, pressureUnit: string | null | undefined, target: OverlayPressureUnit): OverlayWheel["pressure"] {
   const value = raw === undefined ? undefined : convertPressure(raw, pressureUnit, target);
   return value === undefined ? undefined : { value, unit: target };
@@ -179,6 +184,7 @@ function projectWheel(view: LiveTelemetryView, corner: OverlayCorner, pressureUn
   const wear = view.lastPitTires ? view.lastPitTires.wear?.wheels[corner] : tires.wear?.[corner];
   return {
     tempC: tires.surfaceTemperatureC?.[corner].representative,
+    surfaceProfileC: projectSurfaceProfile(tires.surfaceTemperatureC?.[corner]),
     coreTempC: tires.coreTemperatureC?.[corner],
     carcassTempC: tires.carcassAverageTemperatureC?.[corner],
     carcassBandsC: projectCarcassBands(tires.carcassTemperatureC?.[corner]),
@@ -193,8 +199,7 @@ function projectTires(view: LiveTelemetryView, pressureUnit: string | null | und
   const wheels = Object.fromEntries(OVERLAY_CORNERS.map((corner) => [corner, projectWheel(view, corner, pressureUnit, target)])) as Record<OverlayCorner, OverlayWheel>;
   const hasData = OVERLAY_CORNERS.some((corner) => Object.values(wheels[corner]).some((value) => value !== undefined));
   if (!hasData) return undefined;
-  const compound = typeof view.tires.compound === "string" && view.tires.compound.trim() ? view.tires.compound.trim() : undefined;
-  return { wheels, compound, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds, lastPitUnchangedForMs: view.lastPitTires?.wear?.unchangedForMs };
+  return { wheels, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds };
 }
 
 function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"], capacityUnit: string | null | undefined): OverlayFuel | undefined {

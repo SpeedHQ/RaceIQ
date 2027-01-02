@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { formatOverlayFixed, formatOverlayLapTime } from "../../../ui/components/overlay-ui";
 import {
   formatFuelCapacity,
-  formatPressure,
+  formatPressureValue,
   fuelForDisplay,
   relativeGapText,
   sessionLapText,
@@ -51,13 +51,12 @@ describe("fuel display", () => {
 
 describe("tire readings", () => {
   it("psi shows one decimal, kPa none, missing is a dash", () => {
-    expect(formatPressure({ value: 27.64, unit: "psi" })).toBe("27.6 psi");
-    expect(formatPressure({ value: 189.6, unit: "kPa" })).toBe("190 kPa");
-    expect(formatPressure(undefined)).toBe("—");
+    expect(formatPressureValue({ value: 27.64, unit: "psi" })).toBe("27.6");
+    expect(formatPressureValue({ value: 189.6, unit: "kPa" })).toBe("190");
   });
 
   it("reports only the bands the game provides", () => {
-    expect(temperatureReadings({ tempC: 80, coreTempC: 85, carcassTempC: 70 })).toEqual([
+    expect(temperatureReadings({ tempC: 80, coreTempC: 85, carcassTempC: 70 }, "left")).toEqual([
       { kind: "surface", value: 80 },
       { kind: "core", value: 85 },
       { kind: "carcass", value: 70 },
@@ -65,12 +64,18 @@ describe("tire readings", () => {
   });
 
   it("drops the single carcass reading when a left/middle/right split exists", () => {
-    expect(temperatureReadings({ tempC: 80, carcassTempC: 70, carcassBandsC: [60, 65, 62] })).toEqual([{ kind: "surface", value: 80 }]);
-    expect(temperatureReadings({ carcassBandsC: [60, 65, 62] })).toEqual([]);
+    expect(temperatureReadings({ tempC: 80, carcassTempC: 70, carcassBandsC: [60, 65, 62] }, "left")).toEqual([{ kind: "surface", value: 80 }]);
+    expect(temperatureReadings({ carcassBandsC: [60, 65, 62] }, "left")).toEqual([]);
+  });
+
+  it("puts the outer probe on the outside of the car instead of one surface reading", () => {
+    const wheel = { tempC: 90, surfaceProfileC: { inner: 80, middle: 90, outer: 100 } };
+    expect(temperatureReadings(wheel, "left").map(({ value }) => value)).toEqual([100, 90, 80]);
+    expect(temperatureReadings(wheel, "right").map(({ value }) => value)).toEqual([80, 90, 100]);
   });
 
   it("falls back to an empty surface reading with no temperature channels", () => {
-    expect(temperatureReadings({})).toEqual([{ kind: "surface", value: null }]);
+    expect(temperatureReadings({}, "left")).toEqual([{ kind: "surface", value: null }]);
   });
 });
 

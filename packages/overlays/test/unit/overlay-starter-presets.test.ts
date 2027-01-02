@@ -34,13 +34,16 @@ function touchingPairs(rects: readonly Rect[]): string[] {
   ]));
 }
 
-/** Where the game's own leaderboard stays on because RaceIQ has no standings for the game, at 3840x2160. */
+/** Where the cars on the game's own leaderboard stay visible because RaceIQ has no standings for the game, at 3840x2160. */
 const GAME_LEADERBOARDS: Record<string, Rect> = {
   "fm-2023": { x: 0, y: 0, width: 1060, height: 440 },
-  "ac-evo": { x: 0, y: 1560, width: 980, height: 600 },
+  "ac-evo": { x: 66, y: 1562, width: 958, height: 530 },
   ams2: { x: 0, y: 0, width: 640, height: 1010 },
   gt7: { x: 0, y: 0, width: 730, height: 1100 },
 };
+
+/** The room chat on the AC Evo pit menu, with the field to type in, at 3840x2160. */
+const AC_EVO_CHAT: Rect = { x: 2970, y: 470, width: 820, height: 1370 };
 
 function isUsableOnScreen(rect: Rect, screen: { width: number; height: number }): boolean {
   return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= screen.width && rect.y + rect.height <= screen.height
@@ -98,9 +101,9 @@ describe("Race starter layout", () => {
         expect(zooms.sort()).toEqual(["full", "proximity"]);
       });
 
-      test("keeps everything except the radar, relative map and menu button in the bottom third", () => {
+      test("keeps everything except the radar and track maps in the bottom third", () => {
         const { placements } = starterPresetLayout("race", gameId, "metric", { width: 3840, height: 2160 });
-        expect(placements.filter(({ widget, y, mapZoom }) => y < 1440 && widget !== "radar" && widget !== "menu" && mapZoom !== "proximity")).toEqual([]);
+        expect(placements.filter(({ widget, y }) => y < 1440 && widget !== "radar" && widget !== "trackmap")).toEqual([]);
       });
 
       test("puts the radar at the centre of the screen and always has brake points", () => {
@@ -120,6 +123,19 @@ describe("Race starter layout", () => {
       expect(placements.filter((placement) => overlaps(placement, leaderboard)).map(({ widget }) => widget)).toEqual([]);
     });
   }
+
+  test("leaves the AC Evo room chat free", () => {
+    const { placements } = starterPresetLayout("race", "ac-evo", "metric", { width: 3840, height: 2160 });
+    expect(placements.filter((placement) => overlaps(placement, AC_EVO_CHAT)).map(({ widget }) => widget)).toEqual([]);
+  });
+
+  test.each([1080, 1440])("the AC Evo layout keeps its proportions at %pp", (height) => {
+    const scale = height / 2160;
+    const { placements } = starterPresetLayout("race", "ac-evo", "metric", { width: 3840 * scale, height });
+    const offBy = placements.flatMap((placement, index) => (["x", "y", "width", "height"] as const)
+      .map((side) => Math.abs(placement[side] - RACE_LAYOUTS["ac-evo"][index]![side] * scale)));
+    expect(Math.max(...offBy)).toBeLessThanOrEqual(1);
+  });
 
   test("has no placements for an unknown game", () => {
     expect(starterPresetLayout("race", "unknown-game", "metric", { width: 1920, height: 1080 }).placements).toEqual([]);

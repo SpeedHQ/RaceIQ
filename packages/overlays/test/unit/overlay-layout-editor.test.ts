@@ -53,7 +53,7 @@ describe("overlay layout editing", () => {
   test("update clamps to contract bounds and keeps previous value for NaN", () => {
     const layout = addPlacement(empty, "delta", "a");
     const next = updatePlacement(layout, "a", { width: 99999, height: 1, opacity: 5, x: 12.6 });
-    expect(next.placements[0]).toMatchObject({ width: 3840, height: 40, opacity: 1, x: 13 });
+    expect(next.placements[0]).toMatchObject({ width: 3840, height: 24, opacity: 1, x: 13 });
     expect(updatePlacement(layout, "a", { opacity: 0 }).placements[0]!.opacity).toBe(0.2);
     expect(clampPlacementField("width", Number.NaN, 420)).toBe(420);
   });

@@ -2,20 +2,23 @@ import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-p
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayCorner, OverlayData, OverlayPressure } from "../../lib/streaming-data";
 import { formatSignedSeconds } from "../../lib/overlay-widgets/timing-common";
-import { DASH } from "../overlay-ui";
 
 const LITRES_PER_US_GALLON = 3.785411784;
 
-export function formatPressure(pressure: OverlayPressure | undefined): string {
-  return pressure === undefined ? DASH : `${pressure.value.toFixed(pressure.unit === "psi" ? 1 : 0)} ${pressure.unit}`;
+export function formatPressureValue({ value, unit }: OverlayPressure): string {
+  return value.toFixed(unit === "psi" ? 1 : 0);
 }
 
 type OverlayTireWheel = NonNullable<OverlayData["tires"]>["wheels"][OverlayCorner];
 
-/** Only bands the game reports; the single carcass reading is dropped when a left/middle/right split exists. */
-export function temperatureReadings(wheel: OverlayTireWheel): TireTemperatureReading[] {
+/** Only bands the game reports, in the order they are drawn; the single carcass reading is dropped when a left/middle/right split exists. */
+export function temperatureReadings(wheel: OverlayTireWheel, outerSide: "left" | "right"): TireTemperatureReading[] {
   const readings: TireTemperatureReading[] = [];
-  if (wheel.tempC !== undefined) readings.push({ kind: "surface", value: wheel.tempC });
+  if (wheel.surfaceProfileC) {
+    const { inner, middle, outer } = wheel.surfaceProfileC;
+    const outerFirst: TireTemperatureReading[] = [{ kind: "outer", value: outer }, { kind: "middle", value: middle }, { kind: "inner", value: inner }];
+    readings.push(...(outerSide === "left" ? outerFirst : outerFirst.reverse()));
+  } else if (wheel.tempC !== undefined) readings.push({ kind: "surface", value: wheel.tempC });
   if (wheel.coreTempC !== undefined) readings.push({ kind: "core", value: wheel.coreTempC });
   if (wheel.carcassBandsC === undefined && wheel.carcassTempC !== undefined) readings.push({ kind: "carcass", value: wheel.carcassTempC });
   return readings.length > 0 || wheel.carcassBandsC !== undefined ? readings : [{ kind: "surface", value: null }];

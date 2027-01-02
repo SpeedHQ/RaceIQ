@@ -1,6 +1,7 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 
 import { cn } from "@raceiq/frontend-pure/class-names";
+import { usePopupPlacement } from "./popup-bounds";
 
 function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
@@ -23,9 +24,10 @@ function TooltipContent({
   children,
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+  const { container, collisionBoundary } = usePopupPlacement();
   return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} className="isolate z-50">
+    <TooltipPrimitive.Portal container={container}>
+      <TooltipPrimitive.Positioner collisionBoundary={collisionBoundary} align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} className="isolate z-50">
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(

@@ -13,7 +13,7 @@ import { useUnits } from "@raceiq/client-platform/hooks/useUnits";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
 import { SuspBar } from "./SuspBar";
-import { WheelCard } from "./WheelCard";
+import { WheelCard } from "@raceiq/client-ui/wheel-card";
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
 const numericWheels = (frame: SemanticAnalysisFrame, id: string): (number | null)[] => {
@@ -58,8 +58,6 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
   // Steer is right-positive for every game; SVG rotation is clockwise-positive.
   const steerAngle = steeringTopDownDegrees(steering ?? adapter.steeringCenter, adapter);
   const wheel = (index: number, outerSide: "left" | "right") => {
-    const resolvedState = states[index];
-    const state = resolvedState ? { state: resolvedState.state, slipRatio: resolvedState.slipRatio } : { state: "idle" as const, slipRatio: 0 };
     return (
       <WheelCard
         label={WHEELS[index]}
@@ -69,7 +67,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
         wear={wear[index] ?? 0}
         tireStatus={statuses[index] ?? null}
         outerSide={outerSide}
-        wheelState={state}
+        traction={states[index]?.state ?? "idle"}
         steerAngle={index < 2 ? steerAngle : 0}
         thresholds={units.thresholds}
         tempFn={units.temp}
