@@ -120,6 +120,14 @@ test("without online features a Discord session goes through setup without the s
   expect(screen.getByRole("heading", { name: "Access & security" })).toBeDefined();
 });
 
+test("a signed-in driver is not asked for a name", async () => {
+  const { user } = await serveWizard().open(1, { method: "discord" });
+  await user.click(await screen.findByRole("button", { name: "Next" }));
+  expect(screen.getByRole("heading", { name: "Which games do you play?" })).toBeDefined();
+  await user.click(button("Back"));
+  expect(screen.queryByRole("heading", { name: "What's your name?" })).toBeNull();
+});
+
 test("the units preview follows the choice", async () => {
   const { user } = await serveWizard({ settings: { unit: "metric", temperatureUnit: "C" } }).open(5);
   expect(await screen.findByText("km/h")).toBeDefined();

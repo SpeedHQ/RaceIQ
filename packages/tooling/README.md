@@ -106,7 +106,7 @@ bun run test:integration -- --filter=@raceiq/game-acc --summarize
 bun packages/tooling/test/run-turbo.ts test:unit test:integration --affected
 ```
 
-Outside CI the integration runner starts several files at once when a package has enough recorded work, limited by threads and free memory, longest files first; it uses the seconds in `test/integration-timings.json`. On CI the package's `raceiq.integrationShards` decides. To refresh the times, download the `raceiq-integration-times` artifact of a `main` run and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
+Outside CI the integration runner starts several files at once when a package has enough recorded work, limited by threads and free memory, longest files first; it uses the seconds in `test/integration-timings.json`. On CI the package's `raceiq.integrationShards` decides. To refresh the times, download both `raceiq-integration-times-*` artifacts of a `main` run into one directory and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
 
 In CI, affected packages run whole and passing results are reused from the task cache; choosing single files is local only.
 
@@ -139,7 +139,7 @@ libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.
 
 In CI, the unit suite runs in `test-fast` and the integration suite
-in `test-integration`. E2E and visual checks wait for `build`, `test`, and
+in `test-integration`: one job for the backend, one for all other packages. E2E and visual checks wait for `build`, `test`, and
 `test-fast`, not for `test-integration`. An integration failure can appear while
 they run, and `CI result` is still red. The integration job keeps its temporary
 files in memory (`TMPDIR`, set by `ci/memory-temp-dir.ts`), because recording tests flush every file and the

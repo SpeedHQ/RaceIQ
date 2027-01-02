@@ -18,9 +18,6 @@ import { SessionIdentityDialog, useAnalyseImports } from "@raceiq/sessions-page/
 import { useAnalyseSelections } from "./useAnalyseSelections";
 import { useCarsForGame, useTracksForGame } from "@raceiq/client-platform/hooks/catalog-queries";
 import { useSessions } from "@raceiq/client-platform/hooks/session-queries";
-import { fetchLapSemanticTelemetry } from "@raceiq/client-platform/hooks/laps";
-import { buildExportCsv } from "@raceiq/client-platform/media/lap-export";
-import { semanticValues } from "@raceiq/scene-3d/semantic-frame";
 
 // ── Main Component ───────────────────────────────────────────────────
 
@@ -196,14 +193,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   const { exportingBin, importingBin, ownership, setOwnership, importResult, ibtPreview, handleExportBin, handleImportBin, handleCancelIbt, handleCommitIbt, setImportResult } = useAnalyseImports({
     queryClient,
   });
-  // The file lists every channel, including those the replay does not load.
-  const exportCsv = useMutation({
-    mutationFn: (lapId: number) => fetchLapSemanticTelemetry(lapId, gameId),
-    onSuccess: (telemetry, lapId) => {
-      buildExportCsv(telemetry.envelopes.map((frame) => semanticValues(frame.values)), carName, trackName, selectedLap, lapId);
-    },
-    onError: (error) => window.alert(error.message),
-  });
 
   const handleBackToSessions = useCallback(() => {
     const routePrefix = routePrefixForGameId(gameId);
@@ -231,9 +220,6 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         panelHeaderRef={setPanelHeaderTarget}
         dockActions={replay && selectedLap ? dockActions : []}
         onAnalyseSession={analyseSessionProcessing?.state === "ready" ? handleAnalyseSession : undefined}
-        onExport={() => {
-          if (selectedLapId != null) exportCsv.mutate(selectedLapId);
-        }}
         onExportBin={() => handleExportBin(selectedLapId)}
         selectedTrack={selectedTrack}
         selectedCar={selectedCar}
@@ -260,7 +246,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
         onViewTune={setViewingTuneId}
         onShowSetup={handleShowSetup}
         onImportBin={handleImportBin}
-        exportingBin={exportingBin || exportCsv.isPending}
+        exportingBin={exportingBin}
         importingBin={importingBin}
         ownership={ownership}
         onOwnershipChange={setOwnership}

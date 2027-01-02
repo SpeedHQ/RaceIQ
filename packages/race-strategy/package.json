@@ -54,6 +54,7 @@
     "drizzle-orm": "^0.45.4"
   },
   "raceiq": {
+    "integrationShards": 2,
     "testPreloads": {
       "nonUnit": [
         "@raceiq/backend-core/runtime/test-preload"

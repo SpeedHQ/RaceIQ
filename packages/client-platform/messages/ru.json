@@ -810,7 +810,6 @@
   "analyse_search_laps_placeholder": "Поиск кругов...",
   "analyse_car_setup_button": "Настройка машины",
   "analyse_guide_button": "Руководство",
-  "analyse_export_csv_button": "Экспорт CSV",
   "analyse_export_import_button": "Экспорт / импорт",
   "analyse_import_result_title": "Импорт завершён",
   "analyse_import_packets_label": "пакетов",
