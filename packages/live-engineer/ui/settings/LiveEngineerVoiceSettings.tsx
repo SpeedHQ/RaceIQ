@@ -64,7 +64,7 @@ export function LiveEngineerVoiceSettings() {
     };
   };
   const defaultLanguage = resolveCalloutLanguage("default", displaySettings.language ?? "en");
-  return <SettingGroup title={m.live_engineer_voice_title()}>
+  return <SettingGroup title={m.live_engineer_voice_title()} description={m.race_engineer_settings_sound_desc()}>
     <div className="space-y-2">
       <SettingRow id="callout-language" htmlFor="live-engineer-callout-language" label={m.live_engineer_callout_language()} help={m.live_engineer_callout_language_hint()}>
         <SearchSelect

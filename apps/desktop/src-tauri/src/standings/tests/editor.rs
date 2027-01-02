@@ -399,6 +399,7 @@ fn row(position: &str, name: &str) -> Row {
         penalty: None,
         pit_stops: None,
         off_lap: None,
+        in_pit: None,
         is_player: None,
     }
 }

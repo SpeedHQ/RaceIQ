@@ -32,6 +32,8 @@
 - Experiments in Assetto Corsa EVO: start without a setup, hear Race Engineer updates during a run, and restore a tested setup after saving over it in the game.
 - Experiments: search and filter past laps by lap time, tune, date or validity in **Add laps from history**.
 - Race Engineer: ask about your live race by voice or text, including gaps, corner pace and car handling, and hear a short answer between callouts. An optional wake word keeps him quiet until you say “Engineer”.
+- Race Engineer in Le Mans Ultimate can tell you how much virtual energy each of the other cars has left.
+- **Settings → Race Engineer** is easier to read: callouts, the voice you hear, voice packs, talking to him and his AI model each have their own card, and **Talk by voice** is a switch.
 - Race Engineer in iRacing now calls faster and slower classes, rain, debris, your pace-car row, time remaining, fuel to the finish, the incident limit, and whether the cars ahead and behind are closing.
 - AI chats: talk hands-free or play replies aloud in English, German, Spanish, French, Italian, Dutch or Portuguese, with speech processed on your computer.
 - AI chats: replies show small charts, tables and cards for lap comparisons, setup changes, brake points and drills, with clearer text and starter questions.
@@ -42,8 +44,36 @@
 - Automobilista 2: the four McLaren cars and the Istanbul Park GP track map from version 1.7 are available, car classes show their in-game names, and the Cars page shows a picture of each car.
 - The user documentation now has a macOS installation guide.
 - iRacing and Le Mans Ultimate car pictures are sharper, and iRacing cars stand on the same dark backdrop as Assetto Corsa EVO cars.
-- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read the game screen (OCR)** from **OCR** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, and in Forza Motorsport how many pit stops they have made. In Forza Motorsport it also reads which tires you have fitted, how many laps the race has and how long practice still runs, so RaceIQ can show the laps or time left and the fuel you need to finish, and your recordings keep the race length, your tires and your own penalties: **Sessions** shows the penalty added on each lap, in the timeline and in the lap list, and your tires also show in replays.
+- Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read the game screen (OCR)** from **OCR** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, in Forza Motorsport how many pit stops they have made, and in Assetto Corsa EVO which of them are in the pits. In Forza Motorsport it also reads which tires you have fitted, how many laps the race has and how long practice still runs, so RaceIQ can show the laps or time left and the fuel you need to finish, and your recordings keep the race length, your tires and your own penalties: **Sessions** shows the penalty added on each lap, in the timeline and in the lap list, and your tires also show in replays.
 - Race Engineer: in Forza Motorsport, with **Read the game screen (OCR)** on, he now tells you when the gap to the car ahead or behind shrinks or grows.
+- Race Engineer: with **Read the game screen (OCR)** on, gap and risk calls say the name of the driver ahead or behind, and in Assetto Corsa EVO you can choose the car number instead with **Say drivers by**.
+- Race Engineer: tells you early in the race when your fuel will not last to the finish, and again while you still have about three laps of fuel left. Up to one lap short, he asks you to save fuel; further short, he calls you to the pits once one full tank reaches the finish, or when your fuel lasts only to the end of the lap. In Forza Motorsport this needs **Read the game screen (OCR)**.
+- Race Engineer: calls you to the pits for a tire only when its measured wear reaches your cliff or dead limit, in F1 25, Assetto Corsa EVO, Le Mans Ultimate, Automobilista 2 and Forza Motorsport. For damage he calls you in only for suspension damage, a puncture or a lost wheel.
+- Race Engineer: no longer warns about the risk of a car that is pulling away ahead, and a white flag call says only "White flag".
+- Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and you can press your talk key instead of saying it.
+- Race Engineer: after you first start voice, or turn on the wake word or a talk key, it starts by itself while your game runs and works on every page, not only the Live page.
+- Race Engineer: choose your microphone and test it in **Settings** > **Race Engineer**.
+- Race Engineer: remembers everything you asked and he said during the session, also after RaceIQ restarts.
+- Race Engineer: ask how your car balance or your driving is, and he names the corner that costs most, such as understeer or scrubbed front tires in turn 13.
+- Race Engineer: ask about your finished laps of the session, such as brake points, racing line or where you lose time; he can use the same analysis as **AI chat**.
+- Race Engineer: in Assetto Corsa EVO, ask for the last or best lap time of other cars, which RaceIQ now times itself after their first full lap.
+- Race Engineer: with **Read the game screen (OCR)** on in Assetto Corsa EVO, the names of drivers who were next to you are kept with the session.
+- Race Engineer: laps that were invalid for track limits now count when you ask about balance, pace or lost time, and he says when your fastest lap was invalid.
+- Race Engineer: says lap times correctly in minutes and seconds, and uses the lap numbers you see in the game, also after a session restart.
+- Settings: the Race Engineer now says that it needs a fast provider and a model with tool calling, and the other AI features say that they need tool calling.
+- Race strategy: a part of a lap no longer sets the pace, so timed AC Evo races get the right number of laps, stops and time gains.
+- Race Engineer: he says that he is checking only after your question is on its way to the AI.
+- Race Engineer: routine calls wait until he finishes a sentence of his answer, and an answer cut off by an urgent call goes on where it stopped instead of starting again.
+- Race Engineer: gap calls say the name of the driver ahead or behind in F1 25, Assetto Corsa Competizione, iRacing and Le Mans Ultimate too, without reading the game screen.
+- Race Engineer: gap and risk calls say a driver's name without the initial.
+- Race Engineer: answers to your questions are shorter and only give what you asked for.
+- Sector blips play on every page, not only the Live page, and only once when RaceIQ is open in more than one window.
+- Overlays: the brake temperature in the tires widget has no degree sign and sits next to the brake.
+- Overlays: the tires widget no longer shows the tire compound, and the lap pace panel is gone.
+- Sector blips and brake countdown beeps come back by themselves when sound output stops or the sound device changes, without a restart.
+- **AI chat** uses the model you chose: a choice made just before leaving Settings is kept, a change in the chat shows in Settings, and with a remote OpenAI-compatible server every AI feature asks you to pick a model instead of using "local-model".
+- In Assetto Corsa EVO, joining a new session no longer shows or saves a lap from the session before it.
+- The live lap time chart shows the last 7 laps, including invalid laps and laps through the pits, and uses its full width.
 - Race Engineer: in Forza Motorsport, he now tells you when you leave the track, once per lap, on tracks where RaceIQ knows the track edges.
 - Race Engineer: when the game screen shows that you got a time penalty, he now says how much was added instead of the total, and tells you to keep it clean.
 - On the **Tracks** page, your best lap time is now above the map, and **Review best lap** and **Open track** are at the top right of the card.
@@ -58,6 +88,7 @@
 
 ### Fixes
 
+- Race Engineer: in practice and qualifying he now tells you the gaps to the cars around you on track in Le Mans Ultimate, iRacing and F1 25.
 - Going back to a **Driver**, **Tracks** or **Cars** page from Home, Overlays or Settings no longer replaces the app with "Something went wrong!".
 - **Settings → Storage → Compress now** compresses every older recording, including sessions split into laps and recordings compressed by earlier versions, and says why when it cannot run. The page no longer lists compressed recordings as uncompressed.
 - RaceIQ uses less CPU while you race: processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0 in our tests. It also uses less while idle with a large session library.
@@ -101,6 +132,24 @@
 - **Settings > Games** has a tab per game, with its install folder, tire health limits and, for iRacing, the recording switch.
 - Desktop app: **Launch on Login** and **Keep running when window closes** are switches in setup and in **Settings > General**, not only in the tray menu.
 - Desktop app: links to other websites open in your browser, and **Change folder** opens the system's own folder window.
+- Race Engineer: the blue flag call is shorter and now only says "Blue flag."
+- Race Engineer: voice stays on or off after you restart RaceIQ.
+- Race Engineer: in Assetto Corsa EVO, no longer reports a multi-car incident for cars that park after the finish or stop in the pits.
+- Overlays: a new **Race timeline** widget shows your stops, pit windows and limits from start to finish, and is part of the Assetto Corsa EVO race layout.
+- Overlays: the **Pit window** widget is half as high and looks like the card on the Live page, and **Flags** sits above it in the Assetto Corsa EVO race layout.
+- Overlays and Live page: fuel shows a gauge with the current amount, usage per lap and laps left.
+- Overlays: the fuel, electronics, car damage and full track map widgets have no header, and segment and electronics text is larger.
+- Overlays: the overlay menu has an **Edit layout** button, so you can move widgets without leaving your game.
+- Overlays: each segment shows its name and the time you gain or lose, and your car is a cyan dot on the track map.
+- Assetto Corsa EVO: when qualifying ends and the race starts on the same server, the Live page, overlays and Race Engineer now switch to the race, and the race is saved as its own session.
+- Race Engineer: says how much faster or slower the car ahead or behind was only as you finish a lap, once per car, and no longer during the lap.
+- Race Engineer: ask whether you have enough fuel for the race; in a timed race he works out the laps left from the time and your lap times.
+- Race Engineer: ask how many incidents or track cuts any car has in Assetto Corsa EVO, not only the cars next to you.
+- Race Engineer: in Assetto Corsa EVO, knows the car number, gap, lap times and incidents of every car, not only the nearest two, and no longer loses them when Windows corrects its clock.
+- Race Engineer: knows your all-time best and your laps from earlier sessions with the same car and track, also on the first lap of a session.
+- Race Engineer: answers pit strategy and what-if questions, finds setup problems and inconsistent corners, compares two laps, knows your best laps here in other cars, and saves a note when you ask.
+- Race Engineer: no longer says you are catching or losing another car in qualifying.
+- Live page: values no longer fall behind the game while your computer is busy.
 
 ### Internal
 
@@ -110,10 +159,13 @@
 - RaceIQ Online calls now come from the published `@speedhq/live-client` package, and recordings go to the RaceIQ server instead of directly to file storage.
 - Integration tests run on two CI runners, and a failed upload of their times no longer fails the job.
 - Code quality checks now run the same Fallow version on a developer's machine and in CI.
-- Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset, larger widgets, an Experiment widget, and Standings and Nearby in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
+- Features that stay off in release builds changed too. Overlays: a layout per game that switches automatically, a Race starter preset with a new arrangement for Assetto Corsa EVO and Le Mans Ultimate, larger widgets, a battery and energy widget with bars that shows whether the battery charges or drains and replaces the battery in the electronics widget for Le Mans Ultimate, a race timeline that shows every label at a low height, an Experiment widget, and Standings in Assetto Corsa Competizione, iRacing and Le Mans Ultimate. Race strategy: correct tire-change, refuelling, energy and fuel-use figures, no dry tires on wet laps, and a clear message when a race is too short for its pit stops. RaceRoom is on in development builds only.
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - The live telemetry and recording path of every game runs on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679). Lap analysis and 3D scene decoding share one pool of up to four workers (`bun run bench:worker-pool`).
+- `bun run race-engineer:replay` drives a recorded Assetto Corsa EVO session again, asks the live engineer questions, and lists the callouts and strategy events of each lap.
+- The Race Engineer coverage matrix also names the games where the engineer is off and the calls that need screen reading, and its reasons match what each game sends.
+- Builds without the race planner no longer make automatic race plans, and no longer suggest pit laps from them.
 - The backend mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - Compressing, sorting and moving recordings saves the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 25 live telemetry gives one update per game frame, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds. F1 recordings are read once per session when they are converted, and checksums share one XXH3 function.

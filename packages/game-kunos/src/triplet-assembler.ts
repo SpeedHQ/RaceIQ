@@ -16,12 +16,27 @@ import { OrderedDispatcher, STALL_PREVIEW_MS } from "@raceiq/game-sdk/games/shar
 import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 interface PollingMetrics {
-  callbackDurationMs: number[];
+  callbackTotalMs: number;
+  callbackMaxMs: number;
+  slowCallbacks: number;
   pollIntervalMs: number[];
   missedTriplets: number;
   successfulTriplets: number;
   totalPolls: number;
 }
+
+function emptyMetrics(): PollingMetrics {
+  return {
+    callbackTotalMs: 0,
+    callbackMaxMs: 0,
+    slowCallbacks: 0,
+    pollIntervalMs: [],
+    missedTriplets: 0,
+    successfulTriplets: 0,
+    totalPolls: 0,
+  };
+}
+
 export interface TripletBacklogOptions {
   /** Frames kept while processing is stalled; later frames are dropped. Unlimited when omitted. */
   maxPendingFrames?: number;
@@ -32,6 +47,7 @@ export interface TripletBacklogOptions {
 }
 
 const CAPTURE_POLL_INTERVAL_MS = 2;
+const SLOW_CALLBACK_MS = 5;
 
 export function captureMetricsEnabledByDefault(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1";
@@ -55,13 +71,7 @@ export class TripletAssembler {
   private readonly _captureRateLimiter = new NativeCaptureRateLimiter();
 
   // Observability
-  private _metrics: PollingMetrics = {
-    callbackDurationMs: [],
-    pollIntervalMs: [],
-    missedTriplets: 0,
-    successfulTriplets: 0,
-    totalPolls: 0,
-  };
+  private _metrics = emptyMetrics();
   private _lastPollTime = 0;
   private _metricsInterval: ReturnType<typeof setInterval> | null = null;
   private _enableMetrics = false;
@@ -100,15 +110,13 @@ export class TripletAssembler {
             },
             "Kunos capture downstream processing slow",
           );
-        } else if (this._enableMetrics && callbackDurationMs > 5) {
-          console.warn(
-            `[TripletAssembler] Slow callback: ${callbackDurationMs.toFixed(1)}ms (target: <10ms)`,
-          );
         }
 
         if (this._enableMetrics) {
           this._metrics.successfulTriplets++;
-          this._metrics.callbackDurationMs.push(callbackDurationMs);
+          this._metrics.callbackTotalMs += callbackDurationMs;
+          this._metrics.callbackMaxMs = Math.max(this._metrics.callbackMaxMs, callbackDurationMs);
+          if (callbackDurationMs > SLOW_CALLBACK_MS) this._metrics.slowCallbacks++;
         }
       },
       (error) => console.error("[TripletAssembler] Error in callback:", error),
@@ -218,26 +226,21 @@ export class TripletAssembler {
   }
 
   private _logMetrics(): void {
-    if (this._metrics.totalPolls === 0) return;
+    const metrics = this._metrics;
+    if (metrics.totalPolls === 0 && metrics.successfulTriplets === 0) return;
+    this._metrics = emptyMetrics();
 
-    const durations = this._metrics.callbackDurationMs;
-    const intervals = this._metrics.pollIntervalMs;
-
-    const avgDurationMs = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
-    const maxDurationMs = durations.length > 0 ? Math.max(...durations) : 0;
-
-    const avgIntervalMs = intervals.length > 0 ? intervals.reduce((a, b) => a + b, 0) / intervals.length : 0;
-    const maxIntervalMs = intervals.length > 0 ? Math.max(...intervals) : 0;
-    const p95IntervalMs =
-      intervals.length > 0
-        ? intervals.sort((a, b) => a - b)[Math.floor(intervals.length * 0.95)]
-        : 0;
+    const avgDurationMs = metrics.callbackTotalMs / Math.max(1, metrics.successfulTriplets);
+    const intervals = metrics.pollIntervalMs.sort((a, b) => a - b);
+    const avgIntervalMs = intervals.reduce((a, b) => a + b, 0) / Math.max(1, intervals.length);
+    const p95IntervalMs = intervals[Math.floor(intervals.length * 0.95)] ?? 0;
+    const maxIntervalMs = intervals.at(-1) ?? 0;
 
     console.log(
-      `[TripletAssembler] Metrics (${this._metrics.totalPolls} polls): ` +
-        `triplets ${this._metrics.successfulTriplets} ok / ${this._metrics.missedTriplets} incomplete, ` +
-        `callback avg ${avgDurationMs.toFixed(2)}ms / max ${maxDurationMs}ms, ` +
-        `interval avg ${avgIntervalMs.toFixed(2)}ms / p95 ${p95IntervalMs}ms / max ${maxIntervalMs}ms`
+      `[TripletAssembler] Metrics (${metrics.totalPolls} polls): ` +
+        `triplets ${metrics.successfulTriplets} ok / ${metrics.missedTriplets} incomplete, ` +
+        `callback avg ${avgDurationMs.toFixed(2)}ms / max ${metrics.callbackMaxMs.toFixed(2)}ms / ${metrics.slowCallbacks} over ${SLOW_CALLBACK_MS}ms, ` +
+        `interval avg ${avgIntervalMs.toFixed(2)}ms / p95 ${p95IntervalMs.toFixed(2)}ms / max ${maxIntervalMs.toFixed(2)}ms`
     );
   }
 }

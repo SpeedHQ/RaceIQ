@@ -10,7 +10,7 @@ const text = (value: string | null | undefined) => value ? { text: value, confid
 function row(position: number, name: string, gap: string, extra: { carNumber?: string; gapColor?: "green" | "red"; penalty?: string; pitStops?: string; isPlayer?: boolean } = {}): ScreenRow {
   return {
     position: text(String(position)), name: text(name), gap: text(gap), carNumber: text(extra.carNumber), gapColor: extra.gapColor ?? null,
-    penalty: text(extra.penalty), pitStops: text(extra.pitStops), offLap: null, isPlayer: extra.isPlayer ?? false,
+    penalty: text(extra.penalty), pitStops: text(extra.pitStops), offLap: null, inPit: null, isPlayer: extra.isPlayer ?? false,
   };
 }
 

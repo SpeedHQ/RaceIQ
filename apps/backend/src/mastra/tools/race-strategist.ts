@@ -26,7 +26,7 @@ function readTurn(requestContext: { get(key: string): unknown } | undefined): Ra
   return turn;
 }
 
-function stintViews(stints: readonly RacePlanStintInput[]) {
+export function stintViews(stints: readonly RacePlanStintInput[]) {
   return stints.map((stint, index) => {
     const startLap = (stints[index - 1]?.endLap ?? 0) + 1;
     return { stint: index + 1, startLap, endLap: stint.endLap, laps: stint.endLap - startLap + 1, startFuel: stint.startFuel, compounds: stint.compounds, changeTires: index > 0 && stint.changeTires !== false };
@@ -53,7 +53,7 @@ const generationInput = z.object({
   safetyMarginFraction: z.number().min(0).max(0.5).optional().describe("Extra margin on measured per-lap usage, 0 to 0.5."),
 }).strict();
 
-const simulatePlanTool = createTool({
+export const simulatePlanTool = createTool({
   id: "simulate_plan",
   description: "Run the deterministic stint generator for the current draft with changed inputs. Read-only: the plan is not changed. Returns a simulationId usable with update_plan_draft's applySimulation in this turn.",
   inputSchema: z.object({
@@ -72,7 +72,7 @@ const simulatePlanTool = createTool({
   },
 });
 
-const listStintHistoryTool = createTool({
+export const listStintHistoryTool = createTool({
   id: "list_stint_history",
   description: "List the recent completed stints this car, track and weather plan is based on, with measured fuel, tire wear and pace.",
   inputSchema: z.object({ limit: z.number().int().min(1).max(20).default(10) }).strict(),

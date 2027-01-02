@@ -21,17 +21,7 @@ export interface OnlineMessages {
   online_confirm_policy: () => string;
   online_connect: () => string;
   online_connect_accept: () => string;
-  online_delete_account: () => string;
-  online_delete_account_done: () => string;
-  online_delete_account_failed: (input: { reason: string | number }) => string;
-  online_delete_account_help: () => string;
-  online_delete_account_question: () => string;
-  online_delete_account_unknown: () => string;
   online_delivery_withdrawn: () => string;
-  online_download_data: () => string;
-  online_download_data_done: () => string;
-  online_download_data_failed: (input: { reason: string | number }) => string;
-  online_download_data_loading: () => string;
   online_error_account_unavailable: () => string;
   online_error_activity_identity_ambiguous: () => string;
   online_error_activity_owner_conflict: () => string;
@@ -89,7 +79,6 @@ export interface OnlineMessages {
   online_identity_source: (input: { source: string | number }) => string;
   online_identity_title: () => string;
   online_identity_user_confirmed: () => string;
-  online_keep_account: () => string;
   online_keep_lap: () => string;
   online_lap_accepted: () => string;
   online_lap_board_failed: () => string;

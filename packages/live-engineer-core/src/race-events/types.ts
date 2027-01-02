@@ -34,7 +34,11 @@ export const CALLOUTS = {
     family: "Fuel", source: "frame",
     variants: { "fuel-low": {}, "fuel-critical": {}, "pit-this-lap": {}, "pit-pit-pit": {} },
   },
-  "fuel-to-finish": { description: "Says whether you have enough fuel to finish or how much you must save.", family: "Strategy", source: "frame", variants: { "fuel-save-required": {}, "fuel-to-finish": {} } },
+  "fuel-to-finish": {
+    description: "Tells you to save fuel when you are up to one lap short, to box when you are more than one lap short, and when you again have enough to finish.",
+    family: "Strategy", source: "frame",
+    variants: { "fuel-save-required": {}, "fuel-box-required": {}, "fuel-to-finish": {} },
+  },
   "push-now": { description: "Tells you to push in the closing laps once fuel is safe to the finish.", family: "PushNow", source: "frame", variants: { "push-now": {} } },
   "pit-lane": { description: "Silent marker when you enter or leave the pit lane; never voiced.", family: "PitStops", source: "frame", variants: { "pit-entry": {}, "pit-exit": {} } },
   "flag-change": { description: "Calls yellow, blue, green and other flag changes.", family: "FlagsMonitor", source: "frame", variants: { "flag-change": {} } },
@@ -49,6 +53,11 @@ export const CALLOUTS = {
     description: "Warns when tyres are cold, hot or cooking; the back-to-normal variant is silent.",
     family: "TyreMonitor", source: "frame",
     variants: { "tyres-cold": {}, "tyres-hot": {}, "tyres-cooking": {}, "tyres-normal": {} },
+  },
+  "tyre-worn": {
+    description: "Tells you to box in a race when a tyre's measured wear reaches your cliff or dead limit, once per set. Forza Motorsport cannot tell practice from a race, so it also calls there.",
+    family: "TyreMonitor", source: "frame",
+    variants: { "tyres-cliff": {}, "tyres-dead": {} },
   },
   "water-temperature": {
     description: "Warns when engine water temperature is too high and when it recovers.",
@@ -80,7 +89,7 @@ export type RaceEventKey = { [E in CalloutEventId]: Variant<E> }[CalloutEventId]
 export const CALLOUT_AREAS = {
   session: ["position-changed", "race-start", "final-lap", "lap-count", "lap-time", "pace-update", "race-time-remaining", "race-finished", "session-ended"],
   strategy: ["fuel-warning", "fuel-to-finish", "push-now", "pit-lane"],
-  "car-health": ["tyre-temperature", "water-temperature", "damage-reported"],
+  "car-health": ["tyre-temperature", "tyre-worn", "water-temperature", "damage-reported"],
   "race-control": ["flag-change", "penalty-issued", "track-cut", "standings-penalty", "incident-limit", "pace-lineup", "drs"],
   conditions: ["rain-changed"],
   opponents: [
@@ -93,10 +102,13 @@ export type FamilyEventOrder = Partial<Record<RaceEngineerEventFamily, readonly 
 export type AreaCallouts<G extends GameId, A extends CalloutArea> = Pick<GameCallouts<G>, (typeof CALLOUT_AREAS)[A][number]>;
 
 type Scalar = RaceEventValueV1;
-type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null };
+type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null; driverName?: string; boardName?: string | null; boardNumber?: string | null };
 type Finish = { basis: Scalar; estimatedRaceLapsRemaining: number; fuelLapsRemaining: number; reserveLaps: number };
 type FuelRemaining = { remainingLaps: number; remainingVolume?: number; fuelPerLap?: number };
 type Tyre = { lap: number; temperature: number; sector?: number };
+export const WHEEL_POSITIONS = ["frontLeft", "frontRight", "rearLeft", "rearRight"] as const;
+export type WheelPosition = (typeof WHEEL_POSITIONS)[number];
+type WornTyres = { wheels: readonly WheelPosition[]; lowestHealth: number; lap: number };
 type Penalty = { previousCode: number; code: number } | { previous: Scalar; count: Scalar };
 
 type DefinePayloads<T extends { [E in CalloutEventId]: { [V in Variant<E>]: RaceEventDraftV1["payload"] } }> = T;
@@ -117,7 +129,7 @@ type EventPayloads = DefinePayloads<{
     "pit-this-lap": { lap: number; remainingLaps: number };
     "pit-pit-pit": { distanceToPitEntryM: number; remainingLaps: number };
   };
-  "fuel-to-finish": { "fuel-save-required": Finish; "fuel-to-finish": Finish };
+  "fuel-to-finish": { "fuel-save-required": Finish; "fuel-box-required": Finish; "fuel-to-finish": Finish };
   "push-now": { "push-now": Finish & { reason: "fuel-backed-finish" } };
   "pit-lane": { "pit-entry": { status: "in-pit" }; "pit-exit": { status: "out-of-pit" } };
   "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[]; scopedOut?: true; outOfScopeSectors?: readonly number[] } };
@@ -129,6 +141,7 @@ type EventPayloads = DefinePayloads<{
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
   drs: { "drs-open": { active: boolean }; "drs-closed": { active: boolean } };
   "tyre-temperature": { "tyres-cold": Tyre; "tyres-hot": Tyre; "tyres-cooking": Tyre; "tyres-normal": Tyre };
+  "tyre-worn": { "tyres-cliff": WornTyres; "tyres-dead": WornTyres };
   "water-temperature": { "water-temperature-hot": { temperature: number }; "water-temperature-clear": { temperature: number } };
   "damage-reported": { "damage-reported": { component: string; level: Scalar; value: Scalar; critical: boolean } };
   "gap-trend": { [V in Variant<"gap-trend">]: Gap };
@@ -139,7 +152,7 @@ type EventPayloads = DefinePayloads<{
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number; behind?: true; faster?: true } };
   "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
-  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high" } };
+  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high"; boardName?: string | null; boardNumber?: string | null } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
   "proximity-spotter": {
     "spotter-position": { previous: Scalar; current: Scalar };

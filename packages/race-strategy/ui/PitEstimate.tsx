@@ -134,8 +134,3 @@ export function PitEstimate({ packet, view, pit }: PitEstimateProps) {
   );
 }
 
-/** The race status card alone, read-only. */
-export function LiveRaceStatus({ view, pit }: { view: LiveTelemetryView; pit: LivePitData | null }) {
-  const state = useLiveStrategyState({ view, pit });
-  return state && <LiveStatusPanel state={state} />;
-}

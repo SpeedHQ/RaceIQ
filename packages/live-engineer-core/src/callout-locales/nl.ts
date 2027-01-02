@@ -166,8 +166,22 @@ export const nl: CalloutLocale = {
   fuel: {
     low: { generic: ["De brandstof is laag.", "De brandstof raakt op.", "Brandstof laag, hou het in de gaten."], withLaps: (laps) => [`Brandstof laag, nog ${laps}.`, `De brandstof raakt op, nog ${laps}.`] },
     critical: { generic: ["De brandstof is kritiek.", "Brandstof kritiek.", "De brandstof is kritiek."], withLaps: (laps) => [`Brandstof kritiek, nog ${laps}.`, `De brandstof is kritiek, nog ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `Bij dit verbruik kom je ${shortfall} aan brandstof tekort.` : undefined, "Bij dit verbruik heb je meer brandstof nodig om te finishen.", "Je moet brandstof besparen om de finish te halen."),
+    save: ["Spaar brandstof, anders halen we de finish niet.", "Je moet brandstof sparen om de finish te halen.", "We zitten iets krap in de brandstof. Liften en laten rollen."],
+    box: (shortfall) => shortfall
+      ? [`We komen ${shortfall} aan brandstof tekort. Box deze ronde.`, `De brandstof haalt het niet, we komen ${shortfall} tekort. Box om te tanken.`]
+      : ["De brandstof haalt de finish niet. Box deze ronde.", "We hebben niet genoeg brandstof om te finishen. Box om te tanken."],
     toFinish: (spare) => present(spare ? `Je hebt genoeg brandstof om te finishen, ${spare} over.` : undefined, "Je hebt nu genoeg brandstof om te finishen bij dit verbruik.", "Brandstof is goed tot de finish."),
+  },
+  tires: {
+    wheels: { frontLeft: "linksvoor", frontRight: "rechtsvoor", rearLeft: "linksachter", rearRight: "rechtsachter" },
+    cliff: {
+      one: (wheel) => [`De band ${wheel} stort nu in. Box deze ronde.`, `De band ${wheel} is versleten. Box voor banden.`],
+      many: ["Je banden storten nu in. Box deze ronde.", "De banden zijn versleten. Box voor banden."],
+    },
+    dead: {
+      one: (wheel) => [`De band ${wheel} is dood. Box nu.`, `De band ${wheel} is op. Box, box.`],
+      many: ["De banden zijn dood. Box nu.", "Je banden zijn op. Box, box."],
+    },
   },
   plan: {
     leads: {
@@ -190,6 +204,17 @@ export const nl: CalloutLocale = {
     losing: (rate, gap) => gap ? `Je verliest ${rate} op je voorganger, gat ${gap}.` : `Je verliest ${rate} op je voorganger.`,
   },
   gapRepeat: (gap) => `Nu ${gap} gat.`,
+  gapNamed: {
+    closingAhead: "Je komt dichter bij {name}, gat van {gap}.",
+    growingAhead: "{name} voor je loopt weg, gat van {gap}.",
+    closingBehind: "{name} achter je komt dichterbij, gat van {gap}.",
+    growingBehind: "Je loopt weg, {gap} op {name}.",
+    gaining: "Je pakt {rate} op {name}, gat van {gap}.",
+    losing: "Je verliest {rate} op {name}, gat van {gap}.",
+    nowAhead: "{name} voor je, {gap}.",
+    nowBehind: "{name} achter je, {gap}.",
+    carNumbered: "auto {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Je komt dichter bij de auto voor je, op {gap}.", "Je verkleint het gat naar de auto voor je.", "Je komt dichter bij de auto voor je."),
     "gap-ahead-growing": gapLine("De auto voor je rijdt weg, op {gap}.", "De auto voor je rijdt weg.", "De auto voor je loopt uit."),
@@ -248,6 +273,10 @@ export const nl: CalloutLocale = {
     numbered: (number, ahead, level) => level === "high"
       ? [`Rood risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`]
       : [`Oranje risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`],
+    unnamed: {
+      medium: { ahead: "Oranje risico voor je.", behind: "Oranje risico achter je." },
+      high: { ahead: "Rood risico voor je.", behind: "Rood risico achter je." },
+    },
   },
   hazards: {
     caution: { ahead: "Pas op voor je", left: "Pas op links", centre: "Pas op midden", right: "Pas op rechts" },
@@ -265,11 +294,11 @@ export const nl: CalloutLocale = {
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],
-    blue: ["Blauwe vlag.", "Blauwe vlag, snellere auto achter je."],
+    blue: ["Blauwe vlag."],
     green: ["Groene vlag.", "We zijn groen."],
     yellow: ["Gele vlag."],
     red: ["Rode vlag."],
-    white: ["Witte vlag.", "Witte vlag, langzame auto voor je.", "Langzame auto voor je, witte vlag."],
+    white: ["Witte vlag."],
     checkered: ["Geblokte vlag."],
     penalty: ["Strafvlag getoond.", "Strafvlag."],
     black_white: ["Zwart-witte vlag. Dat is een waarschuwing, rij schoon.", "Zwart-witte vlag, je bent gewaarschuwd. Let op de baanlimieten.", "Waarschuwingsvlag, zwart en wit. Rij schoner."],
@@ -298,7 +327,10 @@ export const nl: CalloutLocale = {
       2: (parts) => `Zware schade: ${joinWords(parts, "en")}.`,
       3: (parts) => `Kritieke schade: ${joinWords(parts, "en")}. Box voor reparatie.`,
     },
-    allOver: { 1: "Lichte schade rondom de auto. Rij door.", 2: "Zware schade rondom de auto.", 3: "Kritieke schade rondom de auto. Box voor reparatie." },
+    allOver: { 1: "Lichte schade rondom de auto. Rij door.", 2: "Zware schade rondom de auto.", 3: "Kritieke schade aan de hele auto." },
+    groupedCritical: (parts) => `Kritieke schade: ${joinWords(parts, "en")}.`,
+    critical: fillPart(["Zware schade: {part}.", "Dit ziet er slecht uit: {part}. Doe rustig aan.", "Grote schade: {part}. Breng de auto thuis."]),
+    heavyStop: fillPart(["{Part} is zwaar beschadigd. Kom binnen voor reparatie.", "{Part} is in kritieke staat. We moeten binnenkomen.", "{Part} heeft ernstige schade. Kom binnen om te repareren."]),
     parts: {
       "left side of the front wing": "de linkerkant van de voorvleugel",
       "right side of the front wing": "de rechterkant van de voorvleugel",
@@ -343,15 +375,15 @@ export const nl: CalloutLocale = {
       "engine-stalled": ["Je hebt de motor laten afslaan.", "Motor afgeslagen, probeer hem opnieuw te starten."],
       "oil-temperature-warning": ["De olietemperatuur is hoog, hou het in de gaten.", "De olie wordt heet."],
       "required-repairs": ["Je hebt verplichte reparaties uit te voeren.", "Verplichte reparaties staan open."],
-      "optional-repairs": ["Optionele reparaties zijn mogelijk als we binnenkomen.", "We kunnen bij een stop nog reparaties doen."],
-      "front-left-tyre-flat": ["De band linksvoor is lek.", "Lekke band linksvoor."],
-      "front-left-wheel-detached": ["Het wiel linksvoor is eraf.", "Wiel linksvoor kwijt."],
-      "front-right-tyre-flat": ["De band rechtsvoor is lek.", "Lekke band rechtsvoor."],
-      "front-right-wheel-detached": ["Het wiel rechtsvoor is eraf.", "Wiel rechtsvoor kwijt."],
-      "rear-left-tyre-flat": ["De band linksachter is lek.", "Lekke band linksachter."],
-      "rear-left-wheel-detached": ["Het wiel linksachter is eraf.", "Wiel linksachter kwijt."],
-      "rear-right-tyre-flat": ["De band rechtsachter is lek.", "Lekke band rechtsachter."],
-      "rear-right-wheel-detached": ["Het wiel rechtsachter is eraf.", "Wiel rechtsachter kwijt."],
+      "optional-repairs": ["We hebben schade, maar geen verplichte reparaties.", "De auto is beschadigd, maar reparaties zijn optioneel."],
+      "front-left-tyre-flat": ["De band linksvoor is lek. Box deze ronde.", "Lekke band linksvoor. Box deze ronde."],
+      "front-left-wheel-detached": ["Het wiel linksvoor is eraf. Box deze ronde.", "Wiel linksvoor kwijt. Box deze ronde."],
+      "front-right-tyre-flat": ["De band rechtsvoor is lek. Box deze ronde.", "Lekke band rechtsvoor. Box deze ronde."],
+      "front-right-wheel-detached": ["Het wiel rechtsvoor is eraf. Box deze ronde.", "Wiel rechtsvoor kwijt. Box deze ronde."],
+      "rear-left-tyre-flat": ["De band linksachter is lek. Box deze ronde.", "Lekke band linksachter. Box deze ronde."],
+      "rear-left-wheel-detached": ["Het wiel linksachter is eraf. Box deze ronde.", "Wiel linksachter kwijt. Box deze ronde."],
+      "rear-right-tyre-flat": ["De band rechtsachter is lek. Box deze ronde.", "Lekke band rechtsachter. Box deze ronde."],
+      "rear-right-wheel-detached": ["Het wiel rechtsachter is eraf. Box deze ronde.", "Wiel rechtsachter kwijt. Box deze ronde."],
     },
   },
   experiment: {

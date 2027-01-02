@@ -1,6 +1,6 @@
 import type { InStatement, ResultSet } from "@libsql/client";
 
-export type PipelineEventSource = "race-strategy" | "race-engineer" | "race-events";
+export type PipelineEventSource = "race-strategy" | "race-engineer" | "race-events" | "standings";
 
 export interface PipelineEvent<P = unknown> {
   id: string;

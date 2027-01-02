@@ -1,3 +1,4 @@
+import { featureFlags } from "@raceiq/shared/platform/runtime/feature-flags";
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@libsql/client";
 import { client } from "@raceiq/db";
@@ -24,6 +25,7 @@ import { getPaceEvidence } from "./pace-evidence";
 import { enrichPlanSources } from "./plan-sources";
 import { getRacePlanGenerationReport } from "./race-plan-queries";
 import { getSessionForecast } from "./weather-forecast";
+import { WHOLE_LAP_SQL } from "./whole-lap-sql";
 
 export const AUTO_PLAN_DRIVER_KEY = "local-player";
 
@@ -45,6 +47,8 @@ interface AutoPlanEvaluation {
   plan: RacePlan | null;
   firstStopEarliestLap: number | null;
 }
+
+const isAutoRacePlanOn = (): boolean => featureFlags().racePlanner && loadSettings().autoRacePlanEnabled;
 
 export function supportsAutoRacePlan(gameId: GameId): boolean {
   return gameId === "ac-evo";
@@ -78,10 +82,13 @@ interface CompletedRaceLaps {
   shortestLapSeconds: number | null;
 }
 
-async function completedRaceLaps(sessionId: number): Promise<CompletedRaceLaps> {
+async function completedRaceLaps({ id, gameId, carId, trackId }: AutoPlanSession): Promise<CompletedRaceLaps> {
   const result = await client.execute({
-    sql: "SELECT COALESCE(SUM(lap_time), 0) AS total, MIN(CASE WHEN lap_time > 0 THEN lap_time END) AS shortest FROM laps WHERE session_id = ?",
-    args: [sessionId],
+    sql: `SELECT (SELECT COALESCE(SUM(lap_time), 0) FROM laps WHERE session_id = ?) AS total, MIN(seconds) AS shortest FROM (
+      SELECT lap_time AS seconds FROM laps WHERE session_id = ? AND ${WHOLE_LAP_SQL}
+      UNION ALL SELECT lap_seconds FROM lap_conditions WHERE valid = 1 AND game_id = ? AND car_id = ? AND track_id = ?
+    ) WHERE seconds > 0`,
+    args: [id, id, gameId, carId, trackId],
   });
   const total = Number(result.rows[0]?.total ?? 0);
   const shortest = Number(result.rows[0]?.shortest);
@@ -101,7 +108,7 @@ async function evaluateAutoRacePlan(
 ): Promise<AutoPlanEvaluation> {
   const none = (status: AutoRacePlanStatus): AutoPlanEvaluation => ({ status, plan: null, firstStopEarliestLap: null });
   if (!supportsAutoRacePlan(session.gameId)) return none(emptyStatus("unavailable", "game"));
-  if (!loadSettings().autoRacePlanEnabled) return none(emptyStatus("disabled", null));
+  if (!isAutoRacePlanOn()) return none(emptyStatus("disabled", null));
   if (packet && raceSessionKind(packet) !== "race") return none(emptyStatus("unavailable", "not-race"));
   if (!packet) return none(emptyStatus("waiting", "race-length"));
 
@@ -123,8 +130,8 @@ async function evaluateAutoRacePlan(
   if (capacityLiters == null || !Number.isFinite(capacityLiters) || capacityLiters <= 0) return waiting("capacity");
 
   const timed = !lapRace;
-  const completed = timed ? await completedRaceLaps(session.id) : null;
-  // Invalid laps carry no pace evidence; the shortest completed lap overestimates the lap count, so fuel errs high.
+  const completed = timed ? await completedRaceLaps(session) : null;
+  // The shortest whole lap here, also from earlier sessions, overestimates the lap count, so fuel errs high.
   const averageLapSeconds = baseline?.averageLapSeconds ?? completed?.shortestLapSeconds ?? null;
   const blocking = readiness.missing.filter((entry) => entry !== "pace" || (timed && averageLapSeconds == null));
   if (!baseline || blocking.length > 0) return waiting("evidence", readiness.missing);
@@ -231,7 +238,7 @@ export async function advanceAutoRacePlan(args: AutoPlanLapArgs): Promise<AutoPl
   if (sessionPlan && stored) {
     if (stored.status.state === "locked" || sessionPlan.id !== stored.autoPlanId) return { stored: locked(stored), plan: null, created: false };
     const windowReached = stored.firstStopEarliestLap != null && lap >= stored.firstStopEarliestLap;
-    if (pitVisitSeen || windowReached || !loadSettings().autoRacePlanEnabled) return { stored: locked(stored), plan: null, created: false };
+    if (pitVisitSeen || windowReached || !isAutoRacePlanOn()) return { stored: locked(stored), plan: null, created: false };
     const next = await evaluateAutoRacePlan(session, packet, lap, { wetness, existing: sessionPlan });
     if (!next.plan) return { stored, plan: null, created: false };
     return {
@@ -306,7 +313,7 @@ export async function autoPlanSnapshotStatus(args: AutoPlanSnapshotArgs): Promis
     return { ...stored.status, state: kept ? "kept" : "replaced", reason: null, missing: [], planId: sessionPlan.id };
   }
   if (!supportsAutoRacePlan(session.gameId)) return emptyStatus("unavailable", "game");
-  if (!loadSettings().autoRacePlanEnabled) return emptyStatus("disabled", null, stored ? { measuredLaps: stored.status.measuredLaps } : {});
+  if (!isAutoRacePlanOn()) return emptyStatus("disabled", null, stored ? { measuredLaps: stored.status.measuredLaps } : {});
   if (stored) return stored.status;
   const { readiness } = await getRacePlanGenerationReport({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, weather: "any", liveSessionId: session.id, fuelOnly: true });
   return emptyStatus("waiting", "evidence", { missing: readiness.missing, measuredLaps: measuredLaps(readiness) });

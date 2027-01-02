@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, isAiProvider } from "@raceiq/shared/integrations/ai/providers";
+import { AI_PROVIDERS, endpointRequiresModel, isAiProvider } from "@raceiq/shared/integrations/ai/providers";
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
 import { AiModelPicker, modelsOrFallback, useAiModelData } from "@raceiq/settings/ui";
@@ -7,7 +7,8 @@ export function ChatModelSwitcher() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const provider = displaySettings.chatProvider ?? "";
-  const currentModel = displaySettings.chatModel || (provider ? AI_PROVIDERS[provider].defaultModel : "");
+  const hasDefaultModel = provider !== "" && !endpointRequiresModel(provider, displaySettings.localEndpoint);
+  const currentModel = displaySettings.chatModel || (hasDefaultModel ? AI_PROVIDERS[provider].defaultModel : "");
   const keyStatus: Record<string, boolean> = {
     gemini: !!displaySettings.geminiApiKeySet,
     openai: !!displaySettings.openaiApiKeySet,

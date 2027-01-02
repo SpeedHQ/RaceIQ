@@ -171,8 +171,22 @@ export const de: CalloutLocale = {
   fuel: {
     low: { generic: ["Sprit wird knapp.", "Der Sprit geht zur Neige.", "Sprit ist knapp, behalte ihn im Auge."], withLaps: (laps) => [`Sprit ist knapp, noch ${laps}.`, `Sprit wird knapp, noch ${laps}.`] },
     critical: { generic: ["Sprit ist kritisch.", "Sprit kritisch.", "Sprit ist kritisch."], withLaps: (laps) => [`Sprit ist kritisch, noch ${laps}.`, `Sprit kritisch, noch ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `Bei diesem Verbrauch fehlt dir Sprit für ${shortfall}.` : undefined, "Bei diesem Verbrauch brauchst du mehr Sprit bis ins Ziel.", "Du musst Sprit sparen, um das Ziel zu erreichen."),
+    save: ["Spar Sprit, sonst kommen wir nicht ins Ziel.", "Du musst Sprit sparen, um ins Ziel zu kommen.", "Wir sind etwas knapp mit Sprit. Lupfen und rollen lassen."],
+    box: (shortfall) => shortfall
+      ? [`Uns fehlt Sprit für ${shortfall}. Box in dieser Runde.`, `Der Sprit reicht nicht, uns fehlt Sprit für ${shortfall}. Box zum Tanken.`]
+      : ["Der Sprit reicht nicht bis ins Ziel. Box in dieser Runde.", "Wir haben nicht genug Sprit bis ins Ziel. Box zum Tanken."],
     toFinish: (spare) => present(spare ? `Der Sprit reicht bis ins Ziel, ${spare} Reserve.` : undefined, "Der Sprit reicht jetzt bei diesem Verbrauch bis ins Ziel.", "Sprit passt bis ins Ziel."),
+  },
+  tires: {
+    wheels: { frontLeft: "vorne links", frontRight: "vorne rechts", rearLeft: "hinten links", rearRight: "hinten rechts" },
+    cliff: {
+      one: (wheel) => [`Der Reifen ${wheel} bricht jetzt ein. Box in dieser Runde.`, `Der Reifen ${wheel} ist runter. Box für neue Reifen.`],
+      many: ["Deine Reifen brechen jetzt ein. Box in dieser Runde.", "Die Reifen sind runter. Box für neue Reifen."],
+    },
+    dead: {
+      one: (wheel) => [`Der Reifen ${wheel} ist tot. Box jetzt.`, `Der Reifen ${wheel} ist am Ende. Box, Box.`],
+      many: ["Die Reifen sind tot. Box jetzt.", "Deine Reifen sind am Ende. Box, Box."],
+    },
   },
   plan: {
     leads: {
@@ -195,6 +209,17 @@ export const de: CalloutLocale = {
     losing: (rate, gap) => gap ? `Du verlierst ${rate} auf den Vordermann, Abstand ${gap}.` : `Du verlierst ${rate} auf den Vordermann.`,
   },
   gapRepeat: (gap) => `Jetzt ${gap} Abstand.`,
+  gapNamed: {
+    closingAhead: "Du kommst an {name} ran, Abstand {gap}.",
+    growingAhead: "{name} vor dir zieht weg, Abstand {gap}.",
+    closingBehind: "{name} hinter dir kommt näher, Abstand {gap}.",
+    growingBehind: "Du ziehst weg, {gap} auf {name}.",
+    gaining: "Du holst {rate} auf {name} auf, Abstand {gap}.",
+    losing: "Du verlierst {rate} auf {name}, Abstand {gap}.",
+    nowAhead: "{name} vor dir, {gap}.",
+    nowBehind: "{name} hinter dir, {gap}.",
+    carNumbered: "Auto {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Du kommst an das Auto vor dir heran, {gap} Abstand.", "Du holst auf das Auto vor dir auf.", "Du kommst näher ans Auto vor dir."),
     "gap-ahead-growing": gapLine("Das Auto vor dir fährt weg, {gap} Abstand.", "Das Auto vor dir fährt weg.", "Das Auto vor dir setzt sich ab."),
@@ -253,6 +278,10 @@ export const de: CalloutLocale = {
     numbered: (number, ahead, level) => level === "high"
       ? [`Rotes Risiko, Auto ${number} ${ahead ? "voraus" : "hinter dir"}.`]
       : [`Oranges Risiko, Auto ${number} ${ahead ? "voraus" : "hinter dir"}.`],
+    unnamed: {
+      medium: { ahead: "Risiko Orange vor dir.", behind: "Risiko Orange hinter dir." },
+      high: { ahead: "Risiko Rot vor dir.", behind: "Risiko Rot hinter dir." },
+    },
   },
   hazards: {
     caution: { ahead: "Vorsicht voraus", left: "Vorsicht links", centre: "Vorsicht Mitte", right: "Vorsicht rechts" },
@@ -270,11 +299,11 @@ export const de: CalloutLocale = {
   },
   flags: {
     black: ["Schwarze Flagge. Schwarze Flagge."],
-    blue: ["Blaue Flagge.", "Blaue Flagge, schnelleres Auto hinter dir."],
+    blue: ["Blaue Flagge."],
     green: ["Grüne Flagge.", "Wir sind grün."],
     yellow: ["Gelbe Flagge."],
     red: ["Rote Flagge."],
-    white: ["Weiße Flagge.", "Weiße Flagge, langsames Auto voraus.", "Langsames Auto voraus, weiße Flagge."],
+    white: ["Weiße Flagge."],
     checkered: ["Zielflagge."],
     penalty: ["Strafflagge gezeigt.", "Strafflagge."],
     black_white: ["Schwarz-weiße Flagge. Das ist eine Verwarnung, fahr sauber.", "Schwarz-weiße Flagge, du wurdest verwarnt. Achte auf die Streckenbegrenzung.", "Verwarnungsflagge, schwarz-weiß. Fahr sauberer."],
@@ -303,7 +332,10 @@ export const de: CalloutLocale = {
       2: (parts) => `Schwere Schäden: ${joinWords(parts, "und")}.`,
       3: (parts) => `Kritische Schäden: ${joinWords(parts, "und")}. Box zur Reparatur.`,
     },
-    allOver: { 1: "Leichte Schäden rundum am Auto. Fahr weiter.", 2: "Schwere Schäden rundum am Auto.", 3: "Kritische Schäden rundum am Auto. Box zur Reparatur." },
+    allOver: { 1: "Leichte Schäden rundum am Auto. Fahr weiter.", 2: "Schwere Schäden rundum am Auto.", 3: "Kritischer Schaden am ganzen Auto." },
+    groupedCritical: (parts) => `Kritischer Schaden: ${joinWords(parts, "und")}.`,
+    critical: fillPart(["Schwerer Schaden: {part}.", "Übel erwischt: {part}. Mach langsam.", "Großer Schaden: {part}. Bring das Auto heim."]),
+    heavyStop: fillPart(["{Part} ist stark beschädigt. Box zur Reparatur.", "{Part} ist schwer getroffen. Wir müssen an die Box.", "{Part} hält so nicht durch. Box zur Reparatur."]),
     parts: {
       "left side of the front wing": "die linke Seite des Frontflügels",
       "right side of the front wing": "die rechte Seite des Frontflügels",
@@ -348,15 +380,15 @@ export const de: CalloutLocale = {
       "engine-stalled": ["Du hast den Motor abgewürgt.", "Motor ist aus, versuch einen Neustart."],
       "oil-temperature-warning": ["Öltemperatur ist hoch, behalte sie im Auge.", "Das Öl wird heiß."],
       "required-repairs": ["Du hast Pflichtreparaturen abzuarbeiten.", "Pflichtreparaturen stehen an."],
-      "optional-repairs": ["Optionale Reparaturen sind möglich, wenn wir boxen.", "Bei einem Stopp könnten wir noch Reparaturen machen."],
-      "front-left-tyre-flat": ["Reifen vorne links ist platt.", "Platten vorne links."],
-      "front-left-wheel-detached": ["Rad vorne links ist abgefallen.", "Rad vorne links ist weg."],
-      "front-right-tyre-flat": ["Reifen vorne rechts ist platt.", "Platten vorne rechts."],
-      "front-right-wheel-detached": ["Rad vorne rechts ist abgefallen.", "Rad vorne rechts ist weg."],
-      "rear-left-tyre-flat": ["Reifen hinten links ist platt.", "Platten hinten links."],
-      "rear-left-wheel-detached": ["Rad hinten links ist abgefallen.", "Rad hinten links ist weg."],
-      "rear-right-tyre-flat": ["Reifen hinten rechts ist platt.", "Platten hinten rechts."],
-      "rear-right-wheel-detached": ["Rad hinten rechts ist abgefallen.", "Rad hinten rechts ist weg."],
+      "optional-repairs": ["Wir haben Schaden, aber keine Pflichtreparaturen.", "Das Auto ist beschädigt, aber Reparaturen sind optional."],
+      "front-left-tyre-flat": ["Reifen vorne links ist platt. Box in dieser Runde.", "Platten vorne links. Box in dieser Runde."],
+      "front-left-wheel-detached": ["Rad vorne links ist abgefallen. Box in dieser Runde.", "Rad vorne links ist weg. Box in dieser Runde."],
+      "front-right-tyre-flat": ["Reifen vorne rechts ist platt. Box in dieser Runde.", "Platten vorne rechts. Box in dieser Runde."],
+      "front-right-wheel-detached": ["Rad vorne rechts ist abgefallen. Box in dieser Runde.", "Rad vorne rechts ist weg. Box in dieser Runde."],
+      "rear-left-tyre-flat": ["Reifen hinten links ist platt. Box in dieser Runde.", "Platten hinten links. Box in dieser Runde."],
+      "rear-left-wheel-detached": ["Rad hinten links ist abgefallen. Box in dieser Runde.", "Rad hinten links ist weg. Box in dieser Runde."],
+      "rear-right-tyre-flat": ["Reifen hinten rechts ist platt. Box in dieser Runde.", "Platten hinten rechts. Box in dieser Runde."],
+      "rear-right-wheel-detached": ["Rad hinten rechts ist abgefallen. Box in dieser Runde.", "Rad hinten rechts ist weg. Box in dieser Runde."],
     },
   },
   experiment: {

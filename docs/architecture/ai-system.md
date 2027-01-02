@@ -6,6 +6,7 @@ The AI system uses Mastra agents backed by configured Gemini, OpenAI, or local-c
 - Compare Engineer — head-to-head lap comparison (inputs-focused)
 - Chat Agent — interactive Q&A about laps and comparisons, answered from measured lap analysis
 - Race Engineer (`packages/assistant/src/mastra/agents/setup-engineer.ts`, id `setup-engineer`) — owns the CAR in an experiment; the only agent with `apply_changes`
+- Live Race Engineer (`packages/assistant/src/mastra/agents/live-race-engineer.ts`, id `live-race-engineer`) — answers over the radio during a session; has its own live tools, plus the lap chat tools for the saved laps of that session
 - Driver Coach (`packages/assistant/src/mastra/agents/driver-coach.ts`, id `driver-coach`) — owns the DRIVER in an experiment; the only agent with `record_drill`
 
 The experiment chat picks between the last two by `experiments.focus` via

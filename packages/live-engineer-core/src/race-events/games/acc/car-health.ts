@@ -13,6 +13,7 @@ export const accCarHealth: AreaCallouts<"acc", "car-health"> = {
   "tyre-temperature": supported(tyreTemperatureFromCore, {
     "tyres-normal": notBuilt("no-game-branch", "core-temperature tyres never announce the normal band"),
   }),
+  "tyre-worn": notBuilt("no-game-branch", "ACC does not report tire wear"),
   "water-temperature": supported(waterTemperatureWithPitGate),
   "damage-reported": supported(damage),
 };

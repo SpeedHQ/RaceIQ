@@ -22,17 +22,7 @@ type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (read
  */
 export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, WidgetRequirement>> = {
   experiment: { games: ["ac-evo"] },
-  // race.race-position alone is not enough: FM 2023 reports it but no competitor timing.
-  relative: [
-    "race.competitor.position",
-    "race.competitor.driver-name",
-    "timing.competitor.gap-to-ahead",
-    "timing.gap-ahead-ms",
-    "timing.gap-behind-ms",
-    "timing.competitor.relative-gap",
-  ],
   standings: RACE_ORDER_WIDGET_SEMANTICS,
-  nearby: RACE_ORDER_WIDGET_SEMANTICS,
   radar: ["motion.competitor.position-x", "identity.car-left-right"],
   delta: "context",
   segments: "context",

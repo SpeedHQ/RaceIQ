@@ -4,6 +4,10 @@ const MAX_LAP_S = 1800;
 const MAX_STEP_MS = 2000;
 const MAX_STEP_M = 150;
 const MAX_SPEED_MPS = 150;
+/** Moving cars repeat a position for less than this; a longer repeat is a parked car, which must not earn distance. */
+const MAX_REPEAT_MS = 200;
+/** Positions and the clock are not read at the same moment, so one short step can hold more than its own movement. */
+const CLOCK_JITTER_MS = 100;
 const GATE_HALF_WIDTH_M = 40;
 const WRAP_HIGH = 0.9;
 const WRAP_LOW = 0.1;
@@ -12,6 +16,8 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 
 interface AcEvoLapTimerInputs {
   keys: readonly string[];
+  /** True when a key stays with its car, so cars that join or leave do not touch the others. */
+  stableKeys: boolean;
   playerRow: number;
   xs: readonly unknown[];
   zs: readonly unknown[];
@@ -24,7 +30,9 @@ interface AcEvoLapTimerInputs {
 interface SlotState {
   prevX: number;
   prevZ: number;
+  /** When the car was last seen at a new position; the game repeats positions between its updates. */
   prevMs: number;
+  sampleMs: number;
   tracking: boolean;
   lapStartMs: number | null;
   lastLapS: number | null;
@@ -83,10 +91,7 @@ export class AcEvoLapTimer {
     if (timeMs < this.lastTimeMs) this.reset();
     this.lastTimeMs = timeMs;
     const count = Math.min(keys.length, xs.length, zs.length, MAX_SLOTS);
-    if (this.rowCount !== count) {
-      if (this.rowCount >= 0) this.slots.clear();
-      this.rowCount = count;
-    }
+    if (!input.stableKeys) this.dropShiftedRows(count);
     this.learnGate(input, count);
     this.generation += 1;
     for (let row = 0; row < count; row += 1) {
@@ -95,6 +100,16 @@ export class AcEvoLapTimer {
       const slot = this.slots.get(key);
       if (slot) slot.seen = this.generation;
     }
+    if (!input.stableKeys) this.dropUnseen();
+  }
+
+  /** Row numbers move to other cars when the number of rows changes. */
+  private dropShiftedRows(count: number): void {
+    if (this.rowCount >= 0 && this.rowCount !== count) this.slots.clear();
+    this.rowCount = count;
+  }
+
+  private dropUnseen(): void {
     for (const [key, slot] of this.slots) if (slot.seen !== this.generation) this.slots.delete(key);
   }
 
@@ -137,7 +152,7 @@ export class AcEvoLapTimer {
     }
     const timeMs = input.timeMs;
     if (!slot) {
-      this.slots.set(key, { prevX: x, prevZ: z, prevMs: timeMs, tracking: true, lapStartMs: null, lastLapS: null, bestLapS: null, seen: this.generation });
+      this.slots.set(key, { prevX: x, prevZ: z, prevMs: timeMs, sampleMs: timeMs, tracking: true, lapStartMs: null, lastLapS: null, bestLapS: null, seen: this.generation });
       return;
     }
     if (!slot.tracking) {
@@ -145,16 +160,21 @@ export class AcEvoLapTimer {
       slot.prevX = x;
       slot.prevZ = z;
       slot.prevMs = timeMs;
+      slot.sampleMs = timeMs;
       return;
     }
+    const sampleGapMs = timeMs - slot.sampleMs;
+    slot.sampleMs = timeMs;
     const dtMs = timeMs - slot.prevMs;
     const dx = x - slot.prevX;
     const dz = z - slot.prevZ;
     const distance = Math.hypot(dx, dz);
     if (dtMs <= 0) return;
-    const continuous = dtMs <= MAX_STEP_MS && distance <= MAX_STEP_M && distance / (dtMs / 1000) <= MAX_SPEED_MPS;
+    if (distance === 0 && sampleGapMs <= MAX_STEP_MS) return;
+    const movingMs = Math.min(dtMs, Math.max(sampleGapMs, MAX_REPEAT_MS)) + CLOCK_JITTER_MS;
+    const continuous = sampleGapMs <= MAX_STEP_MS && distance <= MAX_STEP_M && distance <= MAX_SPEED_MPS * movingMs / 1000;
     if (!continuous) slot.lapStartMs = null;
-    else if (this.gate) this.crossGate(slot, dx, dz, timeMs, dtMs);
+    else if (this.gate) this.crossGate(slot, dx, dz, timeMs, Math.min(dtMs, MAX_STEP_MS));
     slot.prevX = x;
     slot.prevZ = z;
     slot.prevMs = timeMs;

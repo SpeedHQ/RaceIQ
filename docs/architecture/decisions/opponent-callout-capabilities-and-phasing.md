@@ -7,7 +7,7 @@
 
 Opponent callouts depend on several separate capabilities. A single label such as “available” is unsafe because a game may expose a live source without retaining it for replay, may have a detector without production enablement, or may have recorded player telemetry without opponent evidence. Every capability claim in this decision therefore names its status: **source available**, **recorded/replayable**, **detector implemented**, **production enabled**, or **unavailable**.
 
-Current release contract: `featureFlags().liveSpotterEngineer` (`@raceiq/shared/platform/runtime/feature-flags`) must be on, which holds everywhere except release binaries. Under that contract, opponent pace supports F1 25, ACC, and iRacing; production live spotter supports ACC and iRacing. The subsystem game sets and semantic requirements remain authoritative for runtime behavior.
+Current release contract: `featureFlags().liveSpotterEngineer` (`@raceiq/shared/platform/runtime/feature-flags`) must be on, which holds everywhere. The generated [coverage matrix](../../reference/race-engineer-coverage.html) lists the current calls of each game; the table below records the state when this was decided. The subsystem game sets and semantic requirements remain authoritative for runtime behavior.
 
 This decision is bounded to opponent callouts and their telemetry prerequisites. It changes no runtime behavior, capture format, telemetry schema, feature flag, or release state. Persisted-session constraints and replay semantics are defined by [Session Engineer Replay and Semantic Availability](session-engineer-replay-and-semantic-availability.md); this decision links to that accepted source rather than copying its rationale.
 
@@ -49,7 +49,7 @@ ACC capture instrumentation runs whenever ACC runs, independently of voice enabl
 - **Status:** Planned
 - **Scope:** Validate completed-lap opponent pace for F1 25, ACC, and iRacing, and positional spotter for ACC and iRacing on actual game telemetry; enable each game only through existing flags.
 - **Prerequisites:** Phase 2 evidence where replay is required; valid source-backed semantic inputs; existing release gates.
-- **Game coverage:** Pace: F1 25, ACC, iRacing. Spotter: ACC, iRacing.
+- **Game coverage:** Pace: F1 25, ACC, iRacing. Spotter: ACC, AC Evo, iRacing.
 - **Completion evidence:** Text, audio, mute, exact-pace response, preemption, delivery status, and reset behavior are proven for each enabled game.
 
 ### Phase 4

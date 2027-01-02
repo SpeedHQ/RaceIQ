@@ -7,7 +7,7 @@ import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import { gameStore } from "@raceiq/client-platform/stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { fakeSessionLaps } from "@raceiq/overlays/sample-telemetry";
-import { fakeForzaSemanticFixture, fakeIRacingSemanticFixture, fakeLastPitTires } from "./fakeData";
+import { fakeAcEvoSemanticFixture, fakeForzaSemanticFixture, fakeIRacingSemanticFixture, fakeLastPitTires } from "./fakeData";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;
@@ -25,7 +25,7 @@ const SAMPLE_LAYOUT: OverlayLayoutV1 = {
   version: 1,
   unit: "metric",
   placements: [
-    { id: "relative-1", widget: "relative", enabled: true, monitor: null, x: 40, y: 640, width: 420, height: 260, opacity: 0.9 },
+    { id: "pace-1", widget: "pace", enabled: true, monitor: null, x: 40, y: 640, width: 420, height: 260, opacity: 0.9 },
     { id: "delta-1", widget: "delta", enabled: true, monitor: null, x: 640, y: 40, width: 640, height: 80, opacity: 1 },
     { id: "flags-1", widget: "flags", enabled: false, monitor: null, x: 1460, y: 40, width: 420, height: 120, opacity: 0.8 },
   ],
@@ -37,7 +37,7 @@ const CANVAS_LAYOUT: OverlayLayoutV1 = {
   version: 1,
   unit: "metric",
   placements: [
-    { id: "relative-1", widget: "relative", enabled: true, monitor: null, x: 40, y: 400, width: 420, height: 260, opacity: 0.9 },
+    { id: "pace-1", widget: "pace", enabled: true, monitor: null, x: 40, y: 400, width: 420, height: 260, opacity: 0.9 },
     { id: "delta-1", widget: "delta", enabled: true, monitor: null, x: 40, y: 40, width: 640, height: 80, opacity: 1 },
     { id: "fuel-1", widget: "fuel", enabled: true, monitor: null, x: 900, y: 400, width: 300, height: 200, opacity: 1 },
     { id: "radar-1", widget: "radar", enabled: true, monitor: null, x: 1300, y: 640, width: 360, height: 360, opacity: 1 },
@@ -131,7 +131,7 @@ function StoryShell({ host, layout = SAMPLE_LAYOUT, selection = SAVED_LAYOUT_ID,
   );
 }
 
-const TIMING_WIDGETS = ["relative", "delta", "segments", "session", "flags"] as const satisfies readonly OverlayWidget[];
+const TIMING_WIDGETS = ["delta", "segments", "session", "flags"] as const satisfies readonly OverlayWidget[];
 
 const meta: Meta = {
   title: "Streaming/Overlays",
@@ -169,6 +169,15 @@ export const PitEstimateWaiting: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
       <WidgetGallery fixture={pitWaitingFixture()} widgets={["pit"]} />
+    </StoryShell>
+  ),
+};
+
+/** AC Evo reports the inner, middle and outer temperature of each tire. */
+export const TiresWithProbes: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <WidgetGallery fixture={fakeAcEvoSemanticFixture} widgets={["tires"]} />
     </StoryShell>
   ),
 };
@@ -263,3 +272,19 @@ export const GameOverlayDesktopRequired: Story = {
     </StoryShell>
   ),
 };
+
+function EnergyPreview({ hybrid }: { hybrid?: { batteryPct?: number; virtualEnergyPct?: number; flow?: "deploying" | "harvesting" } }) {
+  useLiveStream(getF1OverlayFixture());
+  const config: OverlayConfig = { widget: "ers", unit: "metric" };
+  const data = useOverlayData(config);
+  return <div className="relative h-28 w-[500px]"><StreamOverlay config={config} data={{ ...data, hybrid }} fill /></div>;
+}
+
+/** Battery, deployment and DRS in F1 25. */
+export const EnergyF1: Story = { render: () => <StoryShell host={LIVE_HOST}><EnergyPreview /></StoryShell> };
+
+/** Battery and virtual energy of a hybrid car in Le Mans Ultimate. */
+export const EnergyHybrid: Story = { render: () => <StoryShell host={LIVE_HOST}><EnergyPreview hybrid={{ batteryPct: 69, virtualEnergyPct: 93, flow: "deploying" }} /></StoryShell> };
+
+/** A hybrid car whose battery is nearly empty and that sends no virtual energy. */
+export const EnergyHybridLow: Story = { render: () => <StoryShell host={LIVE_HOST}><EnergyPreview hybrid={{ batteryPct: 7, flow: "harvesting" }} /></StoryShell> };

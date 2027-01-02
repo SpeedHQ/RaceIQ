@@ -197,6 +197,25 @@ const applied = ({ body }: { body: { model: string; option: string } }) => ({ ..
 const REASONING_PICKERS = ["ai-analysis-reasoning", "ai-chat-reasoning"];
 const optionLabels = () => screen.getAllByRole("option").map((option) => option.textContent);
 
+test.each([
+  ["a remote server asks for a model", "https://opencode.ai/zen/go/v1", "", 0],
+  ["a local server offers its default model", LOCAL_ENDPOINT, "None", 1],
+])("%s for every AI feature", async (_name, localEndpoint, shown, defaults) => {
+  const saved = savedSettings({
+    ...local, aiModel: "", chatModel: "", localEndpoint,
+    autoTuneProvider: "openai-compatible", autoTuneModel: "", driverProfileProvider: "openai-compatible", driverProfileModel: "",
+  });
+  const models = { ...localModels(null), _localEndpoint: localEndpoint };
+  answerRequests({ ...saved.routes, "GET /api/ai-models": () => models });
+  const { user } = renderAi(saved.settings, models);
+  for (const id of ["ai-analysis-model", "ai-chat-model", "ai-auto-tune-model", "ai-driver-profile-model"]) {
+    expect(picker(id).value).toBe(shown);
+    await user.click(picker(id));
+    expect(screen.queryAllByRole("option", { name: "None" })).toHaveLength(defaults);
+    await user.keyboard("{Escape}");
+  }
+});
+
 test("LM Studio thinking options are listed for analysis and chat, and only the model default without them", async () => {
   answerRequests({});
   for (const [reasoning, labels] of [[undefined, ["Model default (On)", "On", "Off"]], [null, ["Model default"]]] as const) {

@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "a45a63c0127680e7b353d9d134cfd89b45c001d52947c85f964720cccbe23762"
+    "contentHash": "89ba560eb54e22f635452fa33a3e6f929f8bc6be3c9f8ae0c0fe853555430815"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -696,6 +696,7 @@
       "parentId": "race.competitor",
       "children": [
         "fuel.competitor.ambiguous-fuel-fraction",
+        "fuel.competitor.virtual-energy",
         "race.competitor.class-position",
         "race.competitor.connected",
         "race.competitor.count-lap-flag",
@@ -18874,6 +18875,82 @@
             "missingDataPolicy": "require-all",
             "codeHash": "37b03ec13928c9a6bf861706dcbeb94d6557018848c28bfc8b1aca26b7008c63"
           }
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "raceroom": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "range": {
+        "min": 0,
+        "max": 1
+      },
+      "limitations": []
+    },
+    {
+      "id": "fuel.competitor.virtual-energy",
+      "label": "Competitor virtual energy",
+      "description": "Virtual energy that each competitor has left, as a fraction of a full allocation.",
+      "parentId": "race.competitor.results",
+      "canonicalUnit": "fraction",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "fraction",
+          "sources": [
+            "LMU.ScoringSnapshot.fuel.competitor.virtual-energy"
+          ],
+          "freshness": "continuous",
+          "description": "Read from native LMU scoring data: LMU.Telemetry.virtualEnergy.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
+          },
+          "limitations": []
         },
         "ams2": {
           "kind": "unavailable",
@@ -113465,6 +113542,18 @@
         "retention": "exact"
       },
       {
+        "path": "LMU.ScoringSnapshot.fuel.competitor.virtual-energy",
+        "label": "Competitor virtual energy",
+        "unit": "fraction",
+        "dataType": "number",
+        "count": 1,
+        "description": "Virtual energy that each competitor has left, as a fraction of a full allocation. Per-competitor scoring snapshot.",
+        "semanticId": "fuel.competitor.virtual-energy",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "LMU.ScoringSnapshot.identity.competitor.car-name",
         "label": "Scoring snapshot competitor car name",
         "unit": "text",
@@ -120702,7 +120791,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 157,
-    "semanticVariables": 939,
+    "semanticVariables": 940,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -120750,13 +120839,13 @@
         "recorded": 733
       },
       "lmu": {
-        "total": 281,
+        "total": 282,
         "packet": 128,
-        "extension": 153,
+        "extension": 154,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 281
+        "recorded": 282
       },
       "ams2": {
         "total": 118,

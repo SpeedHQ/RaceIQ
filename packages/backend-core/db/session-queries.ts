@@ -447,6 +447,14 @@ export async function updateSession(
   await withDatabaseWrite(() => db.update(sessions).set(updates).where(eq(sessions.id, id)).run());
 }
 
+/** Adds a line without touching what is already written. */
+export async function appendSessionNote(id: number, note: string): Promise<boolean> {
+  const result = await withDatabaseWrite(() => db.update(sessions)
+    .set({ notes: sql`CASE WHEN TRIM(COALESCE(${sessions.notes}, '')) = '' THEN ${note} ELSE ${sessions.notes} || char(10) || ${note} END` })
+    .where(eq(sessions.id, id)).run());
+  return result.rowsAffected > 0;
+}
+
 export async function fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
   await withDatabaseWrite(() => db.update(sessions).set({ sourceEventId })
     .where(and(eq(sessions.id, sessionId), isNull(sessions.sourceEventId))).run());

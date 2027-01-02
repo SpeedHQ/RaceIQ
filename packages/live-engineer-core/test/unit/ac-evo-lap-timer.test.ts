@@ -20,8 +20,9 @@ interface CarPlan {
   presentFrom?: number;
 }
 
-function drive(timer: AcEvoLapTimer, plans: readonly CarPlan[], fromS: number, toS: number, keys?: readonly string[]): void {
-  for (let timeS = fromS; timeS <= toS + 1e-9; timeS += STEP_S) {
+function drive(timer: AcEvoLapTimer, plans: readonly CarPlan[], fromS: number, toS: number, keys?: readonly string[], jitter?: (frame: number) => number): void {
+  const stepS = jitter ? 0.01 : STEP_S;
+  for (let timeS = fromS, frame = 0; timeS <= toS + 1e-9; timeS += stepS, frame += 1) {
     const present = plans.filter((plan) => (plan.presentFrom ?? 0) <= timeS);
     const xs: number[] = [];
     const zs: number[] = [];
@@ -32,10 +33,11 @@ function drive(timer: AcEvoLapTimer, plans: readonly CarPlan[], fromS: number, t
     });
     timer.update({
       keys: keys ?? present.map((_, row) => String(row)),
+      stableKeys: keys !== undefined,
       playerRow: 0,
       xs,
       zs,
-      timeMs: Math.round(timeS * 1000),
+      timeMs: Math.round(timeS * 1000) + (jitter?.(frame) ?? 0),
       playerLapFraction: fractionAt(timeS, PLAYER_LAP_S, plans[0]!.startFraction),
       skip: (row) => present[row]?.skipWhen?.(timeS) === true,
     });
@@ -71,6 +73,13 @@ describe("AcEvoLapTimer", () => {
     expect(Math.abs(timer.lapOf("1")!.lastLapS! - 63.7)).toBeLessThan(0.05);
   });
 
+  test("E3: a teleport over the line after standing still is not a lap", () => {
+    const timer = new AcEvoLapTimer();
+    const override = (timeS: number) => (timeS > 100 && timeS < 103 ? onCircle(0.9735) : timeS >= 103 ? onCircle(0.016) : null);
+    drive(timer, [player, { lapS: 63.7, startFraction: 0.31, override }], 0, 104);
+    expect(timer.lapOf("1")).toBeNull();
+  });
+
   test("E3: a pit visit inside a lap discards that lap", () => {
     const timer = new AcEvoLapTimer();
     const car: CarPlan = { lapS: 63.7, startFraction: 0.31, skipWhen: (timeS) => timeS > 80 && timeS < 90 };
@@ -88,6 +97,14 @@ describe("AcEvoLapTimer", () => {
     expect(timer.lapOf("1")).toBeNull();
   });
 
+  test("a fast car keeps its lap through a short gap in samples", () => {
+    const timer = new AcEvoLapTimer();
+    const fast: CarPlan = { lapS: 25, startFraction: 0.31 };
+    drive(timer, [player, fast], 0, 50);
+    drive(timer, [player, fast], 50.7, 70);
+    expect(Math.abs(timer.lapOf("1")!.lastLapS! - 25)).toBeLessThan(0.05);
+  });
+
   test("E4: a car joining changes the slot set and resets every slot history", () => {
     const timer = new AcEvoLapTimer();
     const car: CarPlan = { lapS: 63.7, startFraction: 0.31 };
@@ -96,6 +113,21 @@ describe("AcEvoLapTimer", () => {
     expect(timer.lapOf("1")).not.toBeNull();
     drive(timer, [player, car, late], 150, 150.2);
     expect(timer.lapOf("1")).toBeNull();
+  });
+
+  test("E4: a car that joins leaves the others alone when every car has its own id", () => {
+    const timer = new AcEvoLapTimer();
+    const car: CarPlan = { lapS: 63.7, startFraction: 0.31 };
+    drive(timer, [player, car], 0, 100, ["player", "rival"]);
+    drive(timer, [{ lapS: 70, startFraction: 0.1 }, car], 100.1, 140, ["late", "rival"]);
+    expect(Math.abs(timer.lapOf("rival")!.lastLapS! - 63.7)).toBeLessThan(0.05);
+  });
+
+  test("positions that repeat and then catch up in one short step keep the lap", () => {
+    const timer = new AcEvoLapTimer();
+    const held = (lapS: number, startFraction: number): CarPlan => ({ lapS, startFraction, override: (timeS) => onCircle(fractionAt(Math.floor(timeS / 0.06) * 0.06, lapS, startFraction)) });
+    drive(timer, [player, held(20, 0.31)], 0, 100, undefined, (frame) => frame % 2 === 0 ? 4 : 0);
+    expect(Math.abs(timer.lapOf("1")!.lastLapS! - 20)).toBeLessThan(0.1);
   });
 
   test("E5: session time going backwards resets the learned gate and laps", () => {

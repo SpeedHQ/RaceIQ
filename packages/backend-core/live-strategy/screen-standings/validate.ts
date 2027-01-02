@@ -35,6 +35,7 @@ export interface ValidatedCar {
   penalty: PenaltyCell;
   pitStops: OcrText | null;
   offLap: boolean | null;
+  inPit: boolean | null;
 }
 
 export interface ValidatedRead {
@@ -81,6 +82,7 @@ function carOf({ row, position }: PlacedRow, side: Side, gapS: number | null, ga
     penalty: penaltyOf(row.penalty, gameId),
     pitStops: row.pitStops,
     offLap: gameId === "ac-evo" ? row.offLap : null,
+    inPit: gameId === "ac-evo" ? row.inPit : null,
   };
 }
 

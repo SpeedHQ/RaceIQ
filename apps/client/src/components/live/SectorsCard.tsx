@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { sectorNames, sectorSplit, useSectorSounds } from "@raceiq/client-ui/sector-times";
+import { sectorNames, sectorSplit } from "@raceiq/client-ui/sector-times";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
@@ -36,7 +36,6 @@ function Sector({ name, index, sectors }: { name: string; index: number; sectors
 }
 
 export function SectorsCard({ sectors }: { sectors: LiveSectorData | null }) {
-  useSectorSounds(sectors);
   const count = sectors?.sectorCount || DEFAULT_SECTOR_COUNT;
   return (
     <section data-area="sectors" aria-label={m.live_sectors()} className="rounded-app-card bg-app-card px-[22px] py-[18px] @max-[767px]/workspace:px-3">

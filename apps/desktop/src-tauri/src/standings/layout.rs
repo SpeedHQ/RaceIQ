@@ -82,6 +82,7 @@ impl Layout {
             penalty,
             car_number,
             pit_stops,
+            pit_box,
         } = self.columns;
         let columns = [
             Some(position),
@@ -90,6 +91,7 @@ impl Layout {
             Some(gap),
             Some(penalty),
             pit_stops,
+            pit_box,
         ];
         (0..self.rows.count).flat_map(move |row| {
             let (y, height) = (
@@ -138,6 +140,8 @@ pub struct Columns {
     pub penalty: Column,
     pub car_number: Option<Column>,
     pub pit_stops: Option<Column>,
+    /// A white `P` box for a car in the pits.
+    pub pit_box: Option<Column>,
 }
 
 /// Fractions of the game window's client area.

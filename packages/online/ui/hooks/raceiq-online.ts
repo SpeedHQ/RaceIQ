@@ -1,7 +1,7 @@
 
 import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { CancelledError, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { CancelSignInInput, ConnectResult, ConsentInput, ExportAccountResult, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferenceChange, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
+import type { CancelSignInInput, ConnectResult, ConsentInput, OnlineCommandResult, OnlineError, OnlineMutationContext, OnlinePreferenceChange, OnlineState, RaceIqOnlinePort } from "@raceiq/online/contracts";
 import type { OnlineUiHost } from "../../contracts/ui-host";
 import { clearOnlineStateCache, readOnlineStateCache, writeOnlineStateCache } from "../lib/raceiq-online-state-cache";
 import { isCurrentOnlineGeneration, isOnlineStateRevisionCurrent, isOptOut, isSignInUrl, OnlineTransportFailure } from "../lib/raceiq-online";
@@ -247,12 +247,6 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   };
   const setPreferences = (preferences: OnlinePreferenceChange) => runCommand((ctx) => port.setPreferences({ ...ctx, preferences }), { worksOffline: isOptOut(preferences) });
   const setDisplayName = (displayName: string | null) => runCommand((ctx) => port.setDisplayName({ ...ctx, displayName }), { reportError: false });
-  const exportAccount = async (): Promise<ExportAccountResult | undefined> => {
-    const ctx = context();
-    if (!ctx || !canAuthenticate) return undefined;
-    try { return await port.exportAccount(ctx); } catch { return undefined; }
-  };
-  const deleteAccount = () => runCommand((ctx) => port.deleteAccount(ctx), { reportError: false });
   const removeSharedLap = (remoteJobId: string) => runCommand((ctx) => host.removeSharedLap({ ...ctx, remoteJobId }), { reportError: false });
   const applyIncompleteSignOut = (response: OnlineCommandResult): void => {
     const current = session.snapshot.state;
@@ -284,5 +278,5 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
   const transportError = snapshot.transportError ?? (stateQuery.error instanceof OnlineTransportFailure ? stateQuery.error : null);
   const { canAuthenticate, canStopSharing, canMutate } = accountPermissions(state, snapshot, transportError);
   const isCurrentContext = () => session.snapshot.generation === snapshot.generation && session.snapshot.state?.accountEpoch === state?.accountEpoch && session.snapshot.state?.revision === state?.revision && !session.snapshot.accountHidden && !session.snapshot.signOutPending;
-  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, canStopSharing, isCurrentContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, exportAccount, deleteAccount, removeSharedLap, signOut };
+  return { state, isCachedState: snapshot.isCachedState, canAuthenticate, canMutate, canStopSharing, isCurrentContext, isPending: options.enabled !== false && stateQuery.isPending && !stateQuery.error && !snapshot.state && !snapshot.accountHidden, transportError, commandError: snapshot.commandError, isMutating: snapshot.mutations > 0, signOutPending: snapshot.signOutPending, accountHidden: snapshot.accountHidden, refresh, connect, cancelSignIn, acceptConsent, setPreferences, setDisplayName, removeSharedLap, signOut };
 }

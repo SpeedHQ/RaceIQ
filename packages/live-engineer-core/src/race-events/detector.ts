@@ -8,8 +8,6 @@ import {
   RACE_ENGINEER_EVENT_SOURCES,
   type RaceEngineerEventFamily,
 } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
-import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
-import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type {
   RaceEventBatchV1,
@@ -18,7 +16,7 @@ import type {
   RaceEventDetectFunction,
   RaceEventResultV1, RaceEventContextV1 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
-import type { ScreenPenaltyReading, SpotterObservationV1 } from "./contracts";
+import type { LiveDetectInputs, WheelTireThresholds } from "./contracts";
 import { isNearPitLane } from "./pit-lane";
 import { familyTrigger, supportedHandlers } from "./dispatch";
 import { SOURCE_IDS } from "./sources";
@@ -232,6 +230,14 @@ const capabilityMap = (gameId: GameId, observed?: ReadonlyMap<string, boolean>, 
   })) as Record<RaceEngineerEventFamily, RaceEngineerCapability>;
 type RaceEngineerCapabilities = Record<RaceEngineerEventFamily, RaceEngineerCapability>;
 export const POLICY_SETTLED_FAMILIES: ReadonlySet<RaceEngineerEventFamily> = new Set(["FlagsMonitor", "DamageReporting"]);
+const addLiveReadings = (context: RaceEventContextV1, { distanceToPitEntryM, gapTrend, radar, spotter, screenPenalties, screenTotalLaps }: LiveDetectInputs): void => {
+  if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
+  if (gapTrend) context.gapTrend = gapTrend;
+  if (radar) context.radar = radar;
+  if (spotter) context.spotter = spotter;
+  if (screenPenalties?.length) context.screenPenalties = screenPenalties;
+  if (screenTotalLaps !== undefined) context.screenTotalLaps = screenTotalLaps;
+};
 export class RaceEventDetector {
   private readonly options: RaceEventDetectorOptions;
   private readonly states = new Map<RaceEngineerEventFamily, PreviousValueState>(
@@ -247,11 +253,17 @@ export class RaceEventDetector {
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
   private flagSectorScope: FlagSectorScope = "all";
+  private tireThresholds: WheelTireThresholds | null = null;
   private trackCorridor: TrackCorridorIndex | null = null;
   private pitLane: readonly Point[] | null = null;
   constructor(options: RaceEventDetectorOptions = {}) { this.options = options; }
   setFlagSectorScope(scope: FlagSectorScope): void {
     this.flagSectorScope = scope;
+  }
+
+  /** Front left, front right, rear left, rear right. Without them worn tires are never called. */
+  setTireThresholds(thresholds: WheelTireThresholds): void {
+    this.tireThresholds = thresholds;
   }
 
   /** Without edges nothing that depends on them is called. */
@@ -268,6 +280,15 @@ export class RaceEventDetector {
     if (outsideTrackM === null) return;
     context.outsideTrackM = outsideTrackM;
     if (this.pitLane && outsideTrackM > 0) context.pitLane = isNearPitLane(this.pitLane, x, z) ? "near" : "clear";
+  }
+
+  private liveContext(frame: RaceEventFrame, inputs: LiveDetectInputs): RaceEventContextV1 {
+    const context = frame.context();
+    if (this.flagSectorScope !== "all") Object.assign(context, { flagSectorScope: this.flagSectorScope });
+    if (this.tireThresholds) context.tireThresholds = this.tireThresholds;
+    addLiveReadings(context, inputs);
+    this.addOutsideTrack(frame, context);
+    return context;
   }
 
   private startStream(key: string): void {
@@ -297,9 +318,13 @@ export class RaceEventDetector {
     lifecycle: { rearmed: RaceEngineerEventFamily[]; stale: RaceEngineerEventFamily[] },
   ): readonly RaceEventDraftV1[] {
     const wasReady = this.ready.get(item.family) === true;
+    // Fuel can be short before it can first be measured.
+    const firstFuelReading = item.family === "Strategy" && !this.ready.has(item.family);
     if (!active) {
-      if (wasReady) this.states.set(item.family, item.createState());
-      this.ready.set(item.family, false);
+      if (wasReady) {
+        this.states.set(item.family, item.createState());
+        this.ready.set(item.family, false);
+      }
       lifecycle.stale.push(item.family);
       return [];
     }
@@ -309,23 +334,16 @@ export class RaceEventDetector {
       lifecycle.rearmed.push(item.family);
     }
     const drafts = normalize(item.detect(input, this.states.get(item.family)!));
-    return !wasReady && item.family !== "DamageReporting" ? [] : drafts;
+    return wasReady || firstFuelReading || item.family === "DamageReporting" ? drafts : [];
   }
 
-  detect(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null, spotter?: SpotterObservationV1 | null, screenPenalties?: readonly ScreenPenaltyReading[]): RaceEventBatchV1 {
+  detect(source: LiveResolvedSemanticFrame, inputs: LiveDetectInputs = {}): RaceEventBatchV1 {
     const key = `${source.simulator}/${source.sessionId ?? ""}/${source.streamId}`;
     if (key !== this.streamKey) this.startStream(key);
     this.observedGameId = source.simulator;
     this.observeFreshness(source);
     const frame = new RaceEventFrame(source, this.slotsFor(source.ids));
-    const context = frame.context();
-    if (this.flagSectorScope !== "all") Object.assign(context, { flagSectorScope: this.flagSectorScope });
-    if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
-    if (gapTrend) context.gapTrend = gapTrend;
-    if (radar) context.radar = radar;
-    if (spotter) context.spotter = spotter;
-    if (screenPenalties?.length) context.screenPenalties = screenPenalties;
-    this.addOutsideTrack(frame, context);
+    const context = this.liveContext(frame, inputs);
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

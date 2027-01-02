@@ -206,7 +206,7 @@ export function driveEngineer(frames: readonly EngineerSample[], info: string = 
     const timeMs = semanticFrameTimeMs(frame);
     const trend = gaps.feed(frame, timeMs);
     const proximity = radar.feed(frame, timeMs);
-    const batch = detector.detect(semanticFrame, undefined, trend, proximity.radar, proximity.spotter);
+    const batch = detector.detect(semanticFrame, { gapTrend: trend, radar: proximity.radar, spotter: proximity.spotter });
     for (const event of batch.events) events.push(record(at, event));
     for (const { event } of policy.evaluate(batch, () => 0).submissions) {
       const speech = renderRaceEngineerEvent(event, { language: "en" });

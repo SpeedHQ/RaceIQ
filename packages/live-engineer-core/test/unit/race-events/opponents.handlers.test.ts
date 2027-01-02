@@ -486,6 +486,10 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
     steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 5), near(3_000, "ahead", 2), near(100_000, "ahead", 5), near(110_000, "ahead", 2), near(120_000, "ahead", 5), near(121_000, "ahead", 2)],
     emits: [["risky-driver-ahead"], [], [], [], [], [], ["risky-driver-ahead"]],
   }, {
+    name: "silent for a risky car that pulls away ahead, until it stops doing so",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, -0.1), riskyCars: [riskyCar("6", 2)] })), near(2_000, "ahead", 2)],
+    emits: [[], ["risky-driver-ahead"]],
+  }, {
     name: "silent below 20 m/s", steps: [near(1_000, "ahead", 2, 2, { "motion.speed": 19.99 })], emits: [[]],
   }, {
     name: "silent without a gap trend", steps: [gapStep(game, 1_000, null)], emits: [[]],
@@ -561,19 +565,19 @@ const lapPaceScenarios = (game: GameId): Scenario[] => {
   return [{
     name: "a transient missing or below-threshold reading does not repeat the same pace",
     steps: [
-      gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
+      gapStep(game, 1_000, paced(90, -0.4, 0.4)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.04, null)), gapStep(game, 102_000, paced(91, -0.4, 0.5)),
     ],
     emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], [], []],
     drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [], []],
   }, {
-    name: "fires for both cars when the player's last lap changes and again when either neighbour's pace changes",
+    name: "fires once per side when the player finishes a lap, for the car behind when it finishes the lap too",
     steps: [
       gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.4, 0.6)), gapStep(game, 102_000, paced(91, -0.4, 0.7)),
     ],
-    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], ["lap-pace-neighbour"], ["lap-pace-neighbour"]],
-    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [draft("behind", 0.6)], [draft("behind", 0.7)]],
+    emits: [[], ["lap-pace-neighbour"], ["lap-pace-neighbour"], []],
+    drafts: [[], [draft("ahead", -0.4)], [draft("behind", 0.6)], []],
   }, {
     name: "silent below 0.05 s, for unknown deltas, on the first observation and without a gap trend",
     steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.04, null)), gapStep(game, 200_000, null)],
@@ -614,6 +618,17 @@ const emittedVariants = (game: GameId, handler: FrameHandler, scenario: Scenario
 const supportedFrameCells = CELLS.flatMap(({ game, event, cell }) => {
   const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
   return handler ? [{ game, event, handler }] : [];
+});
+
+test.each(GAP_GAMES.flatMap((game) => ["qualifying", "superpole"].map((type) => [game, type] as const)))("%s calls no gap to another car in %s", (game, type) => {
+  const { handler } = supportedFrameCells.find((cell) => cell.game === game && cell.event === "gap-trend")!;
+  const called = gapTrendScenarios(game).filter(({ emits }) => emits.flat().length > 0);
+  expect(called.length).toBeGreaterThan(0);
+  for (const scenario of called) {
+    const inSession = (sessionType: string) => ({ ...scenario, steps: scenario.steps.map((step) => ({ ...step, values: { ...step.values, "session.session-type": sessionType } })) });
+    expect(emittedVariants(game, handler, inSession("race")).variants).toEqual(scenario.emits);
+    expect(emittedVariants(game, handler, inSession(type)).variants.flat()).toEqual([]);
+  }
 });
 
 describe("opponents area: handlers fire and stay silent on the characterization inputs", () => {

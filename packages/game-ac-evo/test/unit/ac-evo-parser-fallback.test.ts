@@ -559,3 +559,30 @@ describe("AC Evo active-controller evidence", () => {
       .toBe("ac-evo-control:local-player");
   });
 });
+
+test("a loading session does not show the laps of the one before it", () => {
+  const { physics, graphics, staticData } = emptyBuffers();
+  graphics.writeInt32LE(3, GRAPHICS_EVO.total_lap_count.offset);
+  graphics.writeInt32LE(447_651, GRAPHICS_EVO.current_lap_time_ms.offset);
+  graphics.writeInt32LE(151_425, GRAPHICS_EVO.last_laptime_ms.offset);
+  graphics.writeInt32LE(150_186, GRAPHICS_EVO.best_laptime_ms.offset);
+  const read = () => [parseAcEvoBuffers, parseAcEvoLapIndex].map((parse) => {
+    const { LapNumber, CurrentLap, LastLap, BestLap } = parse(physics, graphics, staticData, createAcEvoParserCache())!;
+    return { LapNumber, CurrentLap, LastLap, BestLap };
+  });
+  const none = { LapNumber: 1, CurrentLap: 0, LastLap: 0, BestLap: 0 };
+  expect(read()).toEqual([none, none]);
+  graphics.writeFloatLE(21, GRAPHICS_EVO.current_km.offset);
+  const driven = { LapNumber: 4, CurrentLap: 447.651, LastLap: 151.425, BestLap: 150.186 };
+  expect(read()).toEqual([driven, driven]);
+});
+
+test("a lap time the game has not set reads as zero in live telemetry and the lap index", () => {
+  const { physics, graphics, staticData } = emptyBuffers();
+  for (const field of [GRAPHICS_EVO.current_lap_time_ms, GRAPHICS_EVO.last_laptime_ms, GRAPHICS_EVO.best_laptime_ms]) {
+    graphics.writeInt32LE(0x7fffffff, field.offset);
+  }
+  for (const parse of [parseAcEvoBuffers, parseAcEvoLapIndex]) {
+    expect(parse(physics, graphics, staticData, createAcEvoParserCache())).toMatchObject({ CurrentLap: 0, LastLap: 0, BestLap: 0 });
+  }
+});

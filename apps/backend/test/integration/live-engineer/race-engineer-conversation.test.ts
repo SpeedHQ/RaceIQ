@@ -6,6 +6,9 @@ import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/c
 import { Effect } from "effect";
 import type { EngineerAnswerEvent, EngineerAnswerRequest } from "../../../src/runtime/race-engineer-answer";
 import { RaceEngineerConversation, type SynthesizedSpeech } from "../../../src/runtime/race-engineer-conversation";
+import { WAKE_CHIME } from "../../../src/runtime/wake-chime";
+
+const CHIME = "(chime)";
 
 const wavOf = (text: string): ArrayBuffer => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -13,14 +16,14 @@ const { checking, failures } = CALLOUT_LOCALES.en.engineerQuestion;
 
 function gap(carId: string, name: string): EngineerGap {
   return {
-    carId, name, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, catch: null,
-    lastLapS: null, bestLapS: null, inPit: false, tyreCompound: null, tyreAgeLaps: null,
+    carId, name, number: null, onTrackGapS: null, incidents: null, trackCuts: null, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, fasterBestLap: null, catch: null,
+    lastLapS: null, bestLapS: null, inPit: false, tyreCompound: null, tyreAgeLaps: null, virtualEnergyPct: null,
   };
 }
 
 function briefFor(sessionKey: string): EngineerBrief {
   const status = { sessionType: "race", position: 4, classPosition: 4, lap: 5, totalLaps: 20, lapsRemaining: 15, timeRemainingS: null, flags: [], inPit: false };
-  return { sessionKey, status, ahead: gap("car-1", "Lando Norris"), behind: gap("car-2", "Carlos Sainz"), sections: [] };
+  return { sessionKey, lapNumberOffset: 0, status, pace: null, ahead: gap("car-1", "Lando Norris"), behind: gap("car-2", "Carlos Sainz"), sections: [] };
 }
 
 function fakeClock() {
@@ -59,6 +62,11 @@ const say = (...parts: string[]): Script => async function* () {
   for (const text of parts) yield { type: "text", text };
 };
 
+async function* sentFirst(events: AsyncIterable<EngineerAnswerEvent>): AsyncGenerator<EngineerAnswerEvent> {
+  yield { type: "sent" };
+  yield* events;
+}
+
 const open: RaceEngineerConversation[] = [];
 afterEach(() => { for (const conversation of open.splice(0)) { conversation.cancel(); conversation.cancel(); } });
 
@@ -66,6 +74,7 @@ function setup(...scripts: Script[]) {
   const clock = fakeClock();
   const state = {
     connected: true,
+    sends: true,
     sessionKey: "session-1" as string | null,
     modelKey: "openai/fast",
     language: "en" as LiveEngineerCalloutLanguage,
@@ -79,14 +88,17 @@ function setup(...scripts: Script[]) {
   const requests: EngineerAnswerRequest[] = [];
   const synthesized: string[] = [];
   const order: string[] = [];
+  const record: string[] = [];
+  const startsMs: number[] = [];
   const synthesize = (text: string, signal?: AbortSignal) => { synthesized.push(text); return state.synthesize(text, signal); };
   const conversation = new RaceEngineerConversation({
     port: { brief: () => { order.push("brief"); return state.brief(); }, query: (() => state.query()) as never },
+    record: { add: (type, text) => { record.push(`${type}: ${text}`); }, read: async () => [...record] },
     questionAsked: () => { order.push("asked"); },
     answer: (request) => {
       const script = scripts[Math.min(requests.length, scripts.length - 1)]!;
       requests.push(request);
-      return script(request, clock);
+      return state.sends ? sentFirst(script(request, clock)) : script(request, clock);
     },
     modelKey: () => state.modelKey,
     liveGameId: () => "f1-2025",
@@ -96,7 +108,7 @@ function setup(...scripts: Script[]) {
     synthesizeAnswer: synthesize,
     radio: {
       listening: () => state.connected,
-      play: (id, wav) => { sent.push({ action: "play", id, line: new TextDecoder().decode(wav) }); },
+      play: (id, wav, fromMs) => { startsMs.push(fromMs); sent.push({ action: "play", id, line: wav === WAKE_CHIME ? CHIME : new TextDecoder().decode(wav) }); },
       stop: (id) => { sent.push({ action: "stop", id }); },
     },
     publish: (value) => published.push(value),
@@ -107,7 +119,7 @@ function setup(...scripts: Script[]) {
   const plays = () => sent.filter((message) => message.action === "play");
   const status = (value: "finished" | "failed" | "muted", id = plays().at(-1)!.id) => conversation.lineEnded(id, value);
   return {
-    clock, state, sent, published, requests, synthesized, order, conversation, plays, status,
+    clock, state, sent, published, requests, synthesized, order, record, startsMs, conversation, plays, status,
     last: () => published.at(-1)!,
     ask: async (text = "Gap ahead?") => { const id = conversation.ask(text, "f1-2025"); await clock.settle(); return id; },
     speaking: () => plays().at(-1)!.line,
@@ -130,6 +142,20 @@ const slow = (ms: number, ...parts: string[]): Script => async function* (_reque
   await clock.wait(ms);
   for (const text of parts) yield { type: "text", text };
 };
+
+test("the acknowledgement waits until the request is sent", async () => {
+  const conversation = setup(say("Two seconds."));
+  const silent = setup(async function* (_request, clock) {
+    await Effect.runPromise(clock.delay(500));
+    yield { type: "text", text: "Two seconds." };
+  });
+  silent.state.sends = false;
+  await conversation.ask();
+  await silent.ask();
+  expect(conversation.synthesized[0]).toBe(checking[0]!);
+  expect(silent.requests).toHaveLength(1);
+  expect(silent.synthesized).toEqual([]);
+});
 
 test("the acknowledgement plays before the model answers, and its wording rotates", async () => {
   const engineer = setup(slow(3_000, "Norris is 1.4 ahead. You are closing."));
@@ -564,4 +590,156 @@ test("the wake phrase alone waits six seconds for the question, once", async () 
   await hear("how is my pace", 2_000);
   await hear("the weather looks bad", 500);
   expect(engineer.requests.map(({ text }) => text)).toEqual(["how is my pace"]);
+});
+
+function wakeable(...scripts: Script[]) {
+  const engineer = setup(...scripts);
+  engineer.state.wakePhrase = true;
+  const hear = async (text: string, mode: "auto" | "push-to-talk" = "auto") => {
+    engineer.conversation.hear({ text, startedAgoMs: 500, mode });
+    await engineer.clock.settle();
+  };
+  return { ...engineer, hear };
+}
+
+test("speech from before the talk key was pressed leaves the window open for the question", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  const hear = async (text: string, startedAgoMs: number) => {
+    engineer.conversation.hear({ text, startedAgoMs, mode: "auto" });
+    await engineer.clock.settle();
+  };
+  await engineer.clock.advance(10_000);
+  engineer.conversation.wake();
+  await engineer.clock.advance(1_000);
+  await hear("the weather looks bad", 1_301);
+  expect(engineer.requests).toEqual([]);
+  await hear("how is my pace", 1_300);
+  await hear("what a lovely day", 100);
+  expect(engineer.requests.map(({ text }) => text)).toEqual(["how is my pace"]);
+});
+
+test("the wake phrase alone chimes once and asks nothing, and the follow-up does not chime", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("Hey engineer.");
+  expect(await engineer.drain()).toEqual([CHIME]);
+  expect(engineer.requests).toEqual([]);
+  expect(engineer.published).toEqual([]);
+  await engineer.hear("how is my pace");
+  await engineer.finish();
+  await engineer.finish();
+  expect(engineer.plays().map(({ line }) => line)).toEqual([CHIME, checking[0]!, "Two seconds."]);
+});
+
+test("the wake phrase with a question chimes before the acknowledgement without holding the question", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("Engineer, how is my pace?");
+  expect(engineer.plays().map(({ line }) => line)).toEqual([CHIME]);
+  expect(engineer.requests).toHaveLength(1);
+  expect(await engineer.drain()).toEqual([CHIME, checking[0]!, "Two seconds."]);
+  expect(engineer.sent.filter(({ action }) => action === "stop")).toEqual([]);
+  expect(engineer.last()).toMatchObject({ phase: "idle", question: "how is my pace?", answer: "Two seconds." });
+});
+
+test("only a wake phrase chimes", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  await engineer.hear("what is the gap ahead");
+  expect(engineer.plays()).toEqual([]);
+  await engineer.hear("Engineer, how is my pace?", "push-to-talk");
+  expect(await engineer.drain()).not.toContain(CHIME);
+  engineer.state.wakePhrase = false;
+  await engineer.hear("Engineer, how is my fuel?");
+  expect(await engineer.drain()).not.toContain(CHIME);
+  expect(engineer.requests).toHaveLength(2);
+});
+
+test("the chime waits for a callout, starts again after one, and is dropped when it is late", async () => {
+  const engineer = wakeable(say("Two seconds."));
+  engineer.conversation.calloutChanged("Box, box.");
+  await engineer.hear("Engineer.");
+  expect(engineer.sent).toEqual([]);
+  engineer.conversation.calloutChanged(null);
+  expect(engineer.speaking()).toBe(CHIME);
+  engineer.conversation.calloutChanged("Car left.");
+  expect(engineer.plays()).toHaveLength(1);
+  engineer.conversation.calloutChanged(null);
+  expect(await engineer.drain()).toEqual([CHIME]);
+
+  engineer.conversation.calloutChanged("Box, box.");
+  await engineer.hear("Engineer.");
+  await engineer.clock.advance(3_001);
+  const count = engineer.plays().length;
+  engineer.conversation.calloutChanged(null);
+  expect(engineer.plays()).toHaveLength(count);
+});
+
+test("the chime waits for the sentence being spoken", async () => {
+  const engineer = wakeable(say("One. Two. "));
+  await engineer.ask();
+  await engineer.finish();
+  await engineer.hear("Engineer.");
+  expect(engineer.speaking()).toBe("One.");
+  expect(await engineer.drain()).toEqual(["One.", CHIME, "Two."]);
+  expect(engineer.last().phase).toBe("idle");
+});
+
+test("a failed question lets its chime finish, and cancelling stops it", async () => {
+  const engineer = wakeable(slow(5_000, "Never."));
+  engineer.state.sessionKey = null;
+  await engineer.hear("Engineer, how is my pace?");
+  expect(engineer.last()).toMatchObject({ phase: "failed", error: "no-live-session" });
+  expect(await engineer.drain()).toEqual([CHIME, failures["no-live-session"]]);
+
+  engineer.state.sessionKey = "session-1";
+  await engineer.hear("Engineer, how is my pace?");
+  const { id } = engineer.plays().at(-1)!;
+  engineer.conversation.cancel();
+  expect(engineer.sent).toContainEqual({ action: "stop", id });
+});
+
+test("there is no chime without a listener, and a chime that cannot play does not silence the answer", async () => {
+  const absent = wakeable(say("Two seconds."));
+  absent.state.connected = false;
+  await absent.hear("Engineer.");
+  await absent.hear("Engineer, how is my pace?");
+  expect(absent.plays()).toEqual([]);
+  expect(absent.last()).toMatchObject({ phase: "idle", answer: "Two seconds." });
+
+  const muted = wakeable(say("Two seconds."));
+  await muted.hear("Engineer, how is my pace?");
+  muted.status("muted");
+  await muted.clock.settle();
+  expect(muted.plays()).toHaveLength(1);
+  expect(muted.last()).toMatchObject({ phase: "idle", answer: "Two seconds." });
+
+  const broken = wakeable(say("Two seconds."));
+  await broken.hear("Engineer, how is my pace?");
+  broken.status("failed");
+  await broken.clock.settle();
+  expect(await broken.drain()).toEqual([checking[0]!, "Two seconds."]);
+});
+
+test("a cut answer goes on where it stopped instead of starting again", async () => {
+  const engineer = setup(say("Norris is one point four ahead and you are closing."));
+  await engineer.ask();
+  await engineer.finish();
+  await engineer.clock.advance(2_000);
+  engineer.conversation.calloutChanged("Car left.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.clock.advance(1_000);
+  engineer.conversation.calloutChanged("Still there.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.clock.settle();
+  expect(engineer.startsMs.slice(1)).toEqual([0, 1_700, 2_400]);
+});
+
+test("the next question knows everything asked and said this session", async () => {
+  const engineer = setup(say("Two point one."));
+  await engineer.ask("Gap ahead?");
+  await engineer.drain();
+  engineer.conversation.calloutChanged("Yellow flag.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.ask("And now?");
+  expect(engineer.requests.at(-1)!.sessionLog).toEqual([
+    "driver-asked: Gap ahead?", "engineer-answered: Two point one.", "radio-said: Yellow flag.", "driver-asked: And now?",
+  ]);
 });

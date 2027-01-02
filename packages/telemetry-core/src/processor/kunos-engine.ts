@@ -65,6 +65,7 @@ export class KunosDetectorEngine {
   private sessionKey: number | null = null;
   private lapBuffer: TelemetryPacket[] = [];
   private currentLapNumber = -1;
+  get openLapNumber(): number | null { return this.currentLapNumber < 0 ? null : this.currentLapNumber; }
   private peakCurrentLap = 0;
   private firstLapIsPartial = false;
   private lastEmittedLapNumber = -1;

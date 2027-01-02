@@ -33,7 +33,7 @@ import {
   ACEVO_CAR_LOCATION,
   ACEVO_STARTING_GRIP_NAMES,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString, resolveAcEvoSessionType } from "./utils";
+import { holdsPreviousSessionLaps, readAcEvoSessionPhase, readCString, resolveAcEvoCompletedLaps, resolveAcEvoLapSeconds, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 
@@ -393,11 +393,6 @@ function readAcEvoTyreCompound(graphicsBuf: Buffer): string {
   return compound || "dry_compound";
 }
 
-function resolveAcEvoLapSeconds(rawMs: number): number {
-  const invalid = 0x7fffffff;
-  return rawMs > 0 && rawMs !== invalid ? rawMs / 1000 : 0;
-}
-
 export function resolveAcEvoPitStatus(isInPitBox: number, isInPitLane: number, carLocation: number): string {
   if (isInPitBox) return "in_pit";
   if (isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE) return "pit_lane";
@@ -473,7 +468,7 @@ function readAcEvoExtendedData(
     idealLapTime: readCString(graphicsBuf, timBase + TIMING_STATE.ideal_laptime, 15),
     timingIsInvalid: graphicsBuf.readUInt8(timBase + TIMING_STATE.is_invalid) !== 0,
 
-    sessionPhase: readCString(graphicsBuf, sessBase + SESSION_STATE.phase_name, 33),
+    sessionPhase: readAcEvoSessionPhase(graphicsBuf),
     sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
     sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
     sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
@@ -726,7 +721,8 @@ export function parseAcEvoBuffers(
     cache.driverEvidence = createDriverEvidenceState();
     return null;
   }
-  const completedLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
+  const staleLaps = holdsPreviousSessionLaps(graphicsBuf);
+  const completedLaps = resolveAcEvoCompletedLaps(graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset), staleLaps);
   // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
   const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
   const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset);
@@ -814,9 +810,9 @@ export function parseAcEvoBuffers(
   const steer = Math.round(steerAngle * 127);
   const speed = speedKmh / 3.6;
 
-  const currentLap = resolveAcEvoLapSeconds(iCurrentTime);
-  const lastLap = resolveAcEvoLapSeconds(iLastTime);
-  const bestLap = resolveAcEvoLapSeconds(iBestTime);
+  const currentLap = resolveAcEvoLapSeconds(iCurrentTime, staleLaps);
+  const lastLap = resolveAcEvoLapSeconds(iLastTime, staleLaps);
+  const bestLap = resolveAcEvoLapSeconds(iBestTime, staleLaps);
   // Physics-rate distance (see integrateDistance) — fills the 60Hz current_km
   // gaps so distance-keyed charts advance once per ~100Hz frame, not per tick.
   const distanceTraveled = integrateDistance(cache.distanceState, physPacketId, speed, currentKm);

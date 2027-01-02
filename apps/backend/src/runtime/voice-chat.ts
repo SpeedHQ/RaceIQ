@@ -19,21 +19,22 @@ const speechModels = createSpeechModelService({
 
 export const voiceChatModelRoutes = createVoiceChatModelRoutes(speechModels);
 
-let pushToTalkSessions = 0;
+let listeningSessions = 0;
 
 function updateTalkKey() {
-  setTalkKeyWanted(pushToTalkSessions > 0 ? loadSettings().raceEngineerTalkKey || null : null);
+  setTalkKeyWanted(listeningSessions > 0 ? loadSettings().raceEngineerTalkKey || null : null);
 }
 
 export const raceEngineerListening: RaceEngineerListening = {
   heard: (speech) => raceEngineerConversation.hear(speech),
   subscribeTalkKey,
-  pushToTalkActive(active) {
-    pushToTalkSessions += active ? 1 : -1;
+  wake: () => raceEngineerConversation.wake(),
+  listening(active) {
+    listeningSessions += active ? 1 : -1;
     updateTalkKey();
   },
 };
-subscribeSettingsSaved(() => { if (pushToTalkSessions > 0) updateTalkKey(); });
+subscribeSettingsSaved(() => { if (listeningSessions > 0) updateTalkKey(); });
 
 export const voiceChatListen = createListenSocketHandlers(
   createRecognizer({ onFailure: speechModels.repair }),

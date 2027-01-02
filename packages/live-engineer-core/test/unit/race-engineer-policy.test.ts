@@ -60,7 +60,22 @@ describe("damage policy", () => {
     expect(out.map((step) => step.length)).toEqual([0, 0, 0, 1, 0]);
     const call = out[3]![0]!;
     expect(call.payload).toMatchObject({ component: "front-left-suspension", level: 2, others: ["front-bodywork", "left-bodywork"] });
-    expect(renderRaceEngineerEvent(call)?.text).toBe("Heavy damage: front-left suspension, front and left side.");
+    expect(call.payload.stopFor).toEqual(["front-left-suspension"]);
+    expect(renderRaceEngineerEvent(call)?.text).toBe("Critical damage: front-left suspension, front and left side. Box for repairs.");
+  });
+
+  test("heavy suspension damage is urgent, heavy aero damage is not", () => {
+    for (const [component, priority] of [["front-left-suspension", "high"], ["front-bodywork", "normal"]] as const) {
+      const out = run("ac-evo", [{ time: 0, events: [damage(0, component, component === "front-bodywork" ? 1 : 2, 40)] }, { time: 3_000 }]);
+      expect(out[1]).toEqual([["damage-reported", component, false, priority]]);
+    }
+  });
+
+  test("heavy damage to one suspension corner asks for a stop, light damage does not", () => {
+    for (const [level, stops] of [[1, false], [2, true], [3, true]] as const) {
+      const out = damageCalls([{ time: 0, events: [damage(0, "front-left-suspension", level, 40)] }, { time: 3_000 }]);
+      expect(/\b[Bb]ox\b/.test(renderRaceEngineerEvent(out[1]![0]!)!.text), `level ${level}`).toBe(stops);
+    }
   });
 
   test("damage on more than three parts is one short call", () => {

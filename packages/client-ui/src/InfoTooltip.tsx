@@ -3,6 +3,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import { Info } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useControlLabels } from "./control-labels";
+import { usePopupPlacement } from "./popup-bounds";
 
 interface TooltipProps {
   children: ReactNode;
@@ -17,6 +18,7 @@ interface TooltipProps {
 /** Shows `content` on hover, focus or tap, above every panel so that no scroll edge cuts it off. */
 export function Tooltip({ children, content, position = "top", label, className, contentClassName }: TooltipProps) {
   const [open, setOpen] = useState(false);
+  const { container, collisionBoundary } = usePopupPlacement();
   return (
     <TooltipPrimitive.Root open={open && content != null} onOpenChange={setOpen}>
       <TooltipPrimitive.Trigger
@@ -32,8 +34,8 @@ export function Tooltip({ children, content, position = "top", label, className,
       >
         {children}
       </TooltipPrimitive.Trigger>
-      <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Positioner side={position} align="start" sideOffset={8} collisionPadding={8} className="isolate z-50">
+      <TooltipPrimitive.Portal container={container}>
+        <TooltipPrimitive.Positioner collisionBoundary={collisionBoundary} side={position} align="start" sideOffset={8} collisionPadding={8} className="isolate z-50">
           <TooltipPrimitive.Popup
             role="tooltip"
             className={cn("w-max max-w-[280px] rounded border border-app-border-input bg-app-surface-alt px-2 py-1.5 text-app-caption leading-relaxed text-app-text-secondary", contentClassName)}

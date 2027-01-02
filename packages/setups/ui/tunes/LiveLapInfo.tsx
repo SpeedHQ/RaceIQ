@@ -2,7 +2,7 @@ import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { formatLapTime } from "@raceiq/client-platform/format/format";
 import { m } from "@raceiq/client-platform/messages";
 import { DotNumber } from "@raceiq/client-ui/dot-number";
-import { sectorNames, sectorSplit, useSectorSounds } from "@raceiq/client-ui/sector-times";
+import { sectorNames, sectorSplit } from "@raceiq/client-ui/sector-times";
 import { changeColor, signed } from "@raceiq/session-analyse/ui";
 import { CARD } from "../tune/browser/styles";
 
@@ -33,7 +33,6 @@ function Sector({ name, index, sectors }: { name: string; index: number; sectors
 
 /** The lap being driven: its running time, the gap to the best lap and its sectors. */
 export function LiveLapInfo({ sectors, currentLap, currentLapS, run }: { sectors: LiveSectorData | null; currentLap: number | null; currentLapS: number | null; run: number | null }) {
-  useSectorSounds(sectors);
   const title = currentLap == null ? m.tunes_current_lap() : run == null ? m.tunes_lap_number({ number: currentLap }) : m.experiment_test_run_lap({ run, lap: currentLap });
   const delta = currentLapS != null && sectors && sectors.bestLapTime > 0 ? sectors.deltaToBest : null;
   return (

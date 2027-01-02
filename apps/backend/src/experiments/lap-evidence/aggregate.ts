@@ -344,6 +344,13 @@ function fastestFirst(laps: readonly LapMeta[]): LapMeta[] {
   return [...laps].sort((a, b) => a.lapTime - b.lapTime);
 }
 
+/** Chooses laps that belong together without an experiment. */
+export function selectEvidenceFrom(pool: LapMeta[]): EvidenceSelection {
+  const { clean, breakdown } = selectCleanLaps(pool);
+  const ranked = fastestFirst(clean);
+  return { laps: ranked.slice(0, MAX_CLEAN_LAPS), fallback: ranked[0] ?? null, strictBranch: false, sourceScope: "session-baseline", headOwnLapCount: null, lapBreakdown: breakdown };
+}
+
 /**
  * Choose the laps for a tuning session (or one of its branch tests). Prefers
  * the branch pool (the current setup's own laps) when it has >= 2 stamped clean

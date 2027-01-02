@@ -11,11 +11,11 @@ interface ApiRequestOptions {
   timeoutMs?: number;
 }
 
-/** Runs a real backend process with its own data directory and ports, and removes both afterwards. */
+/** Runs a real backend process with its own data directory and ports, and removes both afterwards. A source server reads .env.production, which would turn the race planner off. */
 export async function withStrategyServer(run: (runtime: IsolatedServer) => Promise<void>): Promise<void> {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-test-data-strategy-"));
   try {
-    const runtime = await IsolatedServer.startFromSource(dataDir);
+    const runtime = await IsolatedServer.startFromSource(dataDir, { env: { RACEIQ_RELEASE_BUILD: "0" } });
     try {
       await run(runtime);
     } finally {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { DeepSeekProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { createModelContext, getModel } from "@raceiq/assistant/ai/model-provider";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildEvalCompareEngineerAgent } from "@raceiq/assistant/mastra/evals/eval-agents";
 
@@ -47,6 +47,17 @@ const completion = {
 
 const adapter = () =>
   new DeepSeekProviderAdapter({ feature: "chat", model: "deepseek-flash", apiKey: "test-key" });
+
+test("a remote endpoint without a chosen model is refused for every feature", async () => {
+  const settings = {
+    ...loadSettings(), localEndpoint: "https://openrouter.ai/api/v1",
+    chatProvider: "openai-compatible" as const, chatModel: " ", raceEngineerProvider: "openai-compatible" as const, raceEngineerModel: "",
+  };
+  for (const feature of ["chat", "raceEngineer"] as const) await expect(resolveAi(feature, settings)).rejects.toMatchObject({ code: "missing-model" });
+  expect(chatSelection(settings)).toEqual({ error: "No AI model selected. Choose one in Settings → AI Chat." });
+  expect(chatSelection({ ...settings, localEndpoint: "http://localhost:4321/v1" })).toEqual({ provider: "openai-compatible" });
+  expect(chatSelection({ ...settings, chatProvider: "" })).toEqual({ error: "No AI provider selected. Choose one in Settings → AI Chat." });
+});
 
 describe("DeepSeek provider", () => {
   test("dispatches the configured local provider to its selected endpoint", async () => {

@@ -64,6 +64,7 @@ export interface LapSavedEvent {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  invalidReason: string | null;
   classification: LapClassification | null;
   sectors: number[] | null;
   estimatedBestLapTime: number; // best lap time in session (0 if none yet)
@@ -82,6 +83,7 @@ export interface LapCompleteEvent {
   lapDistStart: number;
   lapTime: number;
   isValid: boolean;
+  invalidReason: string | null;
   /** The recording covers only part of the lap. */
   isPartial?: boolean;
   classification: LapClassification | null;
@@ -433,6 +435,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         lapDistStart: this.lapBuffer[0].DistanceTraveled,
         lapTime,
         isValid: valid,
+        invalidReason,
         isPartial,
         classification,
         sectors,
@@ -487,6 +490,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           lapNumber: lapNum,
           lapTime,
           isValid: valid,
+          invalidReason,
           classification,
           sectors,
           estimatedBestLapTime: savedBestLapTime,

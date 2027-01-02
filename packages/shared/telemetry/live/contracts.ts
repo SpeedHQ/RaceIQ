@@ -38,6 +38,13 @@ export interface DevPipelineEventMessageV1 { type: "dev-pipeline-event"; event: 
 export interface LiveSocketAdvertisementMessageV1 { type: "live-socket"; port: number | null; }
 /** Sent on `/ws` by a client that starts or stops reading worker telemetry from the live socket. */
 export interface LiveSocketAttachmentMessageV1 { type: "live-socket"; attached: boolean; }
+/** How well a dashboard window can play the sector sounds, best first; a blocked page waits for the first click. */
+export const SECTOR_SOUND_OUTPUTS = ["desktop", "browser", "blocked"] as const;
+export type SectorSoundOutput = (typeof SECTOR_SOUND_OUTPUTS)[number];
+/** Sent on `/ws` by a dashboard window; null while its sounds are off. */
+export interface SectorSoundOutputMessageV1 { type: "sector-sound-output"; output: SectorSoundOutput | null; }
+/** Tells a window whether it is the one that plays the sector sounds. */
+export interface SectorSoundOwnerMessageV1 { type: "sector-sound-owner"; owner: boolean; }
 const DEV_CHANNELS: readonly unknown[] = ["dev-telemetry", "dev-state", "dev-events", "lmu-context"] satisfies DevChannelV1[];
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -100,6 +107,14 @@ export function isLiveSocketAdvertisementMessageV1(value: unknown): value is Liv
 export function isLiveSocketAttachmentMessageV1(value: unknown): value is LiveSocketAttachmentMessageV1 {
   const v = record(value);
   return v?.type === "live-socket" && typeof v.attached === "boolean";
+}
+export function isSectorSoundOutputMessageV1(value: unknown): value is SectorSoundOutputMessageV1 {
+  const v = record(value);
+  return v?.type === "sector-sound-output" && (v.output === null || SECTOR_SOUND_OUTPUTS.some((output) => output === v.output));
+}
+export function isSectorSoundOwnerMessageV1(value: unknown): value is SectorSoundOwnerMessageV1 {
+  const v = record(value);
+  return v?.type === "sector-sound-owner" && typeof v.owner === "boolean";
 }
 export function isDevTelemetryControlMessageV1(value: unknown): value is DevTelemetryControlMessageV1 {
   const v = record(value);

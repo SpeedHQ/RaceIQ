@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { advanceSegmentNav, initialSegmentNav, projectSegments, segmentWindow, segmentWindowSize, SEGMENT_WINDOW_SIZE, type SegmentCard, type SegmentTone, type SegmentsProjection } from "../../lib/overlay-widgets/segments";
-import { formatSegmentDelta, formatSegmentTime } from "../../lib/overlay-widgets/input-markers";
+import { formatSegmentDelta } from "../../lib/overlay-widgets/input-markers";
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
@@ -18,10 +18,8 @@ function cardLabel(card: SegmentCard): string {
 function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCard; slot: number; offset: number; widthPercent: number }) {
   const active = card.state === "active";
   const showsLastPass = offset < 0 && card.state === "upcoming" && card.lastTimeS !== undefined;
-  const timeS = showsLastPass ? card.lastTimeS : card.timeS;
   const deltaS = showsLastPass ? card.lastDeltaS : card.deltaS;
   const tone = showsLastPass ? card.lastTone : card.tone;
-  const previousLapS = showsLastPass ? card.lastReferenceS : card.state === "upcoming" ? undefined : card.referenceS;
   return (
     <li
       data-testid="segment-card"
@@ -33,14 +31,10 @@ function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCa
       style={{ left: `${100 - widthPercent}%`, width: `${widthPercent}%`, transform: `translateX(${offset * 100}%)` }}
       data-slot={slot}
     >
-      <div className={`flex h-full flex-col justify-between border px-2 py-1 ${active ? "border-app-accent bg-app-surface-alt" : "border-app-border/60"}`}>
-        <div className={`truncate text-app-caption uppercase tracking-wide ${active ? "font-semibold text-app-text" : "text-app-text-muted"}`}>{cardLabel(card)}</div>
-        <div className={`text-sm font-semibold tabular-nums ${card.state === "upcoming" && !showsLastPass ? "text-app-text-muted" : "text-app-text"}`}>
-          {timeS === undefined ? "–" : formatSegmentTime(timeS)}
-        </div>
-        <div className={`text-sm font-bold tabular-nums ${TONE_TEXT[tone]}`}>{deltaS === undefined ? "–" : formatSegmentDelta(deltaS)}</div>
-        <div data-testid="segment-previous-lap" className="truncate text-app-caption tabular-nums text-app-text-muted">
-          {m.streaming_last_lap()} {previousLapS === undefined ? "–" : formatSegmentTime(previousLapS)}
+      <div className={`flex h-full flex-col justify-center border px-1.5 leading-tight [container-type:size] ${active ? "border-app-accent bg-app-surface-alt" : "border-app-border/60"}`}>
+        <div className={`truncate text-[min(36cqh,17cqw)] uppercase ${active ? "font-semibold text-app-text" : "text-app-text-muted"}`}>{cardLabel(card)}</div>
+        <div className={`truncate text-[min(50cqh,26cqw)] font-bold tabular-nums ${TONE_TEXT[tone]}`}>
+          {deltaS === undefined ? "–" : formatSegmentDelta(deltaS)}
         </div>
       </div>
     </li>

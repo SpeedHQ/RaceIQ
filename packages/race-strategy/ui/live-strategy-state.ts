@@ -268,11 +268,20 @@ function planFuelCapacity(plan: RacePlan, fuel: LiveFuel): number | null {
   return plan.fuelUnit === "L" ? fuel.capacity! : 1;
 }
 
+/** Fuel used per lap in the unit of the fuel display. */
+export function liveFuelPerLap(fuel: LiveFuel, strategy: LiveStrategy | null, pit: LivePitData | null): number | null {
+  if (!fuel.available) return null;
+  const rate = strategy ? strategy.fuel.value : pit?.fuelPerLap;
+  if (rate == null || !Number.isFinite(rate) || rate <= 0) return null;
+  return fuel.display.unit === "%" ? rate * 100 : rate;
+}
+
 function fuelRateText(fuel: LiveFuel, strategy: LiveStrategy | null, pit: LivePitData | null, m: RaceStrategyMessages, strategyRateText: (rate: MetricRate) => string): string {
   if (!fuel.available) return "—";
   if (strategy?.fuel.value != null) return strategyRateText(strategy.fuel);
-  if (strategy || !pit || !Number.isFinite(pit.fuelPerLap) || pit.fuelPerLap <= 0) return "—";
-  return fuel.display.unit === "L" ? m.strategy_rate_litres({ value: pit.fuelPerLap.toFixed(2) }) : m.strategy_rate_points({ value: (pit.fuelPerLap * 100).toFixed(1) });
+  const perLap = liveFuelPerLap(fuel, strategy, pit);
+  if (perLap == null) return "—";
+  return fuel.display.unit === "L" ? m.strategy_rate_litres({ value: perLap.toFixed(2) }) : m.strategy_rate_points({ value: perLap.toFixed(1) });
 }
 
 function liveReadings(gameId: GameId, { packet, view, pit }: LiveStrategySource, resolved: ResolvedPitStrategy) {

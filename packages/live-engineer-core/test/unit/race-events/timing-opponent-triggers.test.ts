@@ -738,7 +738,7 @@ describe("source-backed timing and driver changes", () => {
     const catalog = new RaceEventDetector();
     const closing = trend({ ahead: neighbour("7", 3, "closing", 0.5) });
     const relevant = (seconds: number, gapTrend: LiveGapTrendData | null, overrides: Record<string, unknown> = {}) =>
-      catalog.detect(frame(seconds, timingValues(overrides)), undefined, gapTrend).events.filter(event => event.family === "Timings" || event.family === "DriverSwaps");
+      catalog.detect(frame(seconds, timingValues(overrides)), { gapTrend }).events.filter(event => event.family === "Timings" || event.family === "DriverSwaps");
     expect(relevant(0, trend({}))).toEqual([]);
     expect(relevant(10, closing).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     catalog.reset();
@@ -829,23 +829,21 @@ describe("source-backed timing and driver changes", () => {
         playerPace: playerPace(lastLapS),
       }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
 
-    test("reports both neighbours when the player's last lap changes and again when either pace changes", () => {
+    test("reports each neighbour once per line crossing of the player", () => {
       const state = createPreviousValueState();
       expect(lapKeys(state, 0, 90, -0.4, 0.5)).toEqual([]);
-      expect(lapKeys(state, 100, 91, -0.4, 0.5).map(event => event.payload)).toEqual([
-        { side: "ahead", deltaS: -0.4, source: "native" },
-        { side: "behind", deltaS: 0.5, source: "native" },
-      ]);
-      expect(lapKeys(state, 101, 91, -0.4, 0.5)).toEqual([]);
+      expect(lapKeys(state, 100, 91, -0.4, 0.5).map(event => event.payload)).toEqual([{ side: "ahead", deltaS: -0.4, source: "native" }]);
+      expect(lapKeys(state, 101, 91, -0.6, 0.5)).toEqual([]);
       expect(lapKeys(state, 103, 91, -0.4, 0.6).map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.6, source: "native" }]);
-      expect(lapKeys(state, 104, 91, -0.4, 0.7).map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.7, source: "native" }]);
-      expect(lapKeys(state, 190, 92, -0.4, 0.7).map(event => event.payload)).toEqual([
-        { side: "ahead", deltaS: -0.4, source: "native" },
-        { side: "behind", deltaS: 0.7, source: "native" },
+      expect(lapKeys(state, 104, 91, -0.4, 0.7)).toEqual([]);
+      expect(lapKeys(state, 150, 91, 1.3, -0.6)).toEqual([]);
+      expect(lapKeys(state, 190, 92, 1.3, 0.8).map(event => event.payload)).toEqual([
+        { side: "ahead", deltaS: 1.3, source: "native" },
+        { side: "behind", deltaS: 0.8, source: "native" },
       ]);
     });
 
-    test("reports the replacement car when the car behind changes", () => {
+    test("stays silent for another car that moves in behind, and for a lap that arrives long after the line", () => {
       const state = createPreviousValueState();
       lapKeys(state, 0, 90, null, 0.5);
       lapKeys(state, 100, 91, null, 0.5);
@@ -853,7 +851,8 @@ describe("source-backed timing and driver changes", () => {
         ...trend({ behind: { ...neighbour("9", 4, "stable", null), pace: pace(0.8) } }),
         playerPace: playerPace(91),
       }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
-      expect(swapped.map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.8, source: "native" }]);
+      expect(swapped).toEqual([]);
+      expect(lapKeys(state, 130, 91, 2.8, 0.9)).toEqual([]);
     });
 
     test("stays silent below the 0.05 s threshold and for unknown deltas", () => {
@@ -878,7 +877,7 @@ describe("source-backed timing and driver changes", () => {
         runTimings(state, seconds, {
           ...trend({
             ahead: { ...neighbour("7", 3, "stable", null), pace: pace(-0.4) },
-            behind: { ...neighbour("8", behindGap, "stable", null), pace: pace(0.5) },
+            behind: { ...neighbour("8", behindGap, "stable", null), pace: { ...pace(0.5), lastLapS: lastLapS + 0.5 } },
           }),
           playerPace: playerPace(lastLapS),
         }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");

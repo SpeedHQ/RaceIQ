@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { withBoardDrivers } from "../../../live-strategy/screen-standings/board-drivers";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { LiveScreenStandings } from "@raceiq/backend-core/live-strategy/screen-standings/live";
 import { extractRaceSource } from "@raceiq/backend-core/race-results/source";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
@@ -16,9 +18,9 @@ const REGION = { x: 0, y: 0, width: 0.2, height: 0.3 };
 const ON: ScreenStandingsSettings = { "fm-2023": { enabled: true, region: REGION }, "ac-evo": { enabled: true, region: REGION } };
 const cell = (text: string | null, confidence = 0.95) => text === null ? null : { text, confidence };
 
-type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "isPlayer"> & { confidence?: number };
-const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, pitStops = null, gapColor = null, offLap = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
-  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), pitStops: cell(pitStops), gapColor, offLap, isPlayer,
+type RowText = Partial<Record<"position" | "name" | "gap" | "carNumber" | "penalty" | "pitStops", string | null>> & Pick<Partial<ScreenRow>, "gapColor" | "offLap" | "inPit" | "isPlayer"> & { confidence?: number };
+const row = ({ position = null, name = null, gap = null, carNumber = null, penalty = null, pitStops = null, gapColor = null, offLap = null, inPit = null, isPlayer = null, confidence }: RowText): ScreenRow => ({
+  position: cell(position), name: cell(name), gap: cell(gap, confidence), carNumber: cell(carNumber), penalty: cell(penalty), pitStops: cell(pitStops), gapColor, offLap, inPit, isPlayer,
 });
 
 const forza = (ahead: RowText = {}, behind: RowText = {}): ScreenRow[] => [
@@ -68,8 +70,8 @@ describe("Forza board", () => {
     expect(board("fm-2023", 9).feed(forza(), forza())).toEqual({
       gameId: "fm-2023", playerPosition: 9, playerPenalty: null, playerPitStops: null,
       cars: [
-        { position: 8, name: "Fast Fox", side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
-        { position: 10, name: "Slow Snail", side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null },
+        { position: 8, name: "Fast Fox", carNumber: null, side: "ahead", gapS: 0.1, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
+        { position: 10, name: "Slow Snail", carNumber: null, side: "behind", gapS: 0.2, didNotFinish: false, penalty: null, pitStops: null, offLap: null, inPit: null },
       ],
     });
   });
@@ -249,7 +251,7 @@ describe("Forza board", () => {
         simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence: calls.length, observedAt: { domain: "session", milliseconds: frames.length * 1_000 },
         ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: position }],
       } as unknown as LiveResolvedSemanticFrame;
-      calls.push(detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length);
+      calls.push(detector.detect(frame, { screenPenalties: live.penalties }).events.filter(({ eventKey }) => eventKey === "standings-penalty").length);
     };
     for (const penalty of [null, null, "+2.00", "+2.00"]) show(penalty);
     interrupt(race);
@@ -302,7 +304,7 @@ describe("Forza board", () => {
         simulator: "fm-2023", sessionId: 1, streamId: "stream", sequence, observedAt: { domain: "session", milliseconds: sequence++ * 5_000 },
         ids: ["race.race-position"], values: [{ state: "ok", freshness: "fresh", value: 9 }],
       } as unknown as LiveResolvedSemanticFrame;
-      return detector.detect(frame, undefined, null, null, null, live.penalties).events.filter(({ eventKey }) => eventKey === "standings-penalty").length;
+      return detector.detect(frame, { screenPenalties: live.penalties }).events.filter(({ eventKey }) => eventKey === "standings-penalty").length;
     };
     expect([calls("Slow Snail", null), calls("Slow Snail", "+5.00"), calls("Xqzv", "+5.00"), calls("Slow Snail", null), calls("Slow Snail", "+5.00")]).toEqual([0, 1, 0, 0, 0]);
   });
@@ -314,6 +316,16 @@ describe("Forza board", () => {
 });
 
 describe("AC Evo board", () => {
+  test("says which cars are in the pits, and not for a new car in that place", () => {
+    const { feed } = board("ac-evo", 4);
+    const read = acEvo({ 1: { inPit: true }, 3: { inPit: false } });
+    const pits = (standings: ReturnType<typeof feed>) => standings!.cars.map(({ position, inPit }) => [position, inPit]);
+    expect(pits(feed(read, read))).toEqual([[3, true], [5, false], [6, null], [12, null]]);
+    expect(pits(feed(acEvo(), acEvo()))[0]).toEqual([3, true]);
+    const replaced = acEvo({ 1: { carNumber: "99" } });
+    expect(pits(feed(replaced, replaced))[0]).toEqual([3, null]);
+  });
+
   test("gives race neighbours and traffic with its penalty", () => {
     const { cars } = board("ac-evo", 4).feed(acEvo(), acEvo(), acEvo())!;
     expect(cars.map(({ position, side, gapS, offLap }) => [position, side, gapS, offLap])).toEqual([[3, "ahead", 0.3, false], [5, "behind", 10.1, false], [6, "behind", 14, false], [12, "ahead", 16.6, true]]);
@@ -575,5 +587,32 @@ describe("a check at once", () => {
     const off = board("fm-2023", 9, { ...ON, "fm-2023": { enabled: false, region: REGION } }).live;
     off.questionAsked();
     expect(await isDone(off.questionRead())).toBe(true);
+  });
+});
+
+describe("names for the Race Engineer", () => {
+  const trend = (ahead: number | null, behind: number | null) => ({
+    ahead: ahead === null ? null : { gapS: ahead }, behind: behind === null ? null : { gapS: behind },
+  }) as unknown as LiveGapTrendData;
+  const spoken = (rows: ScreenRow[], gaps: [number | null, number | null], settings = ON) => {
+    const { live, feed } = board("ac-evo", 4, settings);
+    feed(rows, rows);
+    return live.spokenBoard && withBoardDrivers(trend(...gaps), live.spokenBoard).boardDrivers;
+  };
+  const byNumber: ScreenStandingsSettings = { ...ON, "ac-evo": { enabled: true, region: REGION, sayDriversBy: "number" } };
+
+  test("gives the name or the number of the car at the same gap", () => {
+    expect(spoken(acEvo(), [0.4, 9.9])).toEqual({ ahead: { name: "Alex Example" }, behind: { name: "Sam Sample" } });
+    expect(spoken(acEvo(), [0.4, 9.9], byNumber)).toEqual({ ahead: { number: "11" }, behind: { number: "21" } });
+  });
+
+  test("names nobody when no gap matches, two cars are as close, or cars share a number", () => {
+    expect(spoken(acEvo(), [3, null])).toEqual({ ahead: null, behind: null });
+    expect(spoken(acEvo({ 4: { gap: "+10.4" } }), [0.4, 10.2])).toEqual({ ahead: { name: "Alex Example" }, behind: null });
+    expect(spoken(acEvo({ 4: { carNumber: "21" } }), [0.4, 10.1], byNumber)).toEqual({ ahead: { number: "11" }, behind: null });
+  });
+
+  test("stays out of the way while the board is not read", () => {
+    expect(spoken(acEvo(), [0.4, 9.9], { ...ON, "ac-evo": { enabled: false, region: REGION } })).toBeNull();
   });
 });

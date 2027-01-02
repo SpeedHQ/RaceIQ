@@ -10,7 +10,7 @@ import {
 function placement(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const base: OverlayPlacement = {
     id,
-    widget: "relative",
+    widget: "timing",
     enabled: true,
     monitor: null,
     x: 40,
@@ -54,9 +54,9 @@ describe("parseOverlayLayoutStrict", () => {
     ["numeric monitor", layout([placement("a", { monitor: 1 })])],
     ["non-boolean enabled", layout([placement("a", { enabled: "yes" })])],
     ["fractional x", layout([placement("a", { x: 1.5 })])],
-    ["width below range", layout([placement("a", { width: 79 })])],
+    ["width below range", layout([placement("a", { width: 39 })])],
     ["width above range", layout([placement("a", { width: 3841 })])],
-    ["height below range", layout([placement("a", { height: 39 })])],
+    ["height below range", layout([placement("a", { height: 23 })])],
     ["height above range", layout([placement("a", { height: 2161 })])],
     ["opacity below range", layout([placement("a", { opacity: 0.1 })])],
     ["opacity above range", layout([placement("a", { opacity: 1.1 })])],
@@ -115,7 +115,7 @@ describe("menuWindow", () => {
   });
 
   test("drops the window on non-menu placements", () => {
-    const parsed = parseOverlayLayoutStrict(layout([menu({ x: 0, y: 0, width: 800, height: 500 }, "relative")]));
+    const parsed = parseOverlayLayoutStrict(layout([menu({ x: 0, y: 0, width: 800, height: 500 }, "timing")]));
     expect(parsed?.placements[0]).not.toHaveProperty("menuWindow");
   });
 });

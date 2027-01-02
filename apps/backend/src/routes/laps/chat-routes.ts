@@ -35,7 +35,7 @@ import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant
 import { ChatBodySchema } from "./support";
 import { deleteThreadGenerations } from "../chat-threads";
 import { parseTuneRow } from "@raceiq/setups/server";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
 
@@ -137,10 +137,11 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     // helper (removed, was the NDJSON transport's shared provider setup)
     // since this route now speaks the AI SDK v5 UI-message-stream
     // protocol instead).
-    const chatProvider = settings.chatProvider;
-    if (!chatProvider) {
-      return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    const selection = chatSelection(settings);
+    if ("error" in selection) {
+      return c.json({ error: selection.error }, 400);
     }
+    const chatProvider = selection.provider;
     const chatModelLabel = settings.chatModel
       || (defaultModelFor(chatProvider));
 
@@ -164,7 +165,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       for (const sessionLap of sessionLaps) {
         if (sessionLap.id !== id) allowReferenceLap(requestContext, sessionLap.id);
       }
-      bindSegmentGaps(requestContext, lap, resolveLapSegments);
+      bindSegmentGaps(requestContext, async () => lap, resolveLapSegments);
       bindCornerCoaching(requestContext, { lap, sessionLaps });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);

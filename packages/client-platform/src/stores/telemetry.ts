@@ -36,6 +36,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   raceEngineerModel: "",
   raceEngineerTalkKey: "",
   raceEngineerWakeWord: false,
+  raceEngineerVoice: null,
   screenStandings: DEFAULT_SCREEN_STANDINGS_SETTINGS,
   autoTuneProvider: "gemini",
   autoTuneModel: "",
@@ -100,6 +101,8 @@ export interface TelemetryState {
   lastUdpAt: number;
   /** Server-computed live sector data */
   sectors: LiveSectorData | null;
+  /** Whether the server chose this window to play the sector sounds. */
+  isSectorSoundOwner: boolean;
   /** Server-computed pit strategy data */
   pit: LivePitData | null;
   raceStrategySnapshot: RaceStrategySnapshot | null;
@@ -145,6 +148,7 @@ const initialTelemetryState = {
   telemetryView: null,
   lmuLiveContext: null,
   sectors: null,
+  isSectorSoundOwner: false,
   pit: null,
   raceStrategySnapshot: null,
   packetsPerSec: 0,
@@ -178,6 +182,7 @@ interface TelemetryActions extends StoreActionMap {
   setTelemetryFrame: (frame: LiveTelemetryFrameMessageV1) => void;
   setLmuLiveContext: (context: LmuLiveContextWire) => void;
   setSectors: (sectors: LiveSectorData) => void;
+  setSectorSoundOwner: (isSectorSoundOwner: boolean) => void;
   setPit: (pit: LivePitData) => void;
   setRaceStrategySnapshot: (snapshot: RaceStrategySnapshot) => void;
   setLiveIssues: (issues: TuneIssue[]) => void;
@@ -208,6 +213,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
       connected && prev.updateProgress?.stage === "reconnecting" ? { ...prev, connected, updateProgress: { stage: "complete", percent: 100 }, updateAvailable: null } : { ...prev, connected },
     ),
   setSectors: (sectors) => store.setState((prev) => ({ ...prev, sectors })),
+  setSectorSoundOwner: (isSectorSoundOwner) => store.setState((prev) => ({ ...prev, isSectorSoundOwner })),
   setPit: (pit) => store.setState((prev) => ({ ...prev, pit })),
   setSessionLaps: (sessionLaps) => store.setState((prev) => ({ ...prev, sessionLaps })),
   setLiveIssues: (liveIssues) => store.setState((prev) => ({ ...prev, liveIssues })),

@@ -108,7 +108,7 @@ function MarkerBody({ projection, unit }: { projection: LiveMarkerProjection; un
   );
 }
 
-const BOOP = { frequencyHz: 440, durationS: 0.12 };
+const BOOP = { frequencyHz: 880, durationS: 0.12 };
 const BLEEP = { frequencyHz: 1320, durationS: 0.35 };
 
 function useBrakeCountdownAudio(enabled: boolean, next: { markerLapDistanceM: number; distanceM: number } | undefined, speedMps: number | undefined): void {

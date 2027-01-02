@@ -4,6 +4,8 @@ import {
   GapLapHistory, isLapped, readRaceField, resolveCar, signedGapS, type CarLookup, type RaceCar, type RaceField,
 } from "@raceiq/backend-core/live-strategy/gap-lap-history";
 import type { F1GridEntry } from "@raceiq/shared/telemetry/f1-2025";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 initGameAdapters();
@@ -208,6 +210,36 @@ test("LMU uses the time behind the leader and says what it cannot know", () => {
   expect(report.limitations).toEqual(["The game does not report whether this car's laps were valid."]);
 });
 
+test("LMU practice gives the gap on track, also across the line and before a lap is timed", () => {
+  const competitor = (vehicleId: number, isPlayer: boolean, place: number, timeIntoLapS: number, inPit = false) => ({
+    vehicleId, incarnation: 0, isPlayer,
+    channels: Object.fromEntries(Object.entries({
+      "identity.competitor.driver-name": `Driver ${vehicleId}`, "identity.competitor.vehicle-class": "LMGT3", "race.competitor.position": place, "race.competitor.class-position": place,
+      "race.competitor.in-pits": inPit, "race.competitor.time-into-lap-estimate": timeIntoLapS, "race.competitor.estimated-lap-time": 110, "fuel.competitor.virtual-energy": 0.5,
+    }).map(([id, value]) => [id, { state: "ok", value }])),
+  });
+  const field = readRaceField({
+    gameId: "lmu", LapNumber: 1, lmu: { sessionType: "practice-1", yellowFlagState: 0, inPits: false },
+    lmuContext: { competitors: [competitor(7, true, 1, 108), competitor(8, false, 4, 3), competitor(9, false, 2, 104), competitor(10, false, 3, 107, true)] },
+  } as unknown as TelemetryPacket);
+  const ahead = found(resolveCar(field, "next"));
+  const behind = found(resolveCar(field, "behind"));
+  expect(ahead.virtualEnergyFraction).toBe(0.5);
+  expect([ahead.name, ahead.trackGapS]).toEqual(["Driver 8", 5]);
+  expect([behind.name, behind.trackGapS]).toEqual(["Driver 9", -4]);
+  const inPit = field.cars.find(({ id }) => id.startsWith("10"))!;
+  expect(inPit.trackGapS).toBeNull();
+  expect(new GapLapHistory().report(field, inPit, "behind", RACE).limitations).toHaveLength(1);
+});
+
+test("F1 practice turns the distance into the lap into a gap on track", () => {
+  const packet = f1Packet({ lap: 5, gapS: -2, sessionType: "practice-1", rival: { lapDistance: 1500 } });
+  packet.f1!.trackLength = 4400;
+  packet.f1!.grid[0]!.lapDistance = 1000;
+  const field = readRaceField(packet);
+  expect(found(resolveCar(field, "next")).trackGapS).toBeCloseTo(10, 9);
+});
+
 test("ACC gives a neighbour's gap only when it is in the same class", () => {
   const field = (aheadClass: string) => readRaceField({
     gameId: "acc", LapNumber: 5,
@@ -230,4 +262,12 @@ test("games without rival data are unavailable", () => {
     const field = readRaceField({ gameId, LapNumber: 5, RacePosition: 4 } as unknown as TelemetryPacket);
     expect(resolveCar(field, "next").status).toBe("unavailable");
   }
+});
+
+test.each([3.1, 3.7, null])("a named AC Evo car next to the player is listed once when the board shows its gap as %p", (gapS) => {
+  const packet = { gameId: "ac-evo", RacePosition: 4, acc: { acEvo: { playerCarIndex: 1 } } } as unknown as TelemetryPacket;
+  const trend = { ahead: { carId: "7", gapS: 3 }, behind: null } as unknown as LiveGapTrendData;
+  const board = { cars: [{ name: "L. Norris", side: "ahead", gapS, position: 3, penalty: null }] } as unknown as ScreenStandings;
+  const field = readRaceField(packet, undefined, trend, board, [{ carId: "7", name: "L. Norris", lastLapS: null, bestLapS: null, number: null, gapS: null, incidents: 0, trackCuts: 0 }]);
+  expect(field.cars.filter(({ isPlayer }) => !isPlayer).map(({ id, name, position }) => ({ id, name, position }))).toEqual([{ id: "7", name: "L. Norris", position: 3 }]);
 });

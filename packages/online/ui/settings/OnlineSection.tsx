@@ -3,7 +3,6 @@ import { ExternalLink, LogIn, LogOut } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useOnlineHost } from "../hooks/raceiq-online";
 import { onlineErrorMessage } from "../messages";
-import { AccountData } from "./AccountData";
 import { DisplayNameForm } from "./DisplayNameForm";
 import { DriverIdentitySettings } from "./DriverIdentitySettings";
 import { PolicyLinks } from "./PolicyLinks";
@@ -136,7 +135,16 @@ function SharingCard({ choices }: { choices: SharingChoices }) {
   );
 }
 
-function AccountCard({ choices, onDeleted }: { choices: SharingChoices; onDeleted: () => void }) {
+function ManageAccountLink() {
+  const { m } = useOnlineHost();
+  return (
+    <a href={ACCOUNT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex h-9.5 items-center gap-1.5 rounded-full border border-app-border-input px-4.5 text-app-subtext font-medium text-app-text-secondary outline-none hover:text-app-text focus-visible:ring-2 focus-visible:ring-app-accent">
+      {m.online_manage_account()}<ExternalLink aria-hidden="true" className="size-4" />
+    </a>
+  );
+}
+
+function AccountCard({ choices }: { choices: SharingChoices }) {
   const { Avatar, AvatarFallback, AvatarImage, Button, SettingRow, getLocale, m } = useOnlineHost();
   const { online, state, pending } = choices;
   const [nameStep, setNameStep] = useState<"idle" | "editing" | "closed" | "saved">("idle");
@@ -162,26 +170,23 @@ function AccountCard({ choices, onDeleted }: { choices: SharingChoices; onDelete
           </>}>
             {identity && !editing && <Button variant="app-outline" className={PILL} autoFocus={nameStep === "closed"} disabled={nameDisabled} onClick={() => setNameStep("editing")}>{m.online_name_edit()}</Button>}
             <Button variant="app-outline" className={PILL} disabled={pending} onClick={() => void online.signOut()}><LogOut aria-hidden="true" />{m.online_sign_out()}</Button>
-            <a href={ACCOUNT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex h-9.5 items-center gap-1.5 rounded-full border border-app-border-input px-4.5 text-app-subtext font-medium text-app-text-secondary outline-none hover:text-app-text focus-visible:ring-2 focus-visible:ring-app-accent">
-              {m.online_manage_account()}<ExternalLink aria-hidden="true" className="size-4" />
-            </a>
+            <ManageAccountLink />
           </SettingRow>
         </div>
       </div>
       {editing && <DisplayNameForm online={online} identity={identity} displayName={displayName} disabled={nameDisabled} onClose={(saved) => setNameStep(saved ? "saved" : "closed")} />}
-      <AccountData choices={choices} onDeleted={onDeleted} />
     </SettingsCard>
   );
 }
 
-function BlockedAccountCard({ choices, onDeleted }: { choices: SharingChoices; onDeleted: () => void }) {
+function BlockedAccountCard({ choices }: { choices: SharingChoices }) {
   const { Button, SettingRow, m } = useOnlineHost();
   return (
-    <SettingsCard className="space-y-5">
+    <SettingsCard>
       <SettingRow id="online-account" label={m.online_account_title()} help={m.online_account_blocked()}>
         <Button variant="app-outline" className={PILL} disabled={choices.pending} onClick={() => void choices.online.signOut()}><LogOut aria-hidden="true" />{m.online_sign_out()}</Button>
+        <ManageAccountLink />
       </SettingRow>
-      <AccountData choices={choices} onDeleted={onDeleted} />
     </SettingsCard>
   );
 }
@@ -198,22 +203,19 @@ function SignOutNotice({ choices }: { choices: SharingChoices }) {
 }
 
 export function OnlineSection() {
-  const { m } = useOnlineHost();
   const choices = useSharingChoices();
   const { online, state, policy, pending } = choices;
-  const [deleted, setDeleted] = useState(false);
   if (online.accountHidden) return <SignOutNotice choices={choices} />;
   const connected = state?.connection.status === "connected";
   const blocked = state?.accountBlocked === true;
   return (
     <div className="space-y-3.5" aria-busy={pending}>
       <Notices choices={choices} connected={connected} />
-      {deleted && !connected && <Notice role="status">{m.online_delete_account_done()}</Notice>}
-      {connected && <SharingCard choices={choices} />}
-      {blocked && <BlockedAccountCard choices={choices} onDeleted={() => setDeleted(true)} />}
+      {connected && <AccountCard choices={choices} />}
+      {blocked && <BlockedAccountCard choices={choices} />}
       {!connected && !blocked && <SignInCard choices={choices} />}
+      {connected && <SharingCard choices={choices} />}
       <SharedLaps />
-      {connected && <AccountCard choices={choices} onDeleted={() => setDeleted(true)} />}
       <DriverIdentitySettings />
       {!connected && policy && <footer className="px-4.5 @min-[640px]/workspace:px-5.5"><PolicyLinks policy={policy} /></footer>}
     </div>

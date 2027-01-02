@@ -119,23 +119,38 @@ function startSaveLog(feature: string) {
 }
 
 /**
- * Saves after a pause without changes. Saves run one after another, and a failed one is not repeated until the driver changes something.
+ * Saves after a pause without changes, or at once when the settings close during the pause.
+ * Saves run one after another, and a failed one is not repeated until the driver changes something.
  * Returns the save for callers that do not wait for the pause.
  */
 function useAutoSave(ready: boolean, values: Record<string, unknown>, apiKey: string, save: () => Promise<void>) {
   const latestSave = useRef(save);
   latestSave.current = save;
   const lastSave = useRef(Promise.resolve());
+  const pending = useRef(false);
+  const mounted = useRef(false);
   const saveNext = useCallback(() => {
+    pending.current = false;
     lastSave.current = lastSave.current.then(() => latestSave.current());
     return lastSave.current;
   }, []);
   const edited = JSON.stringify([values, apiKey]);
   useEffect(() => {
+    pending.current = ready;
     if (!ready) return;
     const timeout = setTimeout(() => void saveNext(), 500);
     return () => clearTimeout(timeout);
   }, [ready, edited, saveNext]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // StrictMode mounts again in the same tick; only a real unmount is still unmounted afterwards.
+      queueMicrotask(() => {
+        if (!mounted.current && pending.current) void saveNext();
+      });
+    };
+  }, [saveNext]);
   return saveNext;
 }
 
@@ -178,19 +193,25 @@ export function useAnalysisSave(draft: ReturnType<typeof useAnalysisDraft>, { se
 }
 
 export function useChatSave(draft: ReturnType<typeof useChatDraft>, { settingsLoaded, models, qc, saveSettings, saveApiKey, localEndpoint }: ReasoningSaveContext) {
-  const { provider, model, reasoningLevel, subscriptionReasoningLevel, localReasoning, apiKey, baseline } = draft;
-  const current = { provider, model, thinkingBudget: geminiBudget(provider, draft.thinkingBudget), reasoningLevel, subscriptionReasoningLevel };
-  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(current, baseline), models, localEndpoint);
-  const save = useAutoSave(settingsLoaded && canSave, { ...current, localReasoning }, apiKey, async () => {
-    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: current.thinkingBudget };
+  const { current, apiKey, baseline } = draft;
+  const { localReasoning, ...plainFields } = current;
+  const { provider, model, thinkingBudget, reasoningLevel, subscriptionReasoningLevel } = plainFields;
+  const { reasoningChanged, canSave, restoreReasoning } = reasoningSave(draft, hasChanges(plainFields, baseline), models, localEndpoint);
+  const save = useAutoSave(settingsLoaded && canSave, current, apiKey, async () => {
+    const updates: Record<string, unknown> = { chatProvider: provider, chatModel: model, chatThinkingBudget: thinkingBudget };
     if (reasoningLevel !== baseline.reasoningLevel) updates.chatReasoningLevel = reasoningLevel;
     if (subscriptionReasoningLevel !== baseline.subscriptionReasoningLevel) updates.chatSubscriptionReasoningLevel = subscriptionReasoningLevel;
     if (reasoningChanged) updates.chatLocalReasoning = localReasoning;
+    const undoSubmit = draft.submit(current);
     const onSaved = () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
-      draft.setBaseline({ ...current, localReasoning });
+      draft.setBaseline(current);
     };
-    await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed: restoreReasoning, failureText: m.ai_save_chat_settings_failed });
+    const onFailed = (err: unknown) => {
+      undoSubmit();
+      restoreReasoning(err);
+    };
+    await saveFeature({ qc, saveSettings, saveApiKey }, draft, { updates, onSaved, onFailed, failureText: m.ai_save_chat_settings_failed });
   });
   return { canSave, save };
 }

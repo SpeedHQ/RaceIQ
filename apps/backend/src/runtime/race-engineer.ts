@@ -4,12 +4,14 @@ import { getLiveEngineerCalloutLanguage, loadSettings, subscribeSettingsSaved } 
 import { hasRadioListener, liveEngineerTtsEngine, type startRadio } from "./live-engineer";
 import { answerWithModel, engineerModelKey } from "./race-engineer-answer";
 import { RaceEngineerConversation } from "./race-engineer-conversation";
-import { createEngineerQueryPort } from "./race-engineer-queries";
+import { createEngineerRecord } from "./race-engineer-record";
+import { createEngineerQueryPort, engineerCurrentLap } from "./race-engineer-queries";
 import { radioWorker } from "./radio";
 import { standingsQuestionAsked } from "./screen-standings";
 
 export const raceEngineerConversation = new RaceEngineerConversation({
   port: createEngineerQueryPort(),
+  record: createEngineerRecord(() => lapDetector.session, () => engineerCurrentLap()),
   questionAsked: standingsQuestionAsked,
   answer: answerWithModel,
   modelKey: engineerModelKey,
@@ -28,7 +30,7 @@ export const raceEngineerConversation = new RaceEngineerConversation({
   },
   radio: {
     listening: hasRadioListener,
-    play: (id, wav) => radioWorker.playAnswer(id, wav),
+    play: (id, wav, fromMs) => radioWorker.playAnswer(id, wav, fromMs),
     stop: (id) => radioWorker.stopAnswer(id),
   },
   publish: (conversation) => wsManager.setEngineerConversation(conversation),

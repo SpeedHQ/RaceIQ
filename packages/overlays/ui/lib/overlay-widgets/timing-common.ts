@@ -37,15 +37,6 @@ function secondsFromUnit(unit: string | null | undefined, value: number): number
 
 const pad = (value: number, width: number) => String(value).padStart(width, "0");
 
-/** m:ss.mmm; undefined or non-positive input yields an em dash. */
-export function formatLapTime(seconds: number | undefined): string {
-  if (!isFiniteNumber(seconds) || seconds <= 0) return "—";
-  const totalMs = Math.round(seconds * 1000);
-  const minutes = Math.floor(totalMs / 60000);
-  const rest = totalMs - minutes * 60000;
-  return `${minutes}:${pad(Math.floor(rest / 1000), 2)}.${pad(rest % 1000, 3)}`;
-}
-
 /** Signed seconds with three decimals, e.g. +0.123 / -1.250 / 0.000. */
 export function formatSignedSeconds(seconds: number | undefined): string {
   if (!isFiniteNumber(seconds)) return "—";

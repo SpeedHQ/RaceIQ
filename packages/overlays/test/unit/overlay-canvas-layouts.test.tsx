@@ -60,13 +60,13 @@ describe("overlay canvas", () => {
   });
 
   test("widgets selected with Ctrl+click move and save together, and Esc clears the selection", async () => {
-    const [delta, fuel, relative] = [placement("delta", 40, 640, 400, 200), placement("fuel", 520, 640, 400, 200), placement("relative", 1000, 640, 400, 200)];
-    api.activate(GAME_A, "Layout A", layoutOf(delta, fuel, relative));
+    const [delta, fuel, pace] = [placement("delta", 40, 640, 400, 200), placement("fuel", 520, 640, 400, 200), placement("pace", 1000, 640, 400, 200)];
+    api.activate(GAME_A, "Layout A", layoutOf(delta, fuel, pace));
     api.host = { ...HOST_STOPPED, state: "running", editing: true };
     const { container, user } = openCanvas();
     await waitFor(() => screen.getByText(/^Editing Layout A for /));
     const handle = (title: string) => screen.getByRole("button", { name: `Move ${title}` });
-    const selected = () => ["Delta", "Fuel", "Relative"].filter((title) => handle(title).closest("[data-selected='true']"));
+    const selected = () => ["Delta", "Fuel", "Pace"].filter((title) => handle(title).closest("[data-selected='true']"));
     expect(selected()).toEqual([]);
 
     fireEvent.pointerDown(handle("Delta"), { button: 0, ctrlKey: true });
@@ -78,7 +78,7 @@ describe("overlay canvas", () => {
     await user.click(screen.getByRole("button", { name: "Save layout" }));
     await waitFor(() => expect(api.sent("PUT", "/api/overlays/presets/")).toHaveLength(1));
     expect(api.sent("PUT", "/api/overlays/presets/")[0]!.body).toMatchObject({
-      layout: { placements: [{ ...delta, x: 41, y: 639 }, { ...fuel, x: 521, y: 639 }, relative] },
+      layout: { placements: [{ ...delta, x: 41, y: 639 }, { ...fuel, x: 521, y: 639 }, pace] },
     });
 
     expect(selected()).toEqual(["Delta", "Fuel"]);

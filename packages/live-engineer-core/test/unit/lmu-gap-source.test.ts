@@ -86,6 +86,29 @@ describe("LMU native gap trend", () => {
     expect(result?.ahead?.gapS).toBeCloseTo(2.6, 3);
   });
 
+  test.each([
+    { sent: "Kevin Estre", spoken: "Kevin Estre" }, { sent: "Player", spoken: undefined }, { sent: "", spoken: undefined },
+  ])("a gap call names a rival sent as '$sent' as $spoken", ({ sent, spoken }) => {
+    const tracker = new GapTrendTracker();
+    const detector = new RaceEventDetector({ allowUnsupportedGame: true });
+    const payloads: unknown[] = [];
+    for (let seconds = 1; seconds <= 60; seconds += 0.5) {
+      const base = lmuTrafficFrame("race", seconds);
+      const gapS = 4 - 0.03 * seconds;
+      const changed = new Map<string, unknown>([
+        ["motion.competitor.speed", [40, 40]], ["race.competitor.in-pits", [false, false]], ["race.competitor.driver-name", ["Me", sent]],
+        ["timing.gap.car-ahead", -gapS], ["timing.competitor.estimated-time", [30, 30 + gapS]],
+      ]);
+      const kept = base.values.filter(({ semanticId }) => !changed.has(semanticId));
+      const values = [...kept, ...[...changed].map(([id, value]) => resolved(id, value))];
+      const input = { ...base, ids: values.map(({ semanticId }) => semanticId), values };
+      const { events } = detector.detect(input, { gapTrend: tracker.feed(input, seconds * 1000) });
+      payloads.push(...events.filter(({ eventKey }) => eventKey === "gap-ahead-closing").map(({ payload }) => payload.driverName));
+    }
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toBe(spoken);
+  });
+
   describe("opponent track cuts", () => {
     interface Step { lateral: number | null; speed?: number; pits?: boolean }
     const drive = (steps: readonly Step[], stepMs = 500): LiveGapTrendData | null => {
@@ -168,10 +191,10 @@ describe("LMU native gap trend", () => {
       const detector = new RaceEventDetector({ allowUnsupportedGame: true });
       const firstFrame = lmuTrafficFrame(sessionType, 1);
       const firstGap = tracker.feed(firstFrame, 1000);
-      detector.detect(firstFrame, undefined, firstGap);
+      detector.detect(firstFrame, { gapTrend: firstGap });
       const secondFrame = lmuTrafficFrame(sessionType, 40);
       const secondGap = tracker.feed(secondFrame, 40000);
-      const batch = detector.detect(secondFrame, undefined, secondGap);
+      const batch = detector.detect(secondFrame, { gapTrend: secondGap });
       expect(batch.events.some((event) => event.family === "Timings" && event.eventKey === "hazard-stopped-ahead"), sessionType).toBe(true);
     }
   });

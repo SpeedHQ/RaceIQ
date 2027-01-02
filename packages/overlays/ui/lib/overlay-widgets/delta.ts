@@ -11,10 +11,7 @@ export type DeltaProjection =
     /** Server reference-lap delta; negative = ahead. Undefined when the reference is not valid (same gate as `deltaToBestS`). */
     deltaS: number | undefined;
     estimatedLapS: number | undefined;
-    bestLapS: number | undefined;
     currentLapS: number | undefined;
-    /** Reference lap kind: best clean lap, or the previous lap until a clean lap exists. */
-    reference: "best" | "last";
     /** -1..1, 0 at centre; slower (positive delta) is positive. */
     barFraction: number;
     tone: "ahead" | "behind" | "even" | "none";
@@ -30,7 +27,6 @@ export function projectDelta(schema: LiveTelemetrySchemaMessageV1, frame: LiveTe
   if (!sectors) return { state: "waiting" };
   const estimated = sectors.estimatedLap;
   const best = sectors.bestLapTime;
-  const reference = sectors.deltaReference ?? "best";
   const referenceValid = isFiniteNumber(estimated) && estimated > 0 && isFiniteNumber(best) && best > 0 && isFiniteNumber(sectors.deltaToBest);
   const deltaS = referenceValid ? sectors.deltaToBest : undefined;
   const current = readSemantic(schema, frame, "timing.current-lap");
@@ -38,9 +34,7 @@ export function projectDelta(schema: LiveTelemetrySchemaMessageV1, frame: LiveTe
     state: "live",
     deltaS,
     estimatedLapS: referenceValid ? estimated : undefined,
-    bestLapS: isFiniteNumber(best) && best > 0 ? best : undefined,
     currentLapS: isFiniteNumber(current) && current >= 0 ? current : undefined,
-    reference,
     barFraction: deltaBarFraction(deltaS),
     tone: deltaS === undefined ? "none" : Math.round(deltaS * 1000) === 0 ? "even" : deltaS < 0 ? "ahead" : "behind",
   };

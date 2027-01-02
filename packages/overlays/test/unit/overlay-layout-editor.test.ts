@@ -53,7 +53,7 @@ describe("overlay layout editing", () => {
   test("update clamps to contract bounds and keeps previous value for NaN", () => {
     const layout = addPlacement(empty, "delta", "a");
     const next = updatePlacement(layout, "a", { width: 99999, height: 1, opacity: 5, x: 12.6 });
-    expect(next.placements[0]).toMatchObject({ width: 3840, height: 40, opacity: 1, x: 13 });
+    expect(next.placements[0]).toMatchObject({ width: 3840, height: 24, opacity: 1, x: 13 });
     expect(updatePlacement(layout, "a", { opacity: 0 }).placements[0]!.opacity).toBe(0.2);
     expect(clampPlacementField("width", Number.NaN, 420)).toBe(420);
   });
@@ -82,12 +82,12 @@ describe("setPlacementMapZoom", () => {
   const layout: OverlayLayoutV1 = {
     version: 1,
     unit: "metric",
-    placements: [{ ...base, id: "map", widget: "trackmap" }, { ...base, id: "rel", widget: "relative" }],
+    placements: [{ ...base, id: "map", widget: "trackmap" }, { ...base, id: "pace", widget: "pace" }],
   };
 
   test("sets zoom on the track map only", () => {
     expect(setPlacementMapZoom(layout, "map", "proximity").placements[0]?.mapZoom).toBe("proximity");
-    expect(setPlacementMapZoom(layout, "rel", "proximity")).toEqual(layout);
+    expect(setPlacementMapZoom(layout, "pace", "proximity")).toEqual(layout);
   });
 
   test("zoom and audible countdown changes count as unsaved", () => {

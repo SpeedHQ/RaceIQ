@@ -61,7 +61,7 @@ export function replayMoment(name: string): MomentCallout[] {
     const gapFrame = radarFrame ?? semanticFrame;
     const timeMs = semanticFrameTimeMs(gapFrame);
     const nearby = radar.feed(gapFrame, timeMs, undefined, isProximityMuted(packet));
-    engine.consume(detector.detect(semanticFrame, undefined, gapTrends.feed(gapFrame, timeMs), nearby?.radar, nearby?.spotter));
+    engine.consume(detector.detect(semanticFrame, { gapTrend: gapTrends.feed(gapFrame, timeMs), radar: nearby?.radar, spotter: nearby?.spotter }));
   }
   return callouts;
 }

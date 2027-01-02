@@ -33,7 +33,7 @@ import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-comp
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { AnalyseQuerySchema, ChatBodySchema, CompareParamsSchema } from "./support";
 import { deleteThreadGenerations, requestedThreadId } from "../chat-threads";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
 import { toClientAiError, unsupportedOperationMessage } from "@raceiq/assistant/ai/provider-error";
@@ -253,10 +253,11 @@ export const comparisonRoutes = new Hono()
     );
 
     const systemPrompt = `${comparisonPrompt}\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
-    const chatProvider = settings.chatProvider;
-    if (!chatProvider) {
-      return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+    const selection = chatSelection(settings);
+    if ("error" in selection) {
+      return c.json({ error: selection.error }, 400);
     }
+    const chatProvider = selection.provider;
 
     const chatModelLabel = settings.chatModel
       || (defaultModelFor(chatProvider));

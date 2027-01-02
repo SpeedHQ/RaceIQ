@@ -63,7 +63,7 @@ function replay(
     const result = radar.feed(frame, timeMs);
     if (result.radar) radarFrames.push({ packet, left: result.radar.left, right: result.radar.right, state: result.radar.state, cars: result.radar.cars.map((car) => car.id) });
     if (!semanticFrame) return;
-    const batch = detector.detect(semanticFrame, undefined, trend, result.radar, result.spotter);
+    const batch = detector.detect(semanticFrame, { gapTrend: trend, radar: result.radar, spotter: result.spotter });
     for (const event of batch.events) events.push({ frame: index, key: event.eventKey, payload: { ...event.payload } });
     const decision = policy.evaluate(batch, () => 0);
     for (const { event } of decision.submissions) spoken.push({ frame: index, key: event.eventKey, payload: { ...event.payload } });

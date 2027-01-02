@@ -102,6 +102,7 @@ const AppSettingsSchema = z.object({
   raceEngineerModel: z.string().default(""),
   raceEngineerTalkKey: z.string().default(""),
   raceEngineerWakeWord: z.boolean().default(false),
+  raceEngineerVoice: z.enum(["on", "off"]).nullable().default(null),
   screenStandings: ScreenStandingsSettingsSchema.default(DEFAULT_SCREEN_STANDINGS_SETTINGS),
   localEndpoint: z.string().default("http://localhost:1234/v1"),
   wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),

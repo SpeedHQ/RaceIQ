@@ -6,6 +6,10 @@ import {
   LMU_SCORING_VEHICLE,
   LMU_SCORING_VEHICLE_SIZE,
   LMU_SCORING_VEHICLES_OFFSET,
+  LMU_TELEMETRY,
+  LMU_TELEMETRY_HEADER_OFFSET,
+  LMU_TELEMETRY_INFO_OFFSET,
+  LMU_TELEMETRY_INFO_SIZE,
 } from "./layout";
 import { TELEMETRY_CATALOG_HASH, TELEMETRY_CATALOG_VERSION } from "@raceiq/shared/telemetry/catalog/data";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
@@ -32,6 +36,19 @@ const localVelocityMagnitude = (velocity: readonly number[]) => velocity.every(N
 const DERIVATIONS: Record<string, { id: string; version: string; codeHash: string }> = {};
 for (const [id, fn] of Object.entries({ completedLapsPlusOne, nativeClassPlace, distanceFraction, byteFraction, localVelocityMagnitude, yawFromOrientationMatrix: lmuYawFromOrientationMatrix })) {
   DERIVATIONS[`lmu-${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`] = { id, version: "1", codeHash: createHash("sha256").update(fn.toString()).digest("hex") };
+}
+
+/** Virtual energy per vehicle ID. Cars without virtual energy report 0, so they are left out. */
+function virtualEnergyByVehicle(memory: Buffer): Map<number, number> {
+  const energies = new Map<number, number>();
+  if (memory.length < LMU_TELEMETRY_INFO_OFFSET + LMU_MAX_VEHICLES * LMU_TELEMETRY_INFO_SIZE) return energies;
+  const count = Math.min(memory.readUInt8(LMU_TELEMETRY_HEADER_OFFSET), LMU_MAX_VEHICLES);
+  for (let index = 0; index < count; index++) {
+    const offset = LMU_TELEMETRY_INFO_OFFSET + index * LMU_TELEMETRY_INFO_SIZE;
+    const energy = memory.readFloatLE(offset + LMU_TELEMETRY.virtualEnergy);
+    if (energy > 0 && energy <= 1) energies.set(memory.readInt32LE(offset + LMU_TELEMETRY.id), energy);
+  }
+  return energies;
 }
 
 function text(memory: Buffer, offset: number, length: number): string {
@@ -149,6 +166,7 @@ export class LmuOpponentIdentityTracker {
       } else if (!this.incarnations.has(id)) this.incarnations.set(id, 0);
     }
     this.previous = current;
+    const energies = virtualEnergyByVehicle(memory);
     const competitors = rows.map(({ id, identity, offset, isPlayer, place }) => {
       const channels: Record<string, Channel> = {};
       const addNumber = (key: string, fieldOffset: number, unit: string) => {
@@ -189,6 +207,8 @@ export class LmuOpponentIdentityTracker {
       const fraction = distanceFraction(lapDistance, trackLength);
       channels["race.competitor.lap-fraction"] = value("race.competitor.lap-fraction", fraction, "fraction", observedAt, sourceSequence, { derived: true, derivationId: "lmu-distance-fraction" });
       channels["fuel.competitor.ambiguous-fuel-fraction"] = value("fuel.competitor.ambiguous-fuel-fraction", byteFraction(memory.readUInt8(offset + LMU_SCORING_VEHICLE.fuelFraction)), "fraction", observedAt, sourceSequence, { derived: true, derivationId: "lmu-byte-fraction", limitations: [LIMITATION, "Native scoring field denotes fuel or battery; resource type cannot be identified."] });
+      const energy = energies.get(id) ?? null;
+      channels["fuel.competitor.virtual-energy"] = value("fuel.competitor.virtual-energy", energy, "fraction", observedAt, sourceSequence, energy === null ? { state: "missing" } : {});
       const vector = (key: string, start: number) => [0, 1, 2].forEach((axis) => {
         const axisKey = `${key}.${"xyz"[axis]}`;
         const n = memory.readDoubleLE(offset + start + axis * 8);

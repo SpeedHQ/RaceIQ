@@ -36,7 +36,7 @@ export interface RadioStation {
    * Plays one finished WAV of an answer to a question. Callouts always win: one that starts now cuts it without a
    * status, and an answer sent while one plays is ignored. `onCalloutChange` tells the sender to send it again.
    */
-  playAnswer(id: string, wav: ArrayBuffer): void;
+  playAnswer(id: string, wav: ArrayBuffer, fromMs?: number): void;
   stopAnswer(id: string): void;
   playBeep(pan: number, volume: number): void;
   applySettings(settings: RadioStationSettings): void;

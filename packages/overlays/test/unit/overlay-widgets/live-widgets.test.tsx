@@ -107,9 +107,9 @@ describe("segments", () => {
     expect(cards.map((card) => [card.dataset.offset, card.dataset.tone, card.getAttribute("aria-current")])).toEqual([
       ["-3", "faster", null], ["-2", "slower", null], ["-1", "none", null], ["0", "none", "step"],
     ]);
-    expect(cards[0]!.textContent).toBe("Turn 110.00 s−0.20 sLast 10.20 s");
+    expect(cards[0]!.textContent).toBe("Turn 1−0.20 s");
     expect(cards[1]!.textContent).toContain("+0.30 s");
-    expect(cards[2]!.textContent).toContain("9.00 s–");
+    expect(cards[2]!.textContent).toMatch(/–$/);
   });
 
   test("a game or track without segments shows no cards", () => {
@@ -143,22 +143,28 @@ describe("pit and race cards", () => {
     const pitWindow = openWidget("pitwindow");
     const race = openWidget("race");
     receiveSample({ pit });
-    expect(within(pitWindow.container).getByTestId("pit-countdown-panel").textContent).toMatch(/Pit Window|Race status/i);
+    expect(within(pitWindow.container).getByTestId("pit-call")).toBeTruthy();
     await waitFor(() => expect(race.text()).toMatch(/Position\s*P\d+/));
     expect(race.text()).toMatch(/Lap\s*\d+/);
+  });
+
+  test("the pit window shows the laps to the stop without a header", () => {
+    const { container, text } = openWidget("pitwindow");
+    receiveSample({ pit: { ...pit, pitRequired: true, pitInLaps: 6.2, limitedBy: "tires" } });
+    expect(within(container).queryByRole("heading")).toBeNull();
+    expect(within(container).getByTestId("pit-call").dataset.phase).not.toBe("unknown");
+    expect(text()).toMatch(/\d/);
   });
 });
 
 test("timing widgets show the values, trends and flags the game sends", () => {
   const { frame } = getSampleOverlayTelemetry();
-  const opened = (["relative", "session", "flags", "delta", "sectors"] as const).map(openWidget);
+  const opened = (["session", "flags", "delta", "sectors"] as const).map(openWidget);
   receiveSample(frame!.context);
-  const [relative, session, flags, delta, sectors] = opened.map(({ text }) => text());
-  expect(relative).toMatch(/B\. Racer-0\.842s.*D\. Pace\+1\.517s/);
-  expect(screen.getAllByLabelText(/^Gaining \d+\.\d s\/lap$/)).toHaveLength(2);
+  const [session, flags, delta, sectors] = opened.map(({ text }) => text());
   expect(session).toContain("Lap5 / 12");
   expect(flags).toContain("Yellow flag");
-  expect(delta).toBe("Best lap1:32.341+0.345");
+  expect(delta).toBe("+0.345");
   expect(sectors).toMatch(/S1.*S2.*S3.*Best 1:32\.341/);
 });
 
@@ -166,7 +172,7 @@ test("a widget whose frames stop says the telemetry is stale instead of its last
   const now = performance.now.bind(performance);
   const clock = spyOn(performance, "now");
   try {
-    const { text } = openWidget("relative");
+    const { text } = openWidget("flags");
     receive({});
     expect(text()).toBe(UNSUPPORTED);
     clock.mockImplementation(() => now() + 3_000);

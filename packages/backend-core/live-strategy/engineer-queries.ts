@@ -4,24 +4,26 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
 import {
   ENGINEER_HISTORY_MAX_ROWS,
-  type EngineerBrief, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
+  type EngineerBrief, type EngineerRival, type EngineerRivals, type EngineerFuelStrategy, type EngineerGap, type EngineerPace, type EngineerPenalty, type EngineerRaceStatus, type EngineerSectionComparison, type EngineerSectionTime,
   type EngineerSessionHistory, type EngineerToolArgs, type EngineerToolData, type EngineerToolName, type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
 import { raceLap, raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
-import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import { isDrivenPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { ScreenPenalty } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveEngineerSession } from "../telemetry/live-pipeline";
 import type { LiveLapSnapshots } from "../telemetry/pipeline-ports";
 import type { AllTimeBestLap } from "./engineer-all-time-best";
 import { readSessionData } from "./engineer-session-data";
-import { isOnlyOnTrack, isRaceNeighbour, readRaceField, resolveCar, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
+import { isOnlyOnTrack, isRaceNeighbour, readRaceField, relationOf, resolveCar, signedGapS, type CarRelation, type RaceCar, type RaceField } from "./gap-lap-history";
 import { matchLiveMarker, type MarkerReferenceLap } from "./input-markers";
 import type { RecordingStart } from "./race-lap-history";
 import type { RivalLap } from "./rival-section-history";
 import { sectionTimesFromTrace, type LapSection, type LapSectionTimes, type SectionLoss } from "./segment-lap-history";
 
 const MAX_FRAME_AGE_MS = 5_000;
+export const TRACK_LIMITS_NOTE = "Some of these laps were invalid for track limits.";
 const RECENT_LAPS = 5;
 const BIGGEST_LOSSES = 3;
 const LAP_TIME_TOLERANCE_S = 0.1;
@@ -51,11 +53,16 @@ export interface EngineerLapInfo {
   trackId: string;
   trackLengthM: number;
   currentLap: { lap: number; timeS: number; valid: boolean };
+  /** Saved lap number minus the lap number the driver sees. */
+  lapNumberOffset: number;
   recordingStart: RecordingStart | null;
+  /** For planning stops; null while the game has not reported it. */
+  totalLaps: number | null;
+  fuelCapacity: number | null;
   snapshots: LiveLapSnapshots;
 }
 
-export type EngineerLiveTool = Exclude<EngineerToolName, "get_car_dynamics" | "get_lap_trace">;
+export type EngineerLiveTool = Exclude<EngineerToolName, "get_car_dynamics" | "get_lap_trace" | "get_lap_records">;
 
 interface LiveView {
   live: LiveEngineerSession;
@@ -69,7 +76,7 @@ const positive = (value: number | null | undefined): number | null => value != n
 function viewOf(live: LiveEngineerSession | null): LiveView | null {
   const latest = live?.history.latest;
   if (!live || !latest || Date.now() - live.packetReceivedAtMs > MAX_FRAME_AGE_MS) return null;
-  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues, latest.gapTrend, latest.standings) };
+  return { live, packet: latest.packet, field: readRaceField(latest.packet, latest.nativeValues, latest.gapTrend, latest.standings, latest.trackedCars?.()) };
 }
 
 function sessionKeyOf({ session: { gameId, sessionId, carId, trackId } }: LiveEngineerSession): string {
@@ -158,40 +165,72 @@ function boardGapOf(field: RaceField, car: RaceCar, relation: CarRelation, gapS:
 
 const planFor = ({ session }: LiveEngineerSession, plan: EngineerPlan | null): EngineerPlan | null => plan?.sessionId === session.sessionId ? plan : null;
 
-function gapTo({ live, packet, field }: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
+function fasterBestLapOf(playerS: number | null, rivalS: number | null): EngineerGap["fasterBestLap"] {
+  if (playerS === null || rivalS === null || playerS === rivalS) return null;
+  return playerS < rivalS ? "player" : "rival";
+}
+
+/** Estimated from the time left in a timed race. */
+function totalLapsOf({ live, packet }: LiveView): number | null {
   const remaining = live.pit?.raceLapsRemaining ?? null;
-  const totalLaps = raceTotalLaps(packet) ?? (remaining === null ? null : raceLap(packet) + remaining - 1);
-  const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps, plan: planFor(live, plan) });
-  const { id, name, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
+  return raceTotalLaps(packet) ?? (remaining === null ? null : raceLap(packet) + remaining - 1);
+}
+
+function gapTo(view: LiveView, car: RaceCar, relation: CarRelation, plan: EngineerPlan | null): { gap: EngineerGap; limitations: string[] } {
+  const { live, field } = view;
+  const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps: totalLapsOf(view), plan: planFor(live, plan) });
+  const { id, name, number, trackGapS, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
   return {
-    gap: { carId: id, name, position, classPosition, relation, gapS, bestLapDeltaS, catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, ...boardGapOf(field, car, relation, gapS) },
+    gap: { carId: id, name, number, position, classPosition, relation, gapS, onTrackGapS: trackGapS === null ? null : Math.abs(trackGapS), ...incidentsOf(view, car), bestLapDeltaS, fasterBestLap: fasterBestLapOf(field.player?.bestLapS ?? null, bestLapS), catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, virtualEnergyPct: energyPctOf(car), ...boardGapOf(field, car, relation, gapS) },
     limitations,
   };
 }
+
+/** A followed car whose gap is not known yet. */
+const isOutOfSight = ({ onTrack }: RaceField, { id, board, trackGapS }: RaceCar): boolean => onTrack !== null && board === null && trackGapS === null && id !== onTrack.ahead?.id && id !== onTrack.behind?.id;
 
 function gaps(view: LiveView, { target }: EngineerToolArgs["get_gaps"], { lastDiscussedCarId, plan }: EngineerQueryContext): EngineerToolResult<EngineerGap> {
   const found = resolveCar(view.field, target, lastDiscussedCarId);
   if (found.status !== "ok") return found;
   const { gap, limitations } = gapTo(view, found.car, found.relation, plan);
+  if (view.packet.gameId === "ac-evo" && found.car.lastLapS === null) limitations.push("No lap time yet: RaceIQ times this car itself, and it has not driven a full lap since.");
+  if (isOutOfSight(view.field, found.car)) limitations.push("This car is not next to the player and not on the standings, so its place, its gap and whether it is ahead are not known yet.");
   return { status: "ok", asOfLap: view.packet.LapNumber, limitations, data: gap };
 }
 
+/** Laps from before a restart have numbers that the driver no longer sees. */
+export const isCurrentRunLap = (lapNumber: number, offset: number): boolean => offset <= 0 || lapNumber > offset;
+
+/** Saved laps keep counting after a restart; the game starts again. */
+export const toGameLap = (savedLap: number, offset: number): number => savedLap - offset;
+
+const fastestOf = (laps: readonly LapMeta[]): number | null => laps.length > 0 ? Math.min(...laps.map(({ lapTime }) => lapTime)) : null;
+
+function paceLimits(driven: readonly LapMeta[]): string[] {
+  if (driven.length === 0) return ["No full lap at race pace has been recorded yet, so there is no average."];
+  return driven.some(({ isValid }) => !isValid) ? [TRACK_LIMITS_NOTE] : [];
+}
+
+const sectorTimesOf = (sectors: LiveEngineerSession["sectors"]): EngineerPace["sectors"] => Array.from({ length: sectors?.sectorCount ?? 0 }, (_, index) => ({
+  sector: index + 1, lastS: positive(sectors!.lastTimes[index]), bestS: positive(sectors!.bestTimes[index]),
+}));
+
 function pace({ live, packet }: LiveView): EngineerToolResult<EngineerPace> {
   const timed = live.laps.filter(({ lapTime }) => lapTime > 0);
-  const clean = timed.filter(({ isValid, classification }) => isValid && isPaceLap(classification)).map(({ lapTime }) => lapTime);
-  const bestLapS = positive(packet.BestLap) ?? (clean.length > 0 ? Math.min(...clean) : null);
+  const driven = timed.filter(isDrivenPaceLap);
+  const bestLapS = positive(packet.BestLap) ?? fastestOf(timed.filter(({ isValid }) => isValid));
   if (timed.length === 0 && bestLapS === null) return unavailable("No lap has been completed yet.");
-  const { sectors } = live;
+  const offset = live.lapNumberOffset ?? 0;
+  const shown = timed.filter(({ lapNumber }) => isCurrentRunLap(lapNumber, offset)).slice(-RECENT_LAPS);
+  const fastest = [bestLapS, fastestOf(driven)].filter((timeS) => timeS !== null);
   return {
-    status: "ok", asOfLap: packet.LapNumber,
-    limitations: clean.length === 0 ? ["No valid lap at race pace has been recorded yet, so there is no average."] : [],
+    status: "ok", asOfLap: packet.LapNumber, limitations: paceLimits(driven),
     data: {
-      recentLaps: timed.slice(-RECENT_LAPS).map(({ lapNumber, lapTime, isValid }) => ({ lap: lapNumber, timeS: lapTime, valid: isValid })),
+      recentLaps: shown.map(({ lapNumber, lapTime, isValid }) => ({ lap: toGameLap(lapNumber, offset), timeS: lapTime, valid: isValid })),
       bestLapS,
-      averageLapS: cleanLapAverageFromLaps(clean),
-      sectors: Array.from({ length: sectors?.sectorCount ?? 0 }, (_, index) => ({
-        sector: index + 1, lastS: positive(sectors!.lastTimes[index]), bestS: positive(sectors!.bestTimes[index]),
-      })),
+      fastestLapS: fastest.length > 0 ? Math.min(...fastest) : null,
+      averageLapS: cleanLapAverageFromLaps(driven.map(({ lapTime }) => lapTime)),
+      sectors: sectorTimesOf(live.sectors),
     },
   };
 }
@@ -269,7 +308,7 @@ function sectionTimes(
   const compared = referenceLap(live, kind, allTimeBest);
   if (compared.status !== "ok") return compared;
   const { reference } = compared;
-  if (sections.laps.length < 2 || !reference) return unavailable("Fewer than two valid laps have section times.");
+  if (sections.laps.length < 2 || !reference) return unavailable("Fewer than two full laps have section times.");
   if (section) {
     const loss = sections.lossIn(section, reference.times);
     if (!loss) return unavailable(`${section.label} was not timed in enough laps to compare.`);
@@ -321,7 +360,7 @@ function compareSection(view: LiveView, { target, section: wanted, lap: kind }: 
   const rival = rivals.lap(car.id, kind);
   if (!rival) return unavailable("No complete lap of that car has been timed yet.");
   const player = kind === "best" ? sections.sessionBest : sections.laps.at(-1);
-  if (!player) return unavailable("No valid lap of the player has been timed yet.");
+  if (!player) return unavailable("No full lap of the player has been timed yet.");
   const kmh = (speedMps: number | null | undefined): number | null => speedMps == null ? null : speedMps * KMH_PER_MPS;
   const rows = chosen.compared.flatMap(({ label, index }) => {
     const playerS = player.segmentTimes[index] ?? null;
@@ -338,7 +377,20 @@ function compareSection(view: LiveView, { target, section: wanted, lap: kind }: 
   };
 }
 
-function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
+/** The fuel balance at the finish, in the unit of `fuel`. */
+function fuelAtFinish({ live, field }: LiveView, fuel: number | null, scale: number) {
+  const { raceLapsRemaining = null, raceLapsRemainingSource, fuelToFinish: needed = null } = live.pit ?? {};
+  const limitations: string[] = [];
+  if (raceLapsRemaining === null) limitations.push("The laps to the finish are not known yet: a timed race needs one clean lap first.");
+  else if (raceLapsRemainingSource === "time") limitations.push("The laps to the finish are an estimate from the time left and your lap times.");
+  if (field.isRace === false) limitations.push("The game reports that this is not a race, so the finish is the end of this session.");
+  const fuelToFinish = needed === null ? null : needed * scale;
+  const spareFuel = fuel === null || fuelToFinish === null ? null : fuel - fuelToFinish;
+  return { limitations, finish: { lapsToFinish: raceLapsRemaining, fuelToFinish, spareFuel, enoughFuelToFinish: spareFuel === null ? null : spareFuel >= 0 } };
+}
+
+function fuelStrategy(view: LiveView, _args: unknown, context: EngineerQueryContext): EngineerToolResult<EngineerFuelStrategy> {
+  const { live, packet } = view;
   const plan = planFor(live, context.plan);
   // Games that report a share of the tank store it as 0..1.
   const isShare = getServerGame(packet.gameId).telemetry.fuel.packetUnit === "fraction";
@@ -347,14 +399,50 @@ function fuelStrategy({ live, packet }: LiveView, _args: unknown, context: Engin
   const limitations = perLap === null ? ["Fuel use per lap is not known yet."] : [];
   if (!plan) limitations.push("No race plan is active.");
   else if (plan.nextStopLap === null) limitations.push("The race plan has no stop left.");
+  const fuel = Number.isFinite(packet.Fuel) ? packet.Fuel * scale : null;
+  const { finish, limitations: finishLimitations } = fuelAtFinish(view, fuel, scale);
   return {
-    status: "ok", asOfLap: packet.LapNumber, limitations,
+    status: "ok", asOfLap: packet.LapNumber, limitations: [...limitations, ...finishLimitations],
     data: {
-      fuel: Number.isFinite(packet.Fuel) ? packet.Fuel * scale : null,
+      fuel,
       fuelUnit: isShare ? "%" : "L",
       fuelPerLap: perLap === null ? null : perLap * scale,
       lapsOfFuelLeft: perLap === null ? null : live.pit?.fuelLapsRemaining ?? null,
       nextStopLap: plan?.nextStopLap ?? null,
+      timeLeftS: raceTimeLeftSeconds(packet),
+      ...finish,
+    },
+  };
+}
+
+const MAX_RIVALS = 40;
+
+const energyPctOf = ({ virtualEnergyFraction }: RaceCar) => virtualEnergyFraction === null ? null : Math.round(virtualEnergyFraction * 100);
+
+function incidentsOf({ live }: LiveView, { id, incidents, trackCuts }: RaceCar): Pick<EngineerRival, "incidents" | "trackCuts"> {
+  const risky = live.history.latest?.gapTrend?.riskyCars.find(({ carId }) => carId === id);
+  return { incidents: incidents ?? risky?.incidentCount ?? null, trackCuts: trackCuts ?? risky?.trackCutCount ?? null };
+}
+
+function rivals(view: LiveView): EngineerToolResult<EngineerRivals> {
+  const { field, packet } = view;
+  const { player } = field;
+  if (!player) return unavailable("The game does not report the other cars.");
+  const listed = field.cars.filter(({ isPlayer }) => !isPlayer).map((entry) => {
+    const raceGapS = entry.trackGapS === null && field.isRace !== false ? signedGapS(field, entry) : null;
+    return { entry, gapS: entry.trackGapS ?? raceGapS, places: Math.abs((entry.position ?? Infinity) - (player.position ?? 0)) };
+  }).sort((a, b) => Math.abs(a.gapS ?? Infinity) - Math.abs(b.gapS ?? Infinity) || a.places - b.places || 0);
+  if (listed.length === 0) return unavailable("No other car is in the session.");
+  const limitations = packet.gameId === "ac-evo"
+    ? ["RaceIQ follows these cars itself. Gaps are on track, so a car may be laps ahead or behind. A null lap time means no full lap of that car is timed yet."]
+    : ["Null incidents or track cuts: none worth a warning, or the game does not report them.", ...(field.isRace === false ? ["Gaps are on track, because this is not a race."] : [])];
+  return {
+    status: "ok", asOfLap: packet.LapNumber, limitations,
+    data: {
+      cars: listed.slice(0, MAX_RIVALS).map(({ entry, gapS }) => ({
+        number: entry.number, name: entry.name, position: entry.position, relation: relationOf(player, entry), gapS: gapS === null ? null : Math.abs(gapS),
+        lastLapS: entry.lastLapS, bestLapS: entry.bestLapS, inPit: entry.inPit, virtualEnergyPct: energyPctOf(entry), ...incidentsOf(view, entry),
+      })),
     },
   };
 }
@@ -414,6 +502,7 @@ const HANDLERS: { [Name in EngineerLiveTool]: (view: LiveView, args: EngineerToo
   get_section_time: sectionTimes,
   compare_section: compareSection,
   get_fuel_strategy: fuelStrategy,
+  get_rivals: rivals,
   get_session_data: ({ live }, args, { lastDiscussedCarId }) => readSessionData({ packet: live.history.latest!.packet, nativeValues: live.history.latest!.readAllNativeValues(), gapTrend: live.history.latest!.gapTrend, standings: live.history.latest!.standings }, args, lastDiscussedCarId),
   get_session_history: sessionHistory,
 };
@@ -433,8 +522,11 @@ export function readEngineerBrief(live: LiveEngineerSession | null, plan: Engine
     const found = resolveCar(view.field, target);
     return found.status === "ok" ? gapTo(view, found.car, found.relation, plan).gap : null;
   };
+  const own = pace(view);
+  const last = own.status === "ok" ? own.data.recentLaps.at(-1) : undefined;
   return {
-    sessionKey: sessionKeyOf(view.live), status: statusOf(view), ahead: neighbour("next"), behind: neighbour("behind"),
+    sessionKey: sessionKeyOf(view.live), lapNumberOffset: view.live.lapNumberOffset ?? 0, status: statusOf(view),
+    pace: own.status === "ok" && last ? { lastLapS: last.timeS, lastLapValid: last.valid, bestValidLapS: own.data.bestLapS, fastestLapS: own.data.fastestLapS } : null, ahead: neighbour("next"), behind: neighbour("behind"),
     sections: view.live.history.sections.sections.map(({ label }) => label),
   };
 }
@@ -447,7 +539,10 @@ export function readEngineerLapInfo(live: LiveEngineerSession | null): EngineerL
     sessionKey: sessionKeyOf(view.live), sessionId, gameId, carId, trackId,
     trackLengthM: history.reference.getTrackLength(),
     currentLap: { lap: view.packet.LapNumber, timeS: view.packet.CurrentLap, valid: lapIsValid },
+    lapNumberOffset: view.live.lapNumberOffset ?? 0,
     recordingStart: history.race.recordingStart,
+    totalLaps: totalLapsOf(view),
+    fuelCapacity: positive(view.packet.FuelCapacity),
     snapshots: lapSnapshots,
   };
 }

@@ -12,11 +12,11 @@ test("an answer plays to its end without counting as a callout", async () => {
   expect(time.pendingTimers).toBe(0);
 });
 
-test("a callout cuts the answer at once, and an answer sent during it is ignored", async () => {
+test("an urgent callout cuts the answer at once, and an answer sent during it is ignored", async () => {
   const { station, time, statuses, callouts, answers } = radioHarness();
   station.playAnswer("one", speech(2_000));
   await time.advance(100);
-  station.receiveLine(voiceLine("box"));
+  station.receiveLine(voiceLine("box", { family: "spotter" }));
   expect(callouts).toEqual(["box text"]);
   station.playAnswer("two", speech(200));
   await time.advance(1_000);
@@ -74,4 +74,40 @@ test("an answer says why it could not play", async () => {
   station.clientsChanged();
   station.playAnswer("nobody", speech(200));
   expect(answers).toEqual(["broken:failed", "reset:failed", "turned-off:muted", "off:muted", "closed:failed", "nobody:failed"]);
+});
+
+test("other callouts wait until the sentence being answered is over", async () => {
+  const { station, time, callouts, answers, statuses } = radioHarness();
+  station.playAnswer("one", speech(1_000));
+  await time.advance(100);
+  station.receiveLine(voiceLine("gap"));
+  station.receiveLine(voiceLine("lap", { segmentIds: ["race-engineer.damage-front-wing"] }));
+  await time.advance(500);
+  expect(callouts).toEqual([]);
+  await time.advance(3_000);
+  expect(answers).toEqual(["one:finished"]);
+  expect(callouts).toEqual(["gap text", "lap text", null]);
+  expect(statuses).toEqual(["gap:started", "gap:completed", "lap:started", "lap:completed"]);
+});
+
+test("a refused spotter line does not let a waiting callout cut the answer", async () => {
+  const { station, time, callouts, answers, statuses } = radioHarness({ settings: { radioSpotterEnabled: false } });
+  station.playAnswer("one", speech(1_000));
+  await time.advance(100);
+  station.receiveLine(voiceLine("gap"));
+  station.receiveLine(voiceLine("lap", { segmentIds: ["race-engineer.damage-front-wing"] }));
+  station.receiveLine(voiceLine("left", { family: "spotter" }));
+  await time.advance(500);
+  expect(statuses).toContain("left:muted:radio-disabled");
+  expect(callouts).toEqual([]);
+  await time.advance(3_000);
+  expect(answers).toEqual(["one:finished"]);
+  expect(callouts).toEqual(["lap text", null]);
+});
+
+test("an answer can start partway through", async () => {
+  const { station, time, answers } = radioHarness();
+  station.playAnswer("one", speech(2_000), 1_800);
+  await time.advance(700);
+  expect(answers).toEqual(["one:finished"]);
 });

@@ -1,8 +1,12 @@
+import { bindEarlierLaps, bindSessionLaps } from "../../../../src/runtime/race-engineer-laps";
+import { resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getCornerCoachingTool, selectCornerActionTool } from "@raceiq/assistant/mastra/tools/corner-coaching";
 import { bindSegmentGaps, getSegmentGapsTool } from "@raceiq/assistant/mastra/tools/segment-gaps";
+import { listSessionLapsTool } from "@raceiq/assistant/mastra/tools/session-laps";
+import { cornerPassJob } from "@raceiq/assistant/ai/corner-passes";
 import { CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
@@ -16,11 +20,12 @@ import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { bindCornerCoaching } from "../../../../src/ai/corner-coaching";
 import { cornerCoachingJob } from "../../../../src/ai/corner-coaching-analysis";
 import { resolveLapSegments } from "../../../../src/tracks/corner-resolution";
+import { compareCornerAcrossLapsTool } from "../../../../src/mastra/tools/compare-corner";
 
 initGameAdapters();
 initServerGameAdapters();
 
-beforeAll(() => runWorkerJobsInline([cornerCoachingJob]));
+beforeAll(() => runWorkerJobsInline([cornerCoachingJob, cornerPassJob]));
 afterAll(() => runWorkerJobsInline(null));
 
 type Lookup = { available: boolean; reason?: string; targetLap?: number; corners?: { name: string }[] };
@@ -120,7 +125,7 @@ test("coaching and segment gap results carry what their chat cards draw", async 
     if (instruction.measurement !== "first-brake-application") throw new Error("Expected a brake instruction");
     expect(instruction.testBrakeOnDistanceM - instruction.targetLapDistanceM).toBe(7);
 
-    bindSegmentGaps(context, target, resolveLapSegments);
+    bindSegmentGaps(context, async () => target, resolveLapSegments);
     const gaps = TOOL_WIDGET_SCHEMAS.get_segment_gaps.parse(await getSegmentGapsTool.execute!({}, execution));
     expect(gaps).toMatchObject({ targetLap: 3, referenceLap: 4, practiceComparison: false });
     const measured = gaps.segments.flatMap(({ targetMinusReferenceSeconds: seconds }) => seconds ?? []);
@@ -129,4 +134,83 @@ test("coaching and segment gap results carry what their chat cards draw", async 
   } finally {
     await cleanup();
   }
+});
+
+test("the live engineer reads the saved laps of its session and no others", async () => {
+  const live = await recordedLaps([3, 4], "4", [90, 88]);
+  const other = await recordedLaps([1], "4", [85]);
+  try {
+    cacheSet(live.laps[0].id, brakingLap(90, 1_000));
+    cacheSet(live.laps[1].id, brakingLap(88, 1_010));
+    const context = new RequestContext();
+    const { id, sessionId } = live.laps[1];
+    expect(await bindSessionLaps(context, { gameId: "acc", sessionId }, "Where do I lose time?", 0)).toEqual([
+      { lapId: live.laps[0].id, lap: 3, timeS: 90, valid: true },
+      { lapId: id, lap: 4, timeS: 88, valid: true },
+    ]);
+    expect(resolveScopedLap(context)).toBe(id);
+    expect(resolveScopedLap(context, live.laps[0].id)).toBe(live.laps[0].id);
+    expect(() => resolveScopedLap(context, other.laps[0].id)).toThrow("outside this request");
+    const execution = { requestContext: context };
+    const coaching = JSON.stringify(await getCornerCoachingTool.execute!({ kinds: ["brake"] }, execution));
+    expect(coaching).toContain('"targetLap":4');
+    expect(await getSegmentGapsTool.execute!({}, execution)).toHaveProperty("targetLap", 4);
+  } finally {
+    await live.cleanup();
+    await other.cleanup();
+  }
+});
+
+test("after a restart every lap tool of the live engineer counts as the game does", async () => {
+  const { laps, cleanup } = await recordedLaps([1, 2, 3, 4], "4", [90, 86, 89, 88]);
+  try {
+    for (const [index, lap] of laps.entries()) cacheSet(lap.id, brakingLap([90, 86, 89, 88][index], 1_000));
+    const [before, , first, second] = laps;
+    const context = new RequestContext();
+    expect(await bindSessionLaps(context, { gameId: "acc", sessionId: first.sessionId }, "Where should I brake on lap 1?", 2)).toEqual([
+      { lapId: first.id, lap: 1, timeS: 89, valid: true },
+      { lapId: second.id, lap: 2, timeS: 88, valid: true },
+    ]);
+    const execution = { requestContext: context };
+    expect(() => resolveScopedLap(context, before.id)).toThrow("outside this request");
+
+    const [coaching] = await getCornerCoachingTool.execute!({ kinds: ["brake"] }, execution) as { targetLap: number; corners: { evidenceId: string; referenceLap: number | null }[] }[];
+    expect(coaching.targetLap).toBe(1);
+    expect(coaching.corners.length).toBeGreaterThan(0);
+    expect(coaching.corners.every(({ evidenceId }) => evidenceId.startsWith(`corner:${first.id}:`))).toBe(true);
+    expect(new Set(coaching.corners.flatMap(({ referenceLap }) => referenceLap ?? []))).toEqual(new Set([2]));
+
+    expect(await getSegmentGapsTool.execute!({}, execution)).toMatchObject({ targetLap: 2, referenceLap: 1, referenceLapId: first.id });
+    expect(await listSessionLapsTool.execute!({}, execution)).toMatchObject({ laps: [{ lapId: first.id, lapNumber: 1 }, { lapId: second.id, lapNumber: 2, current: true }] });
+    const compared = await compareCornerAcrossLapsTool.execute!({ corner: 1, lapIds: [first.id, second.id] }, execution) as { rows: unknown[][] };
+    expect(compared.rows.map(([lapId, lapNumber]) => [lapId, lapNumber])).toEqual([[first.id, 1], [second.id, 2]]);
+
+    const chat = { requestContext: coachingContext([second.id], "How was lap 2?") };
+    const listed = await listSessionLapsTool.execute!({}, chat) as { laps: { lapNumber: number }[] };
+    expect(listed.laps.map(({ lapNumber }) => lapNumber)).toEqual([1, 2, 3, 4]);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("on the first lap of a session the live engineer knows the laps of earlier sessions with the same car and track", async () => {
+  const earlier = await recordedLaps([1, 2], "4", [85, 84]);
+  const elsewhere = await recordedLaps([1], "5", [70]);
+  try {
+    const context = new RequestContext();
+    const live = { gameId: "acc" as const, sessionId: -1, carId: earlier.laps[0].carId, trackId: "4" };
+    expect(await bindSessionLaps(context, live, "What is my fastest lap of all time?", 0)).toEqual([]);
+    expect(await bindEarlierLaps(context, live)).toMatchObject({ bestValid: { lapId: earlier.laps[1].id, timeS: 84, thisSession: false }, fastest: { timeS: 84 } });
+    expect(resolveScopedLap(context, earlier.laps[0].id)).toBe(earlier.laps[0].id);
+    expect(() => resolveScopedLap(context, elsewhere.laps[0].id)).toThrow();
+  } finally {
+    await earlier.cleanup();
+    await elsewhere.cleanup();
+  }
+});
+
+test("a live session without saved laps offers none", async () => {
+  const context = new RequestContext();
+  expect(await bindSessionLaps(context, { gameId: "acc", sessionId: -1 }, "How am I doing?", 0)).toEqual([]);
+  expect(() => resolveScopedLap(context)).toThrow("No laps available");
 });

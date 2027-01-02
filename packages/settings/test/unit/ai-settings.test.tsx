@@ -2,7 +2,7 @@ import { act, answerRequests, renderHook, testQueryClient, waitFor } from "@race
 import { queryKeys } from "@raceiq/client-platform/query/query-keys";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import type { ReactNode } from "react";
+import { type ReactNode, StrictMode } from "react";
 import { useAiSettings } from "../../ui/settings/useAiSettings";
 import { savedSettings } from "../support/settings-page";
 
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 /** Opens the AI settings as the server has them. The server refuses keys while `keysWork` is false. */
-async function openAiSettings(initial: Record<string, unknown>, { models = NO_MODELS as object, providers = [SUBSCRIPTION] as object[], keysWork = true } = {}) {
+async function openAiSettings(initial: Record<string, unknown>, { models = NO_MODELS as object, providers = [SUBSCRIPTION] as object[], keysWork = true, strict = false } = {}) {
   const saved = savedSettings(initial);
   const calls = answerRequests({
     ...saved.routes,
@@ -39,13 +39,16 @@ async function openAiSettings(initial: Record<string, unknown>, { models = NO_MO
   });
   const queryClient = testQueryClient();
   queryClient.setQueryData(["ai-providers"], providers);
-  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  const { result } = renderHook(() => useAiSettings(), { wrapper });
+  const wrapper = ({ children }: { children: ReactNode }) => {
+    const page = <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    return strict ? <StrictMode>{page}</StrictMode> : page;
+  };
+  const { result, unmount } = renderHook(() => useAiSettings(), { wrapper });
   const beforeLoading = result.current;
   await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
   await act(async () => {});
   const sent = (path: string) => calls.filter((call) => call.method === "PUT" && call.path === path).map(({ body }) => body);
-  return { result, queryClient, saved, calls, sent, beforeLoading };
+  return { result, unmount, queryClient, saved, calls, sent, beforeLoading };
 }
 
 const FEATURES: Record<string, { settings: object; state: (settings: AiSettings) => { apiKey: string; setApiKey: (key: string) => void; save: () => unknown; error: string | null } }> = {
@@ -195,6 +198,51 @@ test("saved choices appear once they load, and later reloads leave the driver's 
   await act(async () => { await queryClient.invalidateQueries({ queryKey: queryKeys.settings }); });
   expect(queryClient.getQueryData<Record<string, unknown>>(queryKeys.settings)?.chatModel).toBe("changed-elsewhere");
   expect(result.current.chat.chatModel).toBe("edited-model");
+});
+
+test.each([false, true])("leaving the settings saves a choice that was still waiting, and only that (strict mode: %p)", async (strict) => {
+  const initial = { chatProvider: "openai", chatModel: "saved-model" };
+  const untouched = await openAiSettings(initial, { strict });
+  untouched.unmount();
+  await new Promise((resolve) => realSetTimeout(resolve, 0));
+  expect(untouched.sent("/api/settings")).toEqual([]);
+
+  const edited = await openAiSettings(initial, { strict });
+  await waitFor(() => expect(edited.result.current.chat.chatModel).toBe("saved-model"));
+  act(() => edited.result.current.chat.setChatModel("new-model"));
+  expect(edited.sent("/api/settings")).toEqual([]);
+  edited.unmount();
+  await waitFor(() => expect(edited.saved.settings.chatModel).toBe("new-model"));
+  await new Promise((resolve) => realSetTimeout(resolve, 0));
+  expect(edited.sent("/api/settings")).toEqual([{ chatProvider: "openai", chatModel: "new-model", chatThinkingBudget: null }]);
+});
+
+test("a chat model chosen elsewhere replaces the shown one, and a later save keeps it", async () => {
+  const { result, queryClient, saved, sent } = await openAiSettings({ chatProvider: "openai", chatModel: "saved-model" });
+  await waitFor(() => expect(result.current.chat.chatModel).toBe("saved-model"));
+  saved.settings.chatModel = "changed-elsewhere";
+  await act(async () => { await queryClient.invalidateQueries({ queryKey: queryKeys.settings }); });
+  await waitFor(() => expect(result.current.chat.chatModel).toBe("changed-elsewhere"));
+  expect(result.current.chat.canSaveChat).toBe(false);
+  act(() => result.current.chat.setChatReasoningLevel("high"));
+  await act(async () => { await result.current.chat.handleChatSave(); });
+  expect(sent("/api/settings")).toEqual([{ chatProvider: "openai", chatModel: "changed-elsewhere", chatThinkingBudget: null, chatReasoningLevel: "high" }]);
+});
+
+test("going back to the previous chat model while the new one is being saved is kept", async () => {
+  const { result, queryClient } = await openAiSettings({ chatProvider: "openai", chatModel: "saved-model" });
+  await waitFor(() => expect(result.current.chat.chatModel).toBe("saved-model"));
+  act(() => result.current.chat.setChatModel("new-model"));
+  await act(async () => {
+    const saving = result.current.chat.handleChatSave();
+    await Promise.resolve();
+    result.current.chat.setChatModel("saved-model");
+    await saving;
+  });
+  await waitFor(() => expect(queryClient.getQueryData<Record<string, unknown>>(queryKeys.settings)?.chatModel).toBe("new-model"));
+  await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 0)); });
+  expect(result.current.chat.chatModel).toBe("saved-model");
+  expect(result.current.chat.canSaveChat).toBe(true);
 });
 
 test("a stored key is cleared for its provider", async () => {

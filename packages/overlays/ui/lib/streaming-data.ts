@@ -19,14 +19,17 @@ export interface OverlayCompetitor {
   gapToLeaderS?: number;
   isPlayer: boolean;
 }
-const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
+export const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
 export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
 type OverlayPressureUnit = "kPa" | "psi";
 export interface OverlayPressure { value: number; unit: OverlayPressureUnit }
 /** Each temperature band is its own channel; none stands in for another. */
+interface TireSurfaceProfile { inner: number; middle: number; outer: number }
+
 interface OverlayWheel {
   /** Representative surface temperature. */
   tempC?: number;
+  surfaceProfileC?: TireSurfaceProfile;
   coreTempC?: number;
   /** Single carcass temperature when the game reports no left/middle/right split. */
   carcassTempC?: number;
@@ -37,7 +40,6 @@ interface OverlayWheel {
 }
 interface OverlayTires {
   wheels: Readonly<Record<OverlayCorner, OverlayWheel>>;
-  compound?: string;
   thresholdsC?: { cold: number; warm: number; hot: number };
   /** Set when tire health is a pit-stop reading instead of a live one. */
   lastPitUnchangedForMs?: number;
@@ -118,7 +120,6 @@ export interface OverlayData {
   hybrid?: OverlayHybrid;
   electronics?: OverlayElectronics;
   standings: readonly OverlayCompetitor[];
-  nearby: readonly OverlayCompetitor[];
   raceDataStatus: "available" | "unsupported" | "waiting";
 }
 const STANDARD_GRAVITY = 9.81;
@@ -131,7 +132,7 @@ const positiveInteger = (value: unknown): value is number => finite(value) && Nu
 const empty = (status: OverlayData["status"], config: OverlayConfig, raceDataStatus: OverlayData["raceDataStatus"] = "waiting"): OverlayData => ({
   status,
   speedUnit: speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph",
-  standings: [], nearby: [], raceDataStatus, damageDataStatus: "waiting",
+  standings: [], raceDataStatus, damageDataStatus: "waiting",
   sectorsDataStatus: "waiting", tiresDataStatus: "waiting", fuelDataStatus: "waiting", weather: {},
 });
 
@@ -169,6 +170,11 @@ function projectCarcassBands(carcass: { left?: number; middle?: number; right?: 
   return [carcass.left, carcass.middle, carcass.right];
 }
 
+function projectSurfaceProfile(surface: { inner?: number; middle?: number; outer?: number } | undefined): TireSurfaceProfile | undefined {
+  if (!surface || !finite(surface.inner) || !finite(surface.middle) || !finite(surface.outer)) return undefined;
+  return { inner: surface.inner, middle: surface.middle, outer: surface.outer };
+}
+
 function projectPressure(raw: number | undefined, pressureUnit: string | null | undefined, target: OverlayPressureUnit): OverlayWheel["pressure"] {
   const value = raw === undefined ? undefined : convertPressure(raw, pressureUnit, target);
   return value === undefined ? undefined : { value, unit: target };
@@ -179,6 +185,7 @@ function projectWheel(view: LiveTelemetryView, corner: OverlayCorner, pressureUn
   const wear = view.lastPitTires ? view.lastPitTires.wear?.wheels[corner] : tires.wear?.[corner];
   return {
     tempC: tires.surfaceTemperatureC?.[corner].representative,
+    surfaceProfileC: projectSurfaceProfile(tires.surfaceTemperatureC?.[corner]),
     coreTempC: tires.coreTemperatureC?.[corner],
     carcassTempC: tires.carcassAverageTemperatureC?.[corner],
     carcassBandsC: projectCarcassBands(tires.carcassTemperatureC?.[corner]),
@@ -193,8 +200,7 @@ function projectTires(view: LiveTelemetryView, pressureUnit: string | null | und
   const wheels = Object.fromEntries(OVERLAY_CORNERS.map((corner) => [corner, projectWheel(view, corner, pressureUnit, target)])) as Record<OverlayCorner, OverlayWheel>;
   const hasData = OVERLAY_CORNERS.some((corner) => Object.values(wheels[corner]).some((value) => value !== undefined));
   if (!hasData) return undefined;
-  const compound = typeof view.tires.compound === "string" && view.tires.compound.trim() ? view.tires.compound.trim() : undefined;
-  return { wheels, compound, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds, lastPitUnchangedForMs: view.lastPitTires?.wear?.unchangedForMs };
+  return { wheels, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds, lastPitUnchangedForMs: view.lastPitTires?.wear?.unchangedForMs };
 }
 
 function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"], capacityUnit: string | null | undefined): OverlayFuel | undefined {
@@ -232,24 +238,30 @@ interface OverlayElectronics {
   batteryPct?: number;
 }
 
+export type EnergyFlow = "deploying" | "harvesting";
+
 interface OverlayHybrid {
+  /** Absent while the battery neither charges nor drains. */
+  flow?: EnergyFlow;
   batteryPct?: number;
   virtualEnergyPct?: number;
-  regenKw?: number;
 }
 
 function fractionToPercent(value: number | undefined): number | undefined {
   return finite(value) && value >= 0 && value <= 1 ? value * 100 : undefined;
 }
 
+const LMU_MOTOR_FLOW: Partial<Record<number, EnergyFlow>> = { 2: "deploying", 3: "harvesting" };
+
 function projectHybrid(view: LiveTelemetryView): OverlayHybrid | undefined {
   if (view.simulator !== "lmu") return undefined;
   // LMU reports motor state 0 for cars without a hybrid system; their charge reads as an empty battery.
   const hasMotor = view.hybrid.motorState !== 0;
+  const flow = view.hybrid.motorState === undefined ? undefined : LMU_MOTOR_FLOW[view.hybrid.motorState];
   const projected: OverlayHybrid = {
     batteryPct: hasMotor ? fractionToPercent(view.fuel.batteryChargeFraction) : undefined,
     virtualEnergyPct: fractionToPercent(view.fuel.virtualEnergyFraction),
-    regenKw: hasMotor && finite(view.hybrid.regenKw) ? view.hybrid.regenKw : undefined,
+    ...(flow && { flow }),
   };
   return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
 }
@@ -264,7 +276,8 @@ function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undef
     absActive: e?.absActive ?? (finite(e?.absIntervention) ? e.absIntervention > 0 : undefined),
     drsActive: view.aero.drsActive,
     drsAvailable: view.aero.drsAvailable,
-    batteryPct: fractionToPercent(view.fuel.batteryChargeFraction),
+    // The ERS widget shows it for LMU.
+    batteryPct: view.simulator === "lmu" ? undefined : fractionToPercent(view.fuel.batteryChargeFraction),
   };
   return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
 }
@@ -310,17 +323,15 @@ function projectWeather(view: LiveTelemetryView): OverlayData["weather"] {
   };
 }
 
-function projectRace(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "nearby" | "raceDataStatus"> {
-  if (!RACE_ORDER_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return { standings: [], nearby: [], raceDataStatus: "unsupported" };
+function projectRace(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "raceDataStatus"> {
+  if (!RACE_ORDER_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return { standings: [], raceDataStatus: "unsupported" };
   const candidates = view.competitors.flatMap((competitor, sourceIndex) => positiveInteger(competitor.position)
     ? [{ sourceIndex, position: competitor.position, name: typeof competitor.name === "string" ? competitor.name : undefined, gapToLeaderS: finite(competitor.gapToLeaderS) ? competitor.gapToLeaderS : undefined, isPlayer: competitor.position === racePosition }]
     : []);
   const counts: Record<number, number> = {};
   for (const row of candidates) counts[row.position] = (counts[row.position] ?? 0) + 1;
   const standings: OverlayCompetitor[] = candidates.filter((row) => counts[row.position] === 1).sort((a, b) => a.position - b.position);
-  const playerIndex = racePosition === undefined ? -1 : standings.findIndex((row) => row.position === racePosition);
-  const nearby = playerIndex >= 0 ? standings.slice(Math.max(0, playerIndex - 2), playerIndex + 3) : [];
-  return { standings, nearby, raceDataStatus: standings.length ? "available" : "waiting" };
+  return { standings, raceDataStatus: standings.length ? "available" : "waiting" };
 }
 
 function resolveOverlaySource(
@@ -399,7 +410,7 @@ export function projectOverlayData(
   const tiresDataStatus = overlayTiresStatus(activeSchema, tires);
   const fuelDataStatus = overlayFuelStatus(activeSchema, activeView, fuel);
 
-  const { standings, nearby, raceDataStatus } = projectRace(activeSchema, activeView, racePosition);
+  const { standings, raceDataStatus } = projectRace(activeSchema, activeView, racePosition);
   return {
     inputFrame: { streamId: activeFrame.streamId, sessionId: activeFrame.sessionId, sequence: activeFrame.sequence },
     status: "live", simulator: activeView.simulator, speed, speedUnit, gear, rpm, rpmFraction,
@@ -425,6 +436,6 @@ export function projectOverlayData(
     ers: projectErs(activeView, readIndexedValue(indexed, activeFrame, "identity.telemetry-wire-format")),
     hybrid: projectHybrid(activeView),
     electronics: projectElectronics(activeView),
-    racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
+    racePosition, deltaToBestS, standings, raceDataStatus, damage, damageDataStatus,
   };
 }

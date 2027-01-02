@@ -18,11 +18,12 @@ const PRIORITIES = {
   "pre-lights": "low", "green-flag": "low", "final-lap": "low", "lap-completed": "low", "pace-update": "low",
   "race-time-remaining": "low", "race-finished": "low", "session-ended": "low",
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
-  "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
+  "fuel-save-required": "normal", "fuel-box-required": "high", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
   "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "standings-penalty": "normal", "incident-limit-near": "normal", "pace-lineup": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
+  "tyres-cliff": "high", "tyres-dead": "high",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
   "damage-reported": "normal",
   "gap-ahead-closing": "low", "gap-ahead-growing": "low", "gap-behind-closing": "low", "gap-behind-growing": "low",
@@ -41,7 +42,7 @@ const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-")
 const INCIDENT_KEYS = ["incident-crash", "incident-pileup"] as const;
 
 /** Their detectors already say each thing once. */
-const UNCOOLED_KEYS: ReadonlySet<RaceEventKey> = new Set(["damage-reported", "lap-completed", "lap-pace-neighbour", "incident-limit-near", "standings-penalty"]);
+const UNCOOLED_KEYS: ReadonlySet<RaceEventKey> = new Set(["damage-reported", "lap-completed", "lap-pace-neighbour", "incident-limit-near", "standings-penalty", "fuel-box-required", "tyres-cliff", "tyres-dead"]);
 
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",

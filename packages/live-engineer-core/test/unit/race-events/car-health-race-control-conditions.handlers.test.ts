@@ -99,6 +99,37 @@ const surfaceScenarios: Scenario[] = [
   silent("tyres-normal", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 85) }, { ms: 2000, values: surfaceTyres(2, 60), context: { pit: true } }]),
 ];
 
+const WEAR_LIMITS = { cliffPct: 40, deadPct: 20 };
+const WEAR_CONTEXT: Ctx = { tireThresholds: [WEAR_LIMITS, WEAR_LIMITS, WEAR_LIMITS, WEAR_LIMITS] };
+const wornScenarios = (racing: Values, endings: readonly (readonly { values?: Values; context?: Ctx }[])[]): Scenario[] => {
+  const at = (ms: number, frontLeftWear: number, { values = {}, context = {} }: { values?: Values; context?: Ctx } = {}, emits?: readonly Expected[]): Step => ({
+    ms, values: { "timing.lap-number": 3, ...racing, ...values, "tires.tire-wear": [frontLeftWear, 0.1, 0.1, 0.1] }, context: { ...WEAR_CONTEXT, ...context }, emits,
+  });
+  const call = (variant: string, wear: number): Expected => [variant, { wheels: ["frontLeft"], lowestHealth: 1 - wear, lap: 3 }, ["tires.tire-wear"]];
+  return [
+    fire("tyres-cliff", [at(0, 0.5), at(1000, 0.65), at(3999, 0.65), at(4000, 0.65, {}, [call("tyres-cliff", 0.65)]), at(9000, 0.7)]),
+    fire("tyres-dead", [at(0, 0.85), at(3000, 0.85, {}, [call("tyres-dead", 0.85)]), at(9000, 0.9)]),
+    ...(["tyres-cliff", "tyres-dead"] as const).flatMap((variant) => [
+      silent(variant, [at(0, 0.5), at(9000, 0.55)]),
+      silent(variant, [at(0, 0.85, { context: { pit: true } }), at(9000, 0.85, { context: { pit: true } })]),
+      ...endings.map((steps) => silent(variant, steps.map((step, index) => at(index * 1000, 0.85, step)))),
+    ]),
+  ];
+};
+const ending = (...steps: { values?: Values; context?: Ctx }[]) => [...steps, ...Array.from({ length: 8 }, () => steps.at(-1)!)];
+const inRace: Values = { "session.session-type": "race", "race.is-race-on": true };
+const finishStatusWear = wornScenarios(inRace, [ending({ values: { "race.finish-status": 1 } }), ending({ values: { "session.session-type": "practice" } })]);
+const evoClock: Values = { ...inRace, "race.is-timed-race": true, "timing.session-time-left-ms": 900_000, "timing.last-lap": 100, "race.race-position": 1 };
+const evoWear = wornScenarios(evoClock, [
+  ending({ values: { "timing.is-last-lap": true } }),
+  ending({ values: { "race.is-timed-race": false, "timing.total-laps": 3 } }),
+  ending({ values: { "timing.session-time-left-ms": 12_000 } }, { values: { "timing.session-time-left-ms": 11_000, "timing.lap-number": 4 } }),
+]);
+const wornHandlerOf = (cell: { status: string; handler?: AnyHandler }): AnyHandler => {
+  if (!cell.handler) throw new Error("tyre-worn has no handler");
+  return cell.handler;
+};
+
 const coolant = (temp: unknown): Values => ({ "engine.coolant-temperature": temp });
 const HOT = ["engine.coolant-temperature"];
 const waterScenarios: Scenario[] = [
@@ -461,6 +492,13 @@ const trackEdgeScenarios: Scenario[] = [
 ];
 
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([
+  [wornHandlerOf(f12025CarHealth["tyre-worn"]), wornScenarios({ "session.session-type": "race-2", "timing.total-laps": 20 }, [ending({ values: { "timing.total-laps": 3 } })])],
+  [wornHandlerOf(acEvoCarHealth["tyre-worn"]), evoWear],
+  [wornHandlerOf(lmuCarHealth["tyre-worn"]), finishStatusWear],
+  [wornHandlerOf(ams2CarHealth["tyre-worn"]), finishStatusWear],
+  [wornHandlerOf(fm2023CarHealth["tyre-worn"]), wornScenarios({ "race.is-race-on": true }, [
+    ending({ context: { screenTotalLaps: 4 } }), ending({ context: { pitLane: "near" } }), ending({ values: { "race.is-race-on": false } }),
+  ])],
   [tyreTemperatureFromCore, coreScenarios],
   [tyreTemperatureFromCoreAtMidLap, midLapScenarios],
   [tyreTemperatureFromSurface, surfaceScenarios],
@@ -513,7 +551,7 @@ const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
   handler.kind === "frame" && handler.event === "damage-reported" ? damageScenarios(game) : SCENARIOS.get(handler) ?? [];
 
 const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
-  "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
+  "tyre-temperature": "TyreMonitor", "tyre-worn": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
   "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", "standings-penalty": "Penalties", "incident-limit": "Penalties", "pace-lineup": "FrozenOrderMonitor", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
 };
 
@@ -624,7 +662,7 @@ describe("game cells", () => {
   test("every game answers every event of the three areas", () => {
     for (const game of Object.keys(GAME_AREAS) as GameId[]) {
       const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
-      expect(events).toEqual(["damage-reported", "drs", "flag-change", "incident-limit", "pace-lineup", "penalty-issued", "rain-changed", "standings-penalty", "track-cut", "tyre-temperature", "water-temperature"].sort());
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "incident-limit", "pace-lineup", "penalty-issued", "rain-changed", "standings-penalty", "track-cut", "tyre-temperature", "tyre-worn", "water-temperature"].sort());
     }
   });
 

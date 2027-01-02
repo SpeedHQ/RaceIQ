@@ -13,7 +13,7 @@ const ONLINE_RACE = {
   "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": false, "race.pit-status": "out", "race.flag-status": "green",
   "timing.total-laps": 0, "timing.lap-number": 1, "timing.last-lap": 0, "timing.is-last-lap": false, "timing.current-lap": 0,
   "timing.lap-fraction": 0.1, "timing.current-lap-valid": true, "race.race-position": 14,
-  "fuel.remaining-volume": 40, "fuel.fuel-per-lap": 4, "fuel.laps-remaining": 10,
+  "fuel.remaining-volume": 40, "fuel.fuel-per-lap": 4,
 };
 
 /** Keeps every override until it is changed, like the live feed. */
@@ -47,7 +47,7 @@ describe("AC Evo online timed race", () => {
     step(500, { ...clock(860_000), "timing.lap-number": 2, "timing.last-lap": 140 });
     step(1_359, clock(500));
     step(1_360, clock(350_000));
-    expect(keys(step(1_411, { ...clock(299_000), "fuel.laps-remaining": 1 }))).toEqual([]);
+    expect(keys(step(1_411, { ...clock(299_000), "fuel.remaining-volume": 4 }))).toEqual([]);
   });
 
   test("the final lap is called at the line when time runs out on it, and the later flag stays silent", () => {

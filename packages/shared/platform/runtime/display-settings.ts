@@ -67,6 +67,8 @@ export interface DisplaySettings {
   raceEngineerTalkKey: string;
   /** Applies while the voice mode is hands-free. */
   raceEngineerWakeWord: boolean;
+  /** Whether the driver last started or stopped voice; null until he does either. */
+  raceEngineerVoice: "on" | "off" | null;
   /** Reading the in-game standings board from the screen, for each game. */
   screenStandings: ScreenStandingsSettings;
   localEndpoint: string;

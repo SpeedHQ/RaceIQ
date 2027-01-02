@@ -13,7 +13,7 @@ import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { AutoRacePlanStatus } from "@raceiq/shared/racing/strategy/auto-race-plan";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { AutoPlanStatusText, PitCallCard, PitEstimate, RacePlanControls, RaceTimelineCard, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { AutoPlanStatusText, FuelAndTiresCard, PitCallCard, PitEstimate, RacePlanControls, RaceTimelineCard, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { m } from "@raceiq/client-platform/messages";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "@raceiq/client-platform/stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
@@ -635,9 +635,17 @@ export const LiveLastStint: Story = { render: () => <LiveCards view={liveView(66
 export const LiveFuelShort: Story = { render: () => <LiveCards view={liveView(66)} pit={livePit({ fuelLapsRemaining: 8.2 })} snapshot={lastStint} /> };
 export const LiveNoPlan: Story = { render: () => <LiveCards view={liveView(14)} pit={fakePit} /> };
 export const LivePractice: Story = { render: () => <LiveCards view={liveView(4, { session: { type: "Practice" } })} pit={livePit()} /> };
+/** The on-screen timeline at the height of the Race starter layout. */
+const LowTimeline = ({ pit }: { pit: LivePitData }) => <div className="w-[1874px] overflow-hidden bg-app-bg [container:workspace/size]" style={{ height: 120 }}><RaceTimelineCard view={liveView(9, { simulator: "lmu" })} pit={pit} flush /></div>;
+const lowTimelinePit: LivePitData = { ...livePit(), fuelLapsRemaining: 27, tireEstimates: { ...livePit().tireEstimates, toCliff: [16, 18, 18, 18], toDead: [62, 64, 64, 64] } };
+export const TimelineLow: Story = { render: () => <LowTimeline pit={lowTimelinePit} /> };
+export const TimelineLowCloseLimits: Story = { render: () => <LowTimeline pit={{ ...lowTimelinePit, fuelLapsRemaining: 10, tireEstimates: { ...lowTimelinePit.tireEstimates, toCliff: [9, 12, 12, 12], toDead: [11, 13, 13, 13] } }} /> };
 export const LiveFuelNotSent: Story = {
   render: () => <LiveCards view={liveView(33, { fuel: {}, tires: {} })} pit={livePit({ fuelLapsRemaining: null, pitInLaps: null, limitedBy: null })} snapshot={secondStint} />,
 };
+const fuelAndTires = (view: LiveTelemetryView, pit: LivePitData) => <div className="@container/workspace"><div className="h-52"><FuelAndTiresCard view={view} pit={pit} /></div></div>;
+export const LiveFuelAndTires: Story = { render: () => fuelAndTires(liveView(33), livePit()) };
+export const LiveFuelAndTiresNotSent: Story = { render: () => fuelAndTires(liveView(33, { fuel: {} }), livePit({ fuelLapsRemaining: null, pitInLaps: null, limitedBy: null })) };
 export const LivePhone: Story = { ...LiveBeforeStop, parameters: { viewport: { defaultViewport: "iphone14" } } };
 
 const autoPlanBase = { reason: null, missing: [], measuredLaps: { fuel: 0, tires: 0 }, lockAtMeasuredLaps: 3, planId: null, generatedLap: null } satisfies Omit<AutoRacePlanStatus, "state">;

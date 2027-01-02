@@ -49,3 +49,43 @@ describe("TripletAssembler source tracing", () => {
     }
   });
 });
+
+describe("TripletAssembler metrics", () => {
+  test("slow callbacks are counted in each metrics window instead of logged one by one", async () => {
+    let now = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    const ticks: (() => void)[] = [];
+    const timer = spyOn(globalThis, "setInterval").mockImplementation(((tick: () => void) => ticks.push(tick)) as never);
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const reader = { getLatestBuffers: () => ({ physics: page(1), graphics: page(1), staticData: page(0) }) };
+    const assembler = new TripletAssembler(reader as never, true, "Test");
+    const metricsLines = () => log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("Metrics"));
+    const capture = async (callbackMs: number) => {
+      durationMs = callbackMs;
+      now += 20;
+      poll();
+      await Bun.sleep(0);
+    };
+    let durationMs = 0;
+    let poll = () => {};
+    try {
+      assembler.start(async () => { now += durationMs; });
+      const [pollTick, metricsTick] = ticks;
+      poll = pollTick!;
+      await capture(8);
+      await capture(12);
+      await capture(1);
+      metricsTick!();
+      expect(warn).not.toHaveBeenCalled();
+      expect(metricsLines()[0]).toContain("(3 polls): triplets 3 ok / 0 incomplete, callback avg 7.00ms / max 12.00ms / 2 over 5ms");
+
+      await capture(1);
+      metricsTick!();
+      expect(metricsLines()[1]).toContain("(1 polls): triplets 1 ok / 0 incomplete, callback avg 1.00ms / max 1.00ms / 0 over 5ms");
+      await assembler.stop();
+    } finally {
+      for (const spy of [clock, timer, log, warn]) spy.mockRestore();
+    }
+  });
+});

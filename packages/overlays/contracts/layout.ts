@@ -9,7 +9,6 @@ export const OVERLAY_WIDGETS = [
   "pace",
   "sectors",
   "standings",
-  "nearby",
   "tires",
   "fuel",
   "damage",
@@ -20,7 +19,6 @@ export const OVERLAY_WIDGETS = [
   "weather",
   "distance",
   "recap",
-  "relative",
   "radar",
   "delta",
   "segments",
@@ -32,6 +30,7 @@ export const OVERLAY_WIDGETS = [
   "fuelgauge",
   "tiregauges",
   "pitwindow",
+  "racetimeline",
   "race",
   "experiment",
   "menu",
@@ -85,18 +84,16 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   pace: { width: 420, height: 260 },
   sectors: { width: 640, height: 150 },
   standings: { width: 420, height: 900 },
-  nearby: { width: 420, height: 260 },
   tires: { width: 420, height: 320 },
   fuel: { width: 420, height: 200 },
   damage: { width: 420, height: 360 },
-  ers: { width: 420, height: 200 },
+  ers: { width: 420, height: 130 },
   electronics: { width: 420, height: 200 },
   trackmap: { width: 420, height: 420 },
   gforce: { width: 300, height: 340 },
   weather: { width: 420, height: 160 },
   distance: { width: 420, height: 160 },
   recap: { width: 1920, height: 1080 },
-  relative: { width: 420, height: 260 },
   radar: { width: 300, height: 300 },
   delta: { width: 640, height: 80 },
   segments: { width: 640, height: 120 },
@@ -107,16 +104,17 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   pit: { width: 640, height: 110 },
   fuelgauge: { width: 220, height: 260 },
   tiregauges: { width: 420, height: 260 },
-  pitwindow: { width: 420, height: 360 },
+  pitwindow: { width: 420, height: 180 },
+  racetimeline: { width: 776, height: 120 },
   race: { width: 480, height: 410 },
   experiment: { width: 420, height: 210 },
   menu: { width: 56, height: 56 },
 };
 
 export const MAX_OVERLAY_PLACEMENTS = 24;
-export const OVERLAY_MIN_WIDTH = 80;
+export const OVERLAY_MIN_WIDTH = 40;
 export const OVERLAY_MAX_WIDTH = 3840;
-export const OVERLAY_MIN_HEIGHT = 40;
+export const OVERLAY_MIN_HEIGHT = 24;
 export const OVERLAY_MAX_HEIGHT = 2160;
 export const OVERLAY_MIN_OPACITY = 0.2;
 export const OVERLAY_MAX_OPACITY = 1;

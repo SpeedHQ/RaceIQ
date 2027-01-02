@@ -419,19 +419,19 @@ describe("battery", () => {
     test(`${game} battery: never fires, no packet exposes traction state of charge`, () => {
       const d = detector(triggerBattery, game, {});
       expect(d.consume({ "race.pit-status": "out" })).toEqual([]);
-      expect(d.consume({ "race.pit-status": "pit", "fuel.laps-remaining": 0 })).toEqual([]);
+      expect(d.consume({ "race.pit-status": "pit", "fuel.remaining-volume": 0 })).toEqual([]);
     });
   }
 });
 
 const STRATEGY_GAMES: readonly Game[] = ["acc", "ac-evo"];
 const accRace = { "session.session-type": "race", "session.session-state": 5, "race.is-race-on": true, "timing.session-time-remain": 600, "timing.last-lap": 100, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
-const evoTimedRace = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": true, "timing.session-time-left-ms": 600_000, "timing.last-lap": 100, "fuel.laps-remaining": 10 };
-const evoLapRace = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": false, "timing.total-laps": 20, "timing.lap-number": 18, "fuel.laps-remaining": 10 };
+const evoTimedRace = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": true, "timing.session-time-left-ms": 600_000, "timing.last-lap": 100, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
+const evoLapRace = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": false, "timing.total-laps": 20, "timing.lap-number": 18, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
 const ACC_EVIDENCE = ["timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"];
-const EVO_TIMED_EVIDENCE = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.laps-remaining"];
-const EVO_LAP_EVIDENCE = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.laps-remaining"];
-const fuelLapsInput = (race: "acc" | "evo-timed" | "evo-lap", laps: number) => race === "acc" ? { "fuel.remaining-volume": Math.round(laps * 10) } : { "fuel.laps-remaining": laps };
+const EVO_TIMED_EVIDENCE = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"];
+const EVO_LAP_EVIDENCE = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.remaining-volume", "fuel.fuel-per-lap"];
+const fuelLapsInput = (laps: number): Record<string, unknown> => ({ "fuel.remaining-volume": Math.round(laps * 10) });
 const strategyDraft = (eventKey: string, payload: Record<string, unknown>, evidenceSemanticIds: readonly string[]) => ({ eventKey, payload, evidenceSemanticIds }) as RaceEventDraftV1;
 const SCENARIOS = {
   acc: { game: "acc" as Game, base: accRace, evidence: ACC_EVIDENCE, basis: "timed", remaining: 7 },
@@ -444,12 +444,12 @@ describe("fuel to finish: fuel-save-required and fuel-to-finish", () => {
     const payload = (fuelLaps: number) => ({ basis: s.basis, estimatedRaceLapsRemaining: s.remaining, fuelLapsRemaining: fuelLaps, reserveLaps: fuelLaps - s.remaining });
     const save = (fuelLaps: number) => strategyDraft("fuel-save-required", payload(fuelLaps), s.evidence);
     const finish = (fuelLaps: number) => strategyDraft("fuel-to-finish", payload(fuelLaps), s.evidence);
-    const input = (laps: number) => fuelLapsInput(name, laps);
+    const input = (laps: number) => fuelLapsInput(laps);
     test(`${s.game} ${name} fuel-save-required: fires once when fuel laps fall more than 0 laps short of the finish`, () => {
       const d = detector(triggerStrategy, s.game, s.base);
       expect(d.consume(input(10))).toEqual([]);
-      expect(d.consume(input(s.remaining - 1))).toEqual([save(s.remaining - 1)]);
-      expect(d.consume(input(s.remaining - 1.5))).toEqual([]);
+      expect(d.consume(input(s.remaining - 0.5))).toEqual([save(s.remaining - 0.5)]);
+      expect(d.consume(input(s.remaining - 1))).toEqual([]);
     });
     test(`${s.game} ${name} fuel-save-required: silent with exactly 0 reserve laps`, () => {
       const d = detector(triggerStrategy, s.game, s.base);
@@ -472,9 +472,9 @@ describe("fuel to finish: fuel-save-required and fuel-to-finish", () => {
       expect(d.consume(input(10))).toEqual([finish(10)]);
       expect(d.consume(input(s.remaining - 1))).toEqual([save(s.remaining - 1)]);
     });
-    test(`${s.game} ${name} fuel-save-required: starting short only baselines, fuel-to-finish then fires on recovery`, () => {
+    test(`${s.game} ${name} fuel-save-required: starting short warns once, fuel-to-finish then fires on recovery`, () => {
       const d = detector(triggerStrategy, s.game, s.base);
-      expect(d.consume(input(s.remaining - 1))).toEqual([]);
+      expect(d.consume(input(s.remaining - 1))).toEqual([save(s.remaining - 1)]);
       expect(d.consume(input(s.remaining - 1))).toEqual([]);
       expect(d.consume(input(10))).toEqual([finish(10)]);
     });
@@ -489,8 +489,8 @@ describe("fuel to finish: fuel-save-required and fuel-to-finish", () => {
   }
   test("ac-evo timed fuel-save-required: projection adds one lap because the race ends at the next line crossing", () => {
     const d = detector(triggerStrategy, "ac-evo", evoTimedRace);
-    d.consume({ "fuel.laps-remaining": 10 });
-    expect(d.consume({ "timing.session-time-left-ms": 250_000, "timing.last-lap": 100, "fuel.laps-remaining": 3 })).toEqual([
+    d.consume({ "fuel.remaining-volume": 100 });
+    expect(d.consume({ "timing.session-time-left-ms": 250_000, "timing.last-lap": 100, "fuel.remaining-volume": 30 })).toEqual([
       strategyDraft("fuel-save-required", { basis: "timed", estimatedRaceLapsRemaining: 3.5, fuelLapsRemaining: 3, reserveLaps: -0.5 }, EVO_TIMED_EVIDENCE),
     ]);
   });
@@ -500,7 +500,7 @@ describe("fuel to finish: strategy gates", () => {
   const shortAfterBaseline = (game: Game, base: Record<string, unknown>, changes: Record<string, unknown>) => {
     const d = detector(triggerStrategy, game, base);
     d.consume();
-    return d.consume({ ...(game === "acc" ? { "fuel.remaining-volume": 60 } : { "fuel.laps-remaining": 1 }), ...changes });
+    return d.consume({ ...(game === "acc" ? { "fuel.remaining-volume": 60 } : { "fuel.remaining-volume": 10 }), ...changes });
   };
   const gated: [string, Game, Record<string, unknown>, Record<string, unknown>][] = [
     ["acc practice session", "acc", accRace, { "session.session-type": "practice" }],
@@ -525,11 +525,11 @@ describe("fuel to finish: strategy gates", () => {
     d.consume();
     expect(d.consume({ "fuel.remaining-volume": 60 })).toHaveLength(1);
   });
-  test("acc strategy: leaving the running state re-baselines, so a shortfall on re-entry is silent", () => {
+  test("acc strategy: a shortfall found on return to the running state is called", () => {
     const d = detector(triggerStrategy, "acc", accRace);
     d.consume();
     d.consume({ "race.is-race-on": false });
-    expect(d.consume({ "fuel.remaining-volume": 60 })).toEqual([]);
+    expect(d.consume({ "fuel.remaining-volume": 60 })).toMatchObject([{ eventKey: "fuel-save-required" }]);
     expect(d.consume({ "fuel.remaining-volume": 100 })).toEqual([
       strategyDraft("fuel-to-finish", { basis: "timed", estimatedRaceLapsRemaining: 7, fuelLapsRemaining: 10, reserveLaps: 3 }, ACC_EVIDENCE),
     ]);
@@ -542,7 +542,7 @@ describe("fuel to finish: strategy gates", () => {
     ["ac-evo lap race with lap past total", "ac-evo", evoLapRace, { "timing.lap-number": 21 }],
     ["ac-evo lap race with fractional total", "ac-evo", evoLapRace, { "timing.total-laps": 20.5 }],
     ["ac-evo timed race with last lap of 0", "ac-evo", evoTimedRace, { "timing.last-lap": 0 }],
-    ["ac-evo negative fuel laps", "ac-evo", evoTimedRace, { "fuel.laps-remaining": -1 }],
+    ["ac-evo negative fuel laps", "ac-evo", evoTimedRace, { "fuel.remaining-volume": -10 }],
   ];
   for (const [name, game, base, changes] of unusable) {
     test(`${name}: projection is unavailable so strategy stays silent`, () => {
@@ -571,11 +571,11 @@ describe("push now", () => {
     });
     test(`${s.game} ${name} push-now: needs 0.5 reserve laps, fires at 0.5 and not below`, () => {
       const short = detector(triggerPushNow, s.game, { ...s.base, ...timeInput(name, 201) });
-      short.consume(fuelLapsInput(name, 3.4));
-      expect(short.consume({ ...timeInput(name, 200), ...fuelLapsInput(name, 3.4) })).toEqual([]);
+      short.consume(fuelLapsInput(3.4));
+      expect(short.consume({ ...timeInput(name, 200), ...fuelLapsInput(3.4) })).toEqual([]);
       const enough = detector(triggerPushNow, s.game, { ...s.base, ...timeInput(name, 201) });
-      enough.consume(fuelLapsInput(name, 3.5));
-      expect(enough.consume({ ...timeInput(name, 200), ...fuelLapsInput(name, 3.5) })).toEqual([draftFor(3, 3.5)]);
+      enough.consume(fuelLapsInput(3.5));
+      expect(enough.consume({ ...timeInput(name, 200), ...fuelLapsInput(3.5) })).toEqual([draftFor(3, 3.5)]);
     });
     test(`${s.game} ${name} push-now: starting inside the window only baselines and never fires`, () => {
       const d = detector(triggerPushNow, s.game, { ...s.base, ...timeInput(name, 150) });
@@ -593,8 +593,8 @@ describe("push now", () => {
       const d = detector(triggerPushNow, s.game, s.base);
       d.consume(timeInput(name, 201));
       d.consume(timeInput(name, 200));
-      expect(d.consume({ ...timeInput(name, 190), ...fuelLapsInput(name, 2) })).toEqual([]);
-      expect(d.consume({ ...timeInput(name, 180), ...fuelLapsInput(name, 10) })).toEqual([]);
+      expect(d.consume({ ...timeInput(name, 190), ...fuelLapsInput(2) })).toEqual([]);
+      expect(d.consume({ ...timeInput(name, 180), ...fuelLapsInput(10) })).toEqual([]);
     });
     for (const other of GAMES.filter((g) => g !== s.game && g !== "acc" && g !== "ac-evo")) {
       test(`${other} push-now: same ${name} inputs stay silent, only acc and ac-evo run the finish projection`, () => {
@@ -606,7 +606,7 @@ describe("push now", () => {
   }
   test("ac-evo lap race push-now: fires when 2 race laps remain with fuel to spare, silent at 3 laps remaining", () => {
     const s = SCENARIOS["evo-lap"];
-    const d = detector(triggerPushNow, "ac-evo", { ...s.base, "fuel.laps-remaining": 3 });
+    const d = detector(triggerPushNow, "ac-evo", { ...s.base, "fuel.remaining-volume": 30 });
     expect(d.consume({ "timing.lap-number": 17 })).toEqual([]);
     expect(d.consume({ "timing.lap-number": 18 })).toEqual([]);
     expect(d.consume({ "timing.lap-number": 19 })).toEqual([

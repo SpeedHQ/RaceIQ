@@ -47,7 +47,7 @@ import { resolveExperimentChatBranch } from "../experiments/chat-branch-context"
 import { Cause, Effect, Exit } from "effect";
 import { Hono } from "hono";
 import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY } from "../mastra/tools/setup-engineer-request-context";
-import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { chatSelection, resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { ChatGptAccountError } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 
@@ -306,11 +306,12 @@ export const tuneChatRoutes = new Hono()
       // NDJSON helper (assistant-ui speaks the AI SDK v5 UI-message-stream
       // protocol instead). Keep this block in sync with chat-stream.ts if
       // the provider matrix changes.
-      const chatProvider = settings.chatProvider;
-      if (!chatProvider) {
+      const selection = chatSelection(settings);
+      if ("error" in selection) {
         finishRun(run);
-        return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
+        return c.json({ error: selection.error }, 400);
       }
+      const chatProvider = selection.provider;
       await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
 
       // Same model-label fallback chain chat-stream.ts uses, so thinking support

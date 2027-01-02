@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { Worker } from "node:worker_threads";
 import { RADIO_AUDIO_CLIENT_TARGET_MS, RADIO_AUDIO_DIRECT_PATH, RADIO_AUDIO_PACKET_BYTES } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import { RadioProducer } from "../../../src/radio-worker/producer";
@@ -90,10 +90,18 @@ test("one client gets the audio: a ready desktop first, else the longest-connect
   await second.close();
   await desktop.close();
   await radio.waitForListening(false);
-  const unheard = spotterLine(text);
-  radioWorker.producer.line(unheard);
-  await radio.waitForStatus(unheard.deliveryId, "failed");
-  expect(radio.statuses.find(({ deliveryId }) => deliveryId === unheard.deliveryId)?.reason).toBe("audio-blocked");
+  const warnings = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const unheard of [spotterLine(text), spotterLine(text)]) {
+      radioWorker.producer.line(unheard);
+      await radio.waitForStatus(unheard.deliveryId, "failed");
+      expect(radio.statuses.find(({ deliveryId }) => deliveryId === unheard.deliveryId)?.reason).toBe("audio-blocked");
+    }
+    await radio.waitFor(() => warnings.mock.calls.length > 0, "the refusal to be logged");
+    expect(warnings.mock.calls.flat().filter((message) => String(message).includes("audio-blocked"))).toHaveLength(1);
+  } finally {
+    warnings.mockRestore();
+  }
 });
 
 test("a cached line plays to its end while the main thread is blocked", async () => {

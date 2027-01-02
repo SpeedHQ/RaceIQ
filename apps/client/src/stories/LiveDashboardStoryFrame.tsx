@@ -8,6 +8,7 @@ import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { racePlanSummary } from "@raceiq/shared/test-support/race-plan-summary";
 import { emptyPaceEvidence } from "./race-strategy-fixtures";
 import { addStandingsAnswers, type StandingsBoard } from "./screen-standings-api";
+import { EngineerVoiceProvider } from "@raceiq/live-engineer/ui";
 import { useStoryApi } from "./story-api";
 
 interface LiveDashboardStoryFrameProps {
@@ -70,7 +71,7 @@ export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans
     return standings ? addStandingsAnswers(api, standings) : api;
   });
   const [router] = useState(() => {
-    const rootRoute = createRootRoute({ component: () => <Story /> });
+    const rootRoute = createRootRoute({ component: () => <EngineerVoiceProvider><Story /></EngineerVoiceProvider> });
     return createRouter({
       routeTree: rootRoute,
       history: createMemoryHistory({ initialEntries: ["/"] }),

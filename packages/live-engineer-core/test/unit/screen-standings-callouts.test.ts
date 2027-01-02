@@ -57,7 +57,7 @@ function race() {
   const detector = new RaceEventDetector();
   let sequence = 0;
   const step = (readings: ScreenPenaltyReading[], position = 9): RaceEventV1[] =>
-    detector.detect(frameAt(sequence++, { "race.race-position": position }), undefined, null, null, null, readings).events.filter(({ eventKey }) => eventKey === "standings-penalty");
+    detector.detect(frameAt(sequence++, { "race.race-position": position }), { screenPenalties: readings }).events.filter(({ eventKey }) => eventKey === "standings-penalty");
   step([]);
   return (readings: ScreenPenaltyReading[], position?: number) => step(readings, position).map(({ payload }) => payload);
 }

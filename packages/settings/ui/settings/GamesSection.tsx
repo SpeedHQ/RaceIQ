@@ -57,15 +57,17 @@ export function GamesSection() {
           </TabsContent>
         </Tabs>
       </div>
-      <SettingRow id="auto-race-plan" label={m.auto_race_plan_label()} help={<span id="auto-race-plan-desc">{m.auto_race_plan_desc()}</span>}>
-        <Switch
-          aria-label={m.auto_race_plan_label()}
-          aria-describedby="auto-race-plan-desc"
-          checked={displaySettings.autoRacePlanEnabled ?? true}
-          disabled={saveSettings.isPending}
-          onCheckedChange={(enabled) => saveSettings.mutate({ autoRacePlanEnabled: enabled })}
-        />
-      </SettingRow>
+      {featureFlags().racePlanner && (
+        <SettingRow id="auto-race-plan" label={m.auto_race_plan_label()} help={<span id="auto-race-plan-desc">{m.auto_race_plan_desc()}</span>}>
+          <Switch
+            aria-label={m.auto_race_plan_label()}
+            aria-describedby="auto-race-plan-desc"
+            checked={displaySettings.autoRacePlanEnabled ?? true}
+            disabled={saveSettings.isPending}
+            onCheckedChange={(enabled) => saveSettings.mutate({ autoRacePlanEnabled: enabled })}
+          />
+        </SettingRow>
+      )}
       <PitTimeFallbackControls />
     </div>
   );

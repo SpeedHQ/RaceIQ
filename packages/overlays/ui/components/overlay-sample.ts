@@ -202,7 +202,6 @@ export function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     deltaToBestS: -0.218,
     distanceDrivenM: 48_612,
     standings: SAMPLE_STANDINGS,
-    nearby: SAMPLE_STANDINGS.slice(1, 4),
     raceDataStatus: "available",
     damage: { variant: "closed-wheel", front: 109.7, rear: 49, left: 0, right: 12.9, centre: 171.7 },
     damageDataStatus: "available",
@@ -211,7 +210,6 @@ export function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     fuelDataStatus: "available",
     sectors: { count: 3, current: 2, currentTimes: [30.112, 31.004, undefined], lastTimes: [30.288, 31.102, 31.221], bestTimes: [30.112, 30.951, 31.034], lastLapS: 92.611, bestLapS: 92.184 },
     tires: {
-      compound: "Soft",
       thresholdsC: { cold: 70, warm: 100, hot: 120 },
       wheels: {
         fl: { tempC: 92, healthPct: 88, pressure: samplePressure(27.6), brakeTempC: 512 },

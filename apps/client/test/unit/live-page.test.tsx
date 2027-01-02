@@ -5,6 +5,7 @@ import { telemetryStore, type TelemetryState } from "@raceiq/client-platform/sto
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeSectors } from "@raceiq/overlays/sample-telemetry";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { EngineerVoiceProvider } from "@raceiq/live-engineer/ui";
 import { LivePage } from "../../src/components/live/LivePage";
 import { fakeForzaSemanticFixture, fakeIRacingSemanticFixture } from "../../src/stories/fakeData";
 import { renderPage } from "../support/app-page";
@@ -22,7 +23,7 @@ function receive(view: LiveTelemetryView | null, state: Partial<TelemetryState> 
 }
 
 const withLapTime = (view: LiveTelemetryView, currentLapS: number): LiveTelemetryView => ({ ...view, timing: { ...view.timing, currentLapS } });
-const openLive = (gameId?: GameId) => renderPage(() => <LivePage gameId={gameId} />, { path: gameId === "iracing" ? "/iracing/live" : "/live" });
+const openLive = (gameId?: GameId) => renderPage(() => <EngineerVoiceProvider><LivePage gameId={gameId} /></EngineerVoiceProvider>, { path: gameId === "iracing" ? "/iracing/live" : "/live" });
 const heading = (name: string) => screen.queryByRole("heading", { name });
 
 test("shows each new lap time while iRacing sends, and waits again once the last frame is old", async () => {

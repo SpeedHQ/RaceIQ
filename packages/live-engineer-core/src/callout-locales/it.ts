@@ -168,8 +168,22 @@ export const it: CalloutLocale = {
   fuel: {
     low: { generic: ["Il carburante è basso.", "Il carburante sta calando.", "Carburante basso, attenzione."], withLaps: (laps) => [`Carburante basso, ne hai per ${laps}.`, `Il carburante sta calando, ne hai per ${laps}.`] },
     critical: { generic: ["Il carburante è critico.", "Carburante critico.", "Il carburante è critico."], withLaps: (laps) => [`Carburante critico, ne hai per ${laps}.`, `Il carburante è critico, ne hai per ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `A questo consumo ti mancano ${shortfall} di carburante.` : undefined, "A questo consumo ti servirà più carburante per finire.", "Devi risparmiare carburante per arrivare al traguardo."),
+    save: ["Risparmia benzina o non finiamo la gara.", "Devi risparmiare benzina per arrivare al traguardo.", "Siamo un po' corti di benzina. Alza e veleggia."],
+    box: (shortfall) => shortfall
+      ? [`Ci manca benzina per ${shortfall}. Box in questo giro.`, `La benzina non basta, ci manca per ${shortfall}. Box per rifornire.`]
+      : ["La benzina non basta fino alla fine. Box in questo giro.", "Non abbiamo benzina per finire. Box per rifornire."],
     toFinish: (spare) => present(spare ? `Hai abbastanza carburante per finire, con ${spare} di margine.` : undefined, "Ora hai abbastanza carburante per finire a questo consumo.", "Il carburante basta fino al traguardo."),
+  },
+  tires: {
+    wheels: { frontLeft: "anteriore sinistra", frontRight: "anteriore destra", rearLeft: "posteriore sinistra", rearRight: "posteriore destra" },
+    cliff: {
+      one: (wheel) => [`La gomma ${wheel} è al limite. Box in questo giro.`, `La gomma ${wheel} è usurata. Box per le gomme.`],
+      many: ["Le tue gomme sono al limite. Box in questo giro.", "Le gomme sono usurate. Box per cambiarle."],
+    },
+    dead: {
+      one: (wheel) => [`La gomma ${wheel} è morta. Box adesso.`, `La gomma ${wheel} è finita. Box, box.`],
+      many: ["Le gomme sono morte. Box adesso.", "Le tue gomme sono finite. Box, box."],
+    },
   },
   plan: {
     leads: {
@@ -192,6 +206,17 @@ export const it: CalloutLocale = {
     losing: (rate, gap) => gap ? `Perdi ${rate} da quello davanti, distacco ${gap}.` : `Perdi ${rate} da quello davanti.`,
   },
   gapRepeat: (gap) => `Ora ${gap} di distacco.`,
+  gapNamed: {
+    closingAhead: "Stai recuperando su {name}, distacco {gap}.",
+    growingAhead: "{name} davanti sta scappando, distacco {gap}.",
+    closingBehind: "{name} dietro si avvicina, distacco {gap}.",
+    growingBehind: "Stai scappando, {gap} su {name}.",
+    gaining: "Guadagni {rate} su {name}, distacco {gap}.",
+    losing: "Perdi {rate} su {name}, distacco {gap}.",
+    nowAhead: "{name} davanti, {gap}.",
+    nowBehind: "{name} dietro, {gap}.",
+    carNumbered: "vettura {number}",
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Stai recuperando sull'auto davanti, a {gap}.", "Stai riducendo il distacco dall'auto davanti.", "Stai recuperando sull'auto davanti."),
     "gap-ahead-growing": gapLine("L'auto davanti si sta allontanando, a {gap}.", "L'auto davanti si sta allontanando.", "L'auto davanti sta scappando."),
@@ -250,6 +275,10 @@ export const it: CalloutLocale = {
     numbered: (number, ahead, level) => level === "high"
       ? [`Rischio rosso, auto ${number} ${ahead ? "davanti" : "dietro"}.`]
       : [`Rischio arancione, auto ${number} ${ahead ? "davanti" : "dietro"}.`],
+    unnamed: {
+      medium: { ahead: "Rischio arancione davanti.", behind: "Rischio arancione dietro." },
+      high: { ahead: "Rischio rosso davanti.", behind: "Rischio rosso dietro." },
+    },
   },
   hazards: {
     caution: { ahead: "Attento avanti", left: "Attento a sinistra", centre: "Attento al centro", right: "Attento a destra" },
@@ -267,11 +296,11 @@ export const it: CalloutLocale = {
   },
   flags: {
     black: ["Bandiera nera. Bandiera nera."],
-    blue: ["Bandiera blu.", "Bandiera blu, auto più veloce dietro."],
+    blue: ["Bandiera blu."],
     green: ["Bandiera verde.", "Siamo in verde."],
     yellow: ["Bandiera gialla."],
     red: ["Bandiera rossa."],
-    white: ["Bandiera bianca.", "Bandiera bianca, auto lenta davanti.", "Auto lenta davanti, bandiera bianca."],
+    white: ["Bandiera bianca."],
     checkered: ["Bandiera a scacchi."],
     penalty: ["Bandiera di penalità esposta.", "Bandiera di penalità."],
     black_white: ["Bandiera bianca e nera. È un avvertimento, guida pulito.", "Bandiera bianca e nera, sei stato avvertito. Attento ai limiti della pista.", "Bandiera di avvertimento, bianca e nera. Guida più pulito."],
@@ -300,7 +329,10 @@ export const it: CalloutLocale = {
       2: (parts) => `Danni gravi: ${joinWords(parts, "e")}.`,
       3: (parts) => `Danni critici: ${joinWords(parts, "e")}. Box per riparare.`,
     },
-    allOver: { 1: "Danni lievi su tutta la macchina. Continua.", 2: "Danni gravi su tutta la macchina.", 3: "Danni critici su tutta la macchina. Box per riparare." },
+    allOver: { 1: "Danni lievi su tutta la macchina. Continua.", 2: "Danni gravi su tutta la macchina.", 3: "Danni critici su tutta la macchina." },
+    groupedCritical: (parts) => `Danni critici: ${joinWords(parts, "e")}.`,
+    critical: fillPart(["Danni gravi: {part}.", "Brutta situazione: {part}. Vacci piano.", "Grosso danno: {part}. Porta la macchina a casa."]),
+    heavyStop: fillPart(["{Part} è in condizioni critiche. Rientra ai box per le riparazioni.", "{Part} ha subito danni gravi. Dobbiamo rientrare ai box.", "{Part} ha danni critici. Rientra ai box per riparare."]),
     parts: {
       "left side of the front wing": "la parte sinistra dell'ala anteriore",
       "right side of the front wing": "la parte destra dell'ala anteriore",
@@ -345,15 +377,15 @@ export const it: CalloutLocale = {
       "engine-stalled": ["Hai spento il motore.", "Motore spento, prova a riavviarlo."],
       "oil-temperature-warning": ["La temperatura dell'olio è alta, tienila d'occhio.", "L'olio si sta scaldando."],
       "required-repairs": ["Hai riparazioni obbligatorie da scontare.", "Riparazioni obbligatorie in sospeso."],
-      "optional-repairs": ["Riparazioni facoltative disponibili se rientriamo.", "Possiamo fare delle riparazioni a una sosta."],
-      "front-left-tyre-flat": ["La gomma anteriore sinistra è a terra.", "Foratura anteriore sinistra."],
-      "front-left-wheel-detached": ["La ruota anteriore sinistra si è staccata.", "Ruota anteriore sinistra persa."],
-      "front-right-tyre-flat": ["La gomma anteriore destra è a terra.", "Foratura anteriore destra."],
-      "front-right-wheel-detached": ["La ruota anteriore destra si è staccata.", "Ruota anteriore destra persa."],
-      "rear-left-tyre-flat": ["La gomma posteriore sinistra è a terra.", "Foratura posteriore sinistra."],
-      "rear-left-wheel-detached": ["La ruota posteriore sinistra si è staccata.", "Ruota posteriore sinistra persa."],
-      "rear-right-tyre-flat": ["La gomma posteriore destra è a terra.", "Foratura posteriore destra."],
-      "rear-right-wheel-detached": ["La ruota posteriore destra si è staccata.", "Ruota posteriore destra persa."],
+      "optional-repairs": ["Abbiamo dei danni, ma nessuna riparazione obbligatoria.", "La macchina è danneggiata, ma le riparazioni sono facoltative."],
+      "front-left-tyre-flat": ["La gomma anteriore sinistra è a terra. Box in questo giro.", "Foratura anteriore sinistra. Box in questo giro."],
+      "front-left-wheel-detached": ["La ruota anteriore sinistra si è staccata. Box in questo giro.", "Ruota anteriore sinistra persa. Box in questo giro."],
+      "front-right-tyre-flat": ["La gomma anteriore destra è a terra. Box in questo giro.", "Foratura anteriore destra. Box in questo giro."],
+      "front-right-wheel-detached": ["La ruota anteriore destra si è staccata. Box in questo giro.", "Ruota anteriore destra persa. Box in questo giro."],
+      "rear-left-tyre-flat": ["La gomma posteriore sinistra è a terra. Box in questo giro.", "Foratura posteriore sinistra. Box in questo giro."],
+      "rear-left-wheel-detached": ["La ruota posteriore sinistra si è staccata. Box in questo giro.", "Ruota posteriore sinistra persa. Box in questo giro."],
+      "rear-right-tyre-flat": ["La gomma posteriore destra è a terra. Box in questo giro.", "Foratura posteriore destra. Box in questo giro."],
+      "rear-right-wheel-detached": ["La ruota posteriore destra si è staccata. Box in questo giro.", "Ruota posteriore destra persa. Box in questo giro."],
     },
   },
   experiment: {

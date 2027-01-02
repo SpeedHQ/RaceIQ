@@ -1,5 +1,6 @@
 import { DEFAULT_LOCAL_ENDPOINT } from "@raceiq/shared/integrations/ai/local-reasoning";
 import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { endpointRequiresModel } from "@raceiq/shared/integrations/ai/providers";
 import type { ChatGptAccountBinding } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 import { getChatGptCatalog } from "./chatgpt-subscription-catalog";
@@ -55,6 +56,16 @@ export function selectedAiSettings(settings: AppSettings, feature: AiFeature): {
     model,
     thinkingBudget: settings[config.thinkingBudgetSetting] ?? (fallback ? settings[fallback.thinkingBudgetSetting] : null),
   };
+}
+
+const noProviderMessage = (section: string): string => `No AI provider selected. Choose one in Settings → AI ${section}.`;
+const noModelMessage = (section: string): string => `No AI model selected. Choose one in Settings → AI ${section}.`;
+
+/** The provider for a chat turn, or the message that tells the driver what to choose first. */
+export function chatSelection({ chatProvider, chatModel, localEndpoint }: AppSettings): { provider: Exclude<AppSettings["chatProvider"], ""> } | { error: string } {
+  if (!chatProvider) return { error: noProviderMessage("Chat") };
+  if (!chatModel.trim() && endpointRequiresModel(chatProvider, localEndpoint)) return { error: noModelMessage("Chat") };
+  return { provider: chatProvider };
 }
 
 type SubscriptionHost = { bindActive(): Promise<ChatGptAccountBinding>; hasDirectLocalAiAccess(): boolean };
@@ -114,7 +125,7 @@ export async function resolveAi(
   const selected = selectedAiSettings(settings, feature);
   const section = sectionFor(feature);
   if (!selected.provider) {
-    throw new AiProviderError(`No AI provider selected. Choose one in Settings → AI ${section}.`, {
+    throw new AiProviderError(noProviderMessage(section), {
       code: "missing-provider",
     });
   }
@@ -127,9 +138,9 @@ export async function resolveAi(
     });
   }
 
-  const model = selected.model.trim() || AI_PROVIDERS[provider].defaultModel;
+  const model = selected.model.trim() || (endpointRequiresModel(provider, settings.localEndpoint) ? "" : AI_PROVIDERS[provider].defaultModel);
   if (!model) {
-    throw new AiProviderError(`No AI model selected. Choose one in Settings → AI ${section}.`, {
+    throw new AiProviderError(noModelMessage(section), {
       code: "missing-model",
       provider,
     });

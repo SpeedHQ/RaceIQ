@@ -13,7 +13,6 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   pace: { title: m.streaming_pace_title, explain: m.streaming_pace_description },
   sectors: { title: m.streaming_sectors_title, explain: m.streaming_sectors_description },
   standings: { title: m.streaming_standings_title, explain: m.streaming_standings_description },
-  nearby: { title: m.streaming_nearby_title, explain: m.streaming_nearby_description },
   tires: { title: m.streaming_tires_title, explain: m.streaming_tires_description },
   fuel: { title: m.streaming_fuel_title, explain: m.streaming_fuel_description },
   damage: { title: m.streaming_damage_title, explain: m.streaming_damage_description },
@@ -24,7 +23,6 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   weather: { title: m.streaming_weather_title, explain: m.streaming_weather_description },
   distance: { title: m.streaming_distance_title, explain: m.streaming_distance_description },
   recap: { title: m.streaming_recap_title, explain: m.streaming_recap_description },
-  relative: { title: m.overlays_streaming_widget_relative_title, explain: m.overlays_streaming_widget_relative_description },
   radar: { title: m.overlays_streaming_widget_radar_title, explain: m.overlays_streaming_widget_radar_description },
   delta: { title: m.overlays_streaming_widget_delta_title, explain: m.overlays_streaming_widget_delta_description },
   session: { title: m.overlays_streaming_widget_session_title, explain: m.overlays_streaming_widget_session_description },
@@ -36,6 +34,7 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   tiregauges: { title: m.overlays_streaming_widget_tiregauges_title, explain: m.overlays_streaming_widget_tiregauges_description },
   segments: { title: m.overlays_streaming_widget_segments_title, explain: m.overlays_streaming_widget_segments_description },
   pitwindow: { title: m.overlays_streaming_widget_pitwindow_title, explain: m.overlays_streaming_widget_pitwindow_description },
+  racetimeline: { title: m.race_timeline_title, explain: m.overlays_streaming_widget_racetimeline_description },
   race: { title: m.overlays_streaming_widget_race_title, explain: m.overlays_streaming_widget_race_description },
   experiment: { title: m.overlays_experiment_title, explain: m.overlays_experiment_description },
   menu: {

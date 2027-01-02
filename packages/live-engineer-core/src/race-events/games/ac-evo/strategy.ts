@@ -1,4 +1,4 @@
-import { fuelFromSteadyVolume, fuelToFinishFromLapsRemaining, pitLaneFromStatus, pushNowFromLapsRemaining } from "../../detectors/strategy";
+import { fuelFromSteadyVolume, fuelToFinishOnRaceClock, pitLaneFromStatus, pushNowOnRaceClock } from "../../detectors/strategy";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
 
 export const acEvoStrategy: AreaCallouts<"ac-evo", "strategy"> = {
@@ -6,7 +6,7 @@ export const acEvoStrategy: AreaCallouts<"ac-evo", "strategy"> = {
     "pit-this-lap": notBuilt("no-game-branch", "no pit window model"),
     "pit-pit-pit": notBuilt("no-game-branch", "no pit window model"),
   }),
-  "fuel-to-finish": supported(fuelToFinishFromLapsRemaining),
-  "push-now": supported(pushNowFromLapsRemaining),
+  "fuel-to-finish": supported(fuelToFinishOnRaceClock),
+  "push-now": supported(pushNowOnRaceClock),
   "pit-lane": supported(pitLaneFromStatus),
 };

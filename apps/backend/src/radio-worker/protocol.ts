@@ -35,7 +35,7 @@ export type MainToRadio =
   | { type: "live-port"; port: MessagePort }
   | { type: "settings"; settings: RadioStationSettings }
   | { type: "announcement"; text: string; volume: number }
-  | { type: "answer"; id: string; wav: ArrayBuffer }
+  | { type: "answer"; id: string; wav: ArrayBuffer; fromMs: number }
   | { type: "answer-stop"; id: string }
   | { type: "speech"; id: number; wav: ArrayBuffer }
   | { type: "speech-failed"; id: number; error: string }

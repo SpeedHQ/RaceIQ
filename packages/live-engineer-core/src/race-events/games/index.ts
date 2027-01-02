@@ -8,6 +8,7 @@ import { fm2023 } from "./fm-2023";
 import { gt7 } from "./gt7";
 import { iracing } from "./iracing";
 import { lmu, lmuEventOrder } from "./lmu";
+import { raceroomTyreWorn } from "./raceroom/car-health";
 import { raceroomSession } from "./raceroom/session";
 import { raceroomStrategy } from "./raceroom/strategy";
 
@@ -21,9 +22,10 @@ export const GAME_CALLOUTS: { [G in GameId]: GameCallouts<G> } = {
   ams2,
   gt7,
   raceroom: {
-    ...allNotBuilt("detector-not-implemented", "RaceRoom does not provide the telemetry required for this callout."),
+    ...allNotBuilt("detector-not-implemented", "not built for RaceRoom yet"),
     ...raceroomSession,
     ...raceroomStrategy,
+    ...raceroomTyreWorn,
   },
 };
 

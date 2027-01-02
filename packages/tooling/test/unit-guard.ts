@@ -63,7 +63,9 @@ function opensForReading([, flags]: readonly unknown[]): boolean {
   return flags === undefined || typeof flags === "function" || flags === "r" || flags === fs.constants.O_RDONLY;
 }
 
+/** An open file passed this check when it was opened. */
 function writesLog([path]: readonly unknown[]): boolean {
+  if (typeof path === "number") return true;
   if (typeof path !== "string") return false;
   const target = resolve(path);
   return target === dataDir || (dirname(target) === dataDir && /^raceiq.*\.log$/.test(basename(target)));
@@ -82,7 +84,7 @@ guard(net, "net", ["connect", "createConnection", "createServer"]);
 guard(dgram, "dgram", ["createSocket"]);
 for (const [module, label] of [[http, "http"], [https, "https"]] as const) guard(module, label, ["createServer", "get", "request"]);
 guard(fs, "fs", FILE_WRITERS, writesLog);
-guard(fs, "fs", ["open", "openSync"], opensForReading);
+guard(fs, "fs", ["open", "openSync"], (args) => opensForReading(args) || writesLog(args));
 guard(fsPromises, "fs/promises", FILE_WRITERS);
 guard(fsPromises, "fs/promises", ["open"], opensForReading);
 syncBuiltinESMExports();

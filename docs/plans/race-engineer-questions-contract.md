@@ -89,7 +89,12 @@ type EngineerToolResult<T> =
 | `get_gaps` | `target` | gap, trend, catch estimate, plus that car's last and best lap, pit state and tyres where reported |
 | `get_pace` | none | recent laps, best, average, sector times |
 | `get_section_time` | optional `section`, `reference` | one section's times, delta, braking and throttle difference; without a section, the 3 biggest losses |
-| `get_fuel_strategy` | none | fuel, laps of fuel left, active plan's next stop |
+| `get_fuel_strategy` | none | fuel, laps of fuel left, laps and fuel to the finish, active plan's next stop |
+| `get_lap_records` | none | own full laps with this car on this track over every session: all-time best, fastest, best and laps of each session, and the best in every other car |
+| `get_race_strategy`, `simulate_plan`, `list_stint_history` | what-if inputs | active pit strategy and alternatives, whole-race simulations, measured stints |
+| `get_setup_issues`, `compare_lap_consistency`, `compare_laps` | lap ids | setup symptoms, corner consistency and a comparison of two saved laps |
+| `save_note` | `note` | adds one line to the session notes; the only tool that writes |
+| `get_rivals` | none | every other car, nearest first: number, name, position, side, gap, last and best lap, pit state, virtual energy left, incidents and track cuts |
 | `get_car_dynamics` | optional `section`, `laps` | balance, grip use, slip, lockups, G-forces and suspension by corner phase |
 | `get_lap_trace` | `lap`, optional `section`, `channels` | samples and statistics from a lap recording, including the unfinished lap |
 | `get_session_data` | `topics`, `channels`, `search`, `target` | any current value, with units |
@@ -99,11 +104,11 @@ type EngineerToolResult<T> =
 
 ### Gaps and targets
 
-`target` is `next`, `behind`, `leader`, `last-discussed`, a driver name or a position.
+`target` is `next`, `behind`, `leader`, `last-discussed`, a driver name, a car number or a position.
 
 - `next` is the car one place ahead **in class**. It is never simply the nearest car on track.
 - `last-discussed` is the last car in an answer, or `next` if there was none. A failed question does not change it.
-- In practice and qualifying, `next` compares best lap times and returns no track gap.
+- In practice and qualifying, `next` compares best lap times and returns no race gap. AC Evo also gives `onTrackGapS` in every session.
 - A name matching several cars returns `ambiguous`.
 
 | Game | Gap source |
@@ -112,7 +117,7 @@ type EngineerToolResult<T> =
 | iRacing | Difference in `gap-to-leader` between class neighbours. Never `relative-gap`, which is the nearest car on track |
 | LMU | Difference in `time-behind-leader` between class neighbours |
 | ACC | The player's own neighbour gap, only when that car is in the same class |
-| AC Evo | Gap trend used by the callouts, timed from car positions. Only the nearest cars ahead and behind on track; they may be a lap apart, and the answer says so. A named car, a position or the leader is `unavailable` |
+| AC Evo | Gap trend used by the callouts, timed from car positions. RaceIQ follows every car, so a car number, or a name from the standings, finds any of them. Cars may be a lap apart, and the answer says so. Without the standings, a position or the leader is `unavailable` |
 | Forza Motorsport, AMS2, GT7 | `unavailable` |
 
 F1 25 is confirmed by recording. iRacing, LMU and ACC match the parsers, but no recording has usable race gaps yet.
@@ -144,7 +149,7 @@ interface CatchEstimate {
 ### Section times
 
 - `section` accepts a corner name, turn number, sector or `last-corner`.
-- Loss = mean section time over the last 5 valid laps minus the reference lap's time there. Pit, out and invalid laps are excluded.
+- Loss = mean section time over the last 5 full laps, including laps invalid for track limits, minus the reference lap's time there. Pit, out and other invalid laps are excluded.
 - Section times stay pending until the lap detector confirms the lap and its validity.
 - Fewer than 2 comparable laps → `unavailable`. The all-time reference is `unavailable` until it has loaded.
 - An unknown or ambiguous section returns `ambiguous` with the closest options.
@@ -186,7 +191,7 @@ type DynamicsMetric =
 - Phases come from recorded frames. Entry: corner start until brake falls below 5%. Middle: until throttle passes 20%. Exit: until the corner ends. A corner taken without braking has no entry phase.
 - Only cornering time counts for balance, using the existing speed and lateral G limits.
 - Without a section, it returns the 3 corners with the strongest imbalance.
-- `laps` is `current`, `last` or `recent`, the last 5 valid laps. A pattern needs at least 2 of them; otherwise it is described as one event.
+- `laps` is `current`, `last` or `recent`, the last 5 full laps, including laps invalid for track limits. A pattern needs at least 2 of them; otherwise it is described as one event.
 - A metric hidden in the panel for a game is `unavailable` here. AMS2 slip angle is also `unavailable`: replay estimates it from car geometry that only the client loads.
 - He may link balance to measured inputs. Setup suggestions are general, given only when asked, and never applied.
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import {
   LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLE_SIZE,
-  LMU_SCORING_VEHICLES_OFFSET, LMU_TELEMETRY, LMU_TELEMETRY_INFO_OFFSET,
+  LMU_SCORING_VEHICLES_OFFSET, LMU_TELEMETRY, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -16,7 +16,6 @@ import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { projectFlags } from "@raceiq/overlays/flags";
-import { projectRelative } from "@raceiq/overlays/relative";
 import { StrategyRebuild } from "@raceiq/race-strategy-core/server/strategy-rebuild";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { isRaceEngineerFlagSegment } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -103,7 +102,7 @@ class LiveChain {
     const { schema, frame, semanticFrame, radarFrame } = this.projector.project({ packet, receivedAtMs });
     this.schema = schema ?? this.schema;
     const gapTrend = this.gaps.feed(radarFrame!, this.elapsedS * 1000);
-    const batch = this.detector.detect(semanticFrame, undefined, gapTrend);
+    const batch = this.detector.detect(semanticFrame, { gapTrend });
     this.engine.consume(batch);
     const { events } = batch;
     return { schema: this.schema!, frame: { ...frame!, context: { ...frame!.context, gapTrend } }, gapTrend, events };
@@ -111,6 +110,21 @@ class LiveChain {
 }
 
 describe("LMU live chain", () => {
+  test("reads the virtual energy of another car by vehicle ID, and leaves it out for a car without any", () => {
+    const { memory } = new LiveChain();
+    const other = TELEMETRY + LMU_TELEMETRY_INFO_SIZE;
+    memory.writeUInt8(2, LMU_TELEMETRY_HEADER_OFFSET);
+    memory.writeInt32LE(Number(OPPONENT_ID), other + LMU_TELEMETRY.id);
+    const energyWhen = (fraction: number) => {
+      memory.writeFloatLE(fraction, other + LMU_TELEMETRY.virtualEnergy);
+      const { value, state } = new LmuOpponentIdentityTracker().snapshot(memory, "energy", 1n, PLAYER_ID)!
+        .find(({ vehicleId }) => vehicleId === Number(OPPONENT_ID))!.channels["fuel.competitor.virtual-energy"]!;
+      return [value, state];
+    };
+    expect(energyWhen(0.75)).toEqual([0.75, "ok"]);
+    expect(energyWhen(0)).toEqual([null, "missing"]);
+  });
+
   test("flags follow the sector the player is in", () => {
     const chain = new LiveChain();
     chain.memory.writeUInt8(0, SCORING + LMU_SCORING_INFO.yellowFlagState);
@@ -188,15 +202,6 @@ describe("LMU live chain", () => {
       .toEqual([[], [], ["yellow"], ["yellow"], ["green"]]);
   });
 
-  test("relative names the car at the native gap and signs it as ahead", () => {
-    const chain = new LiveChain();
-    const { schema, frame } = chain.step();
-    expect(projectRelative(schema, frame)).toMatchObject({ state: "live", rows: [
-      { key: "ahead", gapS: -2, name: "Controlled opponent", risk: "clean", trend: { carId: OPPONENT_ID } },
-      { key: "behind", gapS: undefined },
-    ] });
-  });
-
   for (const [cause, offset] of [["a track-limits step", LMU_TELEMETRY.trackLimitsSteps], ["an invalidated lap", LMU_TELEMETRY.lapInvalidated]] as const) {
     test(`${cause} calls out one player track cut`, () => {
       const chain = new LiveChain();
@@ -248,10 +253,9 @@ describe("LMU live chain", () => {
     for (let cut = 0; cut < 6; cut += 1) hold(3);
     expect(hold(-2).gapTrend!.riskyCars).toEqual([]);
     for (let cut = 0; cut < 6; cut += 1) { hold(3); hold(-2); }
-    const { schema, frame, gapTrend } = hold(-2);
+    const { gapTrend } = hold(-2);
     expect(gapTrend!.riskyCars).toMatchObject([{ carId: OPPONENT_ID, level: "high", trackCutCount: 6 }]);
     expect(called).toEqual(["risky-driver-ahead"]);
-    expect(projectRelative(schema, frame)).toMatchObject({ rows: [{ key: "ahead", risk: "high" }, { key: "behind", risk: null }] });
   });
 });
 

@@ -1,6 +1,7 @@
 import { useSaveSettings, useSettings } from "@raceiq/client-platform/hooks/settings";
 import { m } from "@raceiq/client-platform/messages";
-import { Button } from "@raceiq/client-ui/button";
+import { SettingRow } from "@raceiq/client-ui/setting-row";
+import { Switch } from "@raceiq/client-ui/switch";
 import { WAKE_PHRASES } from "@raceiq/shared/platform/voice-chat/wake-word";
 import { SpeechModelSetup, TalkButton, VoiceModeSwitch, VoiceWaveform } from "@raceiq/voice-input";
 import { useState } from "react";
@@ -56,26 +57,39 @@ export function EngineerVoiceMode() {
   </div>;
 }
 
-export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
-  const { snapshot, setup, mic } = voice;
-  const active = snapshot.phase !== "off";
+/** The switch that turns listening on and off, with what he hears below it. */
+export function EngineerVoiceSwitch({ voice }: { voice: EngineerVoice }) {
+  const { snapshot, setup } = voice;
   const status = voiceStatusKey(snapshot);
   const wakePhrase = useWakePhrase();
   const isAwaitingPhrase = wakePhrase !== null && snapshot.phase === "on" && snapshot.mode === "auto";
   return <div className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <EngineerVoiceMode />
-      {active
-        ? <Button type="button" variant="app-outline" size="app-sm" onClick={voice.stop}>{m.race_engineer_voice_stop()}</Button>
-        : !setup.open && <Button type="button" variant="app-outline" size="app-sm" onClick={voice.start}>{m.race_engineer_voice_start()}</Button>}
-    </div>
-    <p role="status" aria-live="polite" className="text-sm">{isAwaitingPhrase ? m.race_engineer_voice_wake_ready({ phrase: wakePhrase }) : status ? m[status]() : ""}</p>
-    {setup.open && !active && <SpeechModelSetup model={setup.model} onBegin={voice.begin} onCancel={voice.stop} />}
+    <SettingRow id="talk-by-voice" label={m.race_engineer_settings_voice_title()}>
+      <Switch aria-label={m.race_engineer_settings_voice_title()} checked={snapshot.phase !== "off" || setup.open} onCheckedChange={(on) => on ? voice.start() : voice.stop()} />
+    </SettingRow>
+    <p role="status" aria-live="polite" className="text-sm empty:hidden">{isAwaitingPhrase ? m.race_engineer_voice_wake_ready({ phrase: wakePhrase }) : status ? m[status]() : ""}</p>
+    <VoiceActivity voice={voice} />
+  </div>;
+}
+
+export function EngineerVoiceControls({ voice }: { voice: EngineerVoice }) {
+  return <div className="space-y-3">
+    <EngineerVoiceSwitch voice={voice} />
+    <EngineerVoiceMode />
+  </div>;
+}
+
+/** What the microphone picks up, and what stops it from working. */
+export function VoiceActivity({ voice: { snapshot, setup, mic, begin, stop } }: { voice: EngineerVoice }) {
+  const active = snapshot.phase !== "off";
+  const text = snapshot.partial || snapshot.heard;
+  return <>
+    {setup.open && !active && <SpeechModelSetup model={setup.model} onBegin={begin} onCancel={stop} />}
     {active && <div className="flex flex-col items-center gap-2">
       <VoiceWaveform source={mic} />
       {snapshot.mode === "push-to-talk" && <TalkButton talking={snapshot.talking} disabled={snapshot.phase !== "on"} onTalk={(talking) => mic.setTalking(talking)} />}
-      {snapshot.partial && <p className="max-w-full break-words text-sm text-app-text-muted">{snapshot.partial}</p>}
+      {text && <p className="max-w-full break-words text-sm text-app-text-muted">{text}</p>}
     </div>}
     {snapshot.error && <p role="alert" className="text-sm text-status-danger">{m[VOICE_ERRORS[snapshot.error]]()}</p>}
-  </div>;
+  </>;
 }

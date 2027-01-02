@@ -50,7 +50,8 @@
     "./toggle-group": "./src/toggle-group.tsx",
     "./toggle-group-03": "./src/toggle-group-03.tsx",
     "./tooltip": "./src/tooltip.tsx",
-    "./weather-icon": "./src/weather-icon.tsx"
+    "./weather-icon": "./src/weather-icon.tsx",
+    "./wheel-card": "./src/wheel-card.tsx"
   },
   "scripts": {
     "lint": "oxlint .",

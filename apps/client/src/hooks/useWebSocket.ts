@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { queryClient } from "@raceiq/client-platform/query/queryClient";
 import { client } from "../lib/rpc";
 import { probeMessage } from "../lib/stall-probe";
-import { isLiveSocketAdvertisementMessageV1, type LiveSocketAttachmentMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import { isLiveSocketAdvertisementMessageV1, isSectorSoundOwnerMessageV1, type LiveSocketAttachmentMessageV1, type SectorSoundOutput, type SectorSoundOutputMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { createLiveSocketClient, isSupersededFrame, type LiveSocketClient } from "./live-socket";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerRadioStateMessageV1 } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
@@ -27,6 +27,8 @@ import { refreshClassificationMigration, acceptClassificationMigrationSnapshot }
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
+import { getSoundEnabled } from "@raceiq/client-platform/settings/settings-storage";
+import { isDesktopApp } from "@raceiq/online/ui";
 import { RaceStrategySnapshotSchema } from "@raceiq/shared/racing/strategy/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
@@ -281,7 +283,8 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   if (data.type === "status") {
     const { type: __ignored, ...status } = data;
     telemetryStore.actions.setServerStatus(status as unknown as ServerStatus);
-  } else if (data.type === "telemetry-idle") {
+  } else if (isSectorSoundOwnerMessageV1(data)) telemetryStore.actions.setSectorSoundOwner(data.owner);
+  else if (data.type === "telemetry-idle") {
     telemetryStore.actions.clearTelemetry(true);
     devTelemetryStore.actions.setPacket(null);
   } else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
@@ -292,6 +295,12 @@ function applyTelemetryStatusMessage(data: Record<string, unknown>): boolean {
   } else if (data.type === "dev-state") telemetryStore.actions.setDevState(data);
   else return false;
   return true;
+}
+
+function sectorSoundOutput(): SectorSoundOutput | null {
+  if (!getSoundEnabled()) return null;
+  if (isDesktopApp()) return "desktop";
+  return navigator.userActivation?.hasBeenActive ? "browser" : "blocked";
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
@@ -307,7 +316,10 @@ function fetchVersionInfo(signal: AbortSignal) {
 }
 
 
-export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: boolean } = {}) {
+/** The screen cannot show more; the time between frames is left to painting. */
+const MIN_FRAME_INTERVAL_MS = 16;
+
+export function useWebSocket({ reportsSound = true }: { reportsSound?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -318,6 +330,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
     let pendingFrame: Record<string, unknown> | null = null;
     let liveSocket: LiveSocketClient | null = null;
     let frameRequest: number | undefined;
+    let shownAt = Number.NEGATIVE_INFINITY;
     const dropPendingFrame = () => {
       window.clearTimeout(frameRequest);
       frameRequest = undefined;
@@ -327,6 +340,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       const frame = pendingFrame;
       dropPendingFrame();
       if (!frame) return;
+      shownAt = performance.now();
       const current = telemetryStore.get().telemetryFrame;
       if (current && current.sequence === frame.sequence && current.streamId === frame.streamId && current.sessionId === frame.sessionId) return;
       handleWebSocketMessage(frame);
@@ -367,6 +381,15 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
       const mainUrl = buildWebSocketUrl(window.location, devTarget);
       const ws = new WebSocket(mainUrl);
       wsRef.current = ws;
+      let reportedSoundOutput: SectorSoundOutput | null = null;
+      // The status arrives every second, which is soon enough to notice a first click or a changed sound setting.
+      const reportSoundOutput = (messageType: unknown) => {
+        if (!reportsSound || messageType !== "status") return;
+        const output = sectorSoundOutput();
+        if (output === reportedSoundOutput || ws.readyState !== WebSocket.OPEN) return;
+        reportedSoundOutput = output;
+        ws.send(JSON.stringify({ type: "sector-sound-output", output } satisfies SectorSoundOutputMessageV1));
+      };
 
       // Read store actions via stable references — stable, no dependency issues
 
@@ -403,23 +426,22 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         try {
           const data = JSON.parse(message) as Record<string, unknown>;
           probeMessage(data.type);
+          reportSoundOutput(data.type);
           if (isLiveSocketAdvertisementMessageV1(data)) {
             liveSocket?.advertise(data.port);
             return;
           }
           if (data.type === "telemetry-frame" && isSupersededFrame(pendingFrame ?? telemetryStore.get().telemetryFrame, data)) return;
-          if (latestFrameOnly) {
-            // Overlays only show the newest frame; applying every queued frame makes them fall behind.
-            // A timer task runs after messages already queued, and keeps running when the overlay window
-            // stops animation frames, which would otherwise mark the overlay stale and clear its history.
-            if (data.type === "telemetry-frame") {
-              packetCountRef.current++;
-              pendingFrame = data;
-              frameRequest ??= window.setTimeout(flushPendingFrame, 0);
-              return;
-            }
-            flushPendingFrame();
+          // Only the newest frame is shown; applying every queued frame makes a busy window fall behind.
+          // A timer task runs after messages already queued, and keeps running when the overlay window
+          // stops animation frames, which would otherwise mark the overlay stale and clear its history.
+          if (data.type === "telemetry-frame") {
+            packetCountRef.current++;
+            pendingFrame = data;
+            frameRequest ??= window.setTimeout(flushPendingFrame, Math.max(0, MIN_FRAME_INTERVAL_MS - (performance.now() - shownAt)));
+            return;
           }
+          flushPendingFrame();
           if (applyLiveEngineerMessage(data) || applyStrategyMessage(data) || applyCaptureMessage(data) || applyLapMessage(data) || applyInvalidationMessage(data)) return;
           if (applyTelemetryStatusMessage(data) || applyDownloadMessage(data)) return;
           if (data.type === "update-available") {
@@ -449,6 +471,7 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         dropPendingFrame();
         const s = telemetryStore.get();
         telemetryStore.actions.setConnected(false);
+        telemetryStore.actions.setSectorSoundOwner(false);
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         telemetryStore.actions.setBackgroundProcessing(false);
@@ -541,5 +564,5 @@ export function useWebSocket({ latestFrameOnly = false }: { latestFrameOnly?: bo
         wsRef.current = null;
       }
     };
-  }, [latestFrameOnly]);
+  }, [reportsSound]);
 }

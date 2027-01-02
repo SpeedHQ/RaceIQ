@@ -29,6 +29,8 @@ interface RadioLineQueueOptions {
 
 const isDamageLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerDamageSegment);
 const isHazardLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerHazardSegment);
+/** The driver must hear these now; every other line waits for the sentence being answered. */
+export const cutsAnswer = (line: VoiceLine): boolean => line.family === "spotter" || isHazardLine(line);
 const isFlagLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerFlagSegment);
 const isLapTimeLine = (line: VoiceLine): boolean => line.segmentIds.includes(LAP_TIME_LEAD_SEGMENT);
 const isExperimentLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerExperimentSegment);

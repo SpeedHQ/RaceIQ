@@ -22,7 +22,7 @@ const harness = (simulator: GameId, base: Record<string, unknown>) => {
       observedAt: { domain: "wall-clock", milliseconds: seconds * 1000 },
       ids: entries.map(([id]) => id), values: entries.map(([id, value]) => resolved(id, value)),
     };
-    return catalog.detect(source, undefined, gapTrend).events;
+    return catalog.detect(source, { gapTrend }).events;
   };
   const keys = (events: readonly RaceEventV1[], family: string) => events.filter((event) => event.family === family).map((event) => event.eventKey);
   return { catalog, step, keys };

@@ -2,6 +2,7 @@ import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu
 import { Menu } from "@base-ui/react/menu";
 import { CheckIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { usePopupPlacement } from "./popup-bounds";
 
 interface DropdownMenuItemBase {
   key: string;
@@ -43,11 +44,12 @@ const OVERLAY_ITEM_CLASS =
   "flex w-full cursor-default items-center gap-2 px-3 py-1.5 text-left text-sm outline-none transition-colors data-highlighted:bg-app-accent/10 data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuProps) {
+  const { container, collisionBoundary } = usePopupPlacement();
   return (
     <Menu.Root modal={false}>
       {ReactElementGuard(trigger) ? <Menu.Trigger render={trigger as ReactElement} /> : <Menu.Trigger>{trigger}</Menu.Trigger>}
-      <Menu.Portal>
-        <Menu.Positioner align={align === "right" ? "end" : "start"} sideOffset={4} collisionPadding={8} className="z-[60] outline-none">
+      <Menu.Portal container={container}>
+        <Menu.Positioner collisionBoundary={collisionBoundary} align={align === "right" ? "end" : "start"} sideOffset={4} collisionPadding={8} className="z-[60] outline-none">
           <Menu.Popup className={OVERLAY_SURFACE_CLASS}>
             <Menu.Group>
               {items.map((item) =>
@@ -98,11 +100,12 @@ interface ContextMenuProps {
 
 /** Right-click menu opened on `trigger`, styled like `DropdownMenu`. */
 export function ContextMenu({ trigger, items, footer }: ContextMenuProps) {
+  const { container, collisionBoundary } = usePopupPlacement();
   return (
     <ContextMenuPrimitive.Root>
       <ContextMenuPrimitive.Trigger render={trigger} />
-      <ContextMenuPrimitive.Portal>
-        <ContextMenuPrimitive.Positioner collisionPadding={8} className="z-[60] outline-none">
+      <ContextMenuPrimitive.Portal container={container}>
+        <ContextMenuPrimitive.Positioner collisionBoundary={collisionBoundary} collisionPadding={8} className="z-[60] outline-none">
           <ContextMenuPrimitive.Popup className={OVERLAY_SURFACE_CLASS}>
             {items.map((item) => (
               <ContextMenuPrimitive.Item

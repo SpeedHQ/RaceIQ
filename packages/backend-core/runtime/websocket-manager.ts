@@ -23,6 +23,10 @@ import type { BackgroundProcessingNotification } from "@raceiq/shared/platform/r
 import {
   isDevTelemetryControlMessageV1,
   isLiveSocketAttachmentMessageV1,
+  isSectorSoundOutputMessageV1,
+  SECTOR_SOUND_OUTPUTS,
+  type SectorSoundOutput,
+  type SectorSoundOwnerMessageV1,
   type LiveSocketAdvertisementMessageV1,
   type DevPipelineEventMessageV1,
   type DevTelemetryControlMessageV1,
@@ -149,6 +153,9 @@ export class WebSocketManager {
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
   private devEventSubscribers = new Set<ServerWebSocket<WSData>>();
   private lmuContextSubscribers = new Set<ServerWebSocket<WSData>>();
+  /** Dashboard windows that can play the sector sounds, oldest first. */
+  private sectorSoundOutputs = new Map<ServerWebSocket<WSData>, SectorSoundOutput>();
+  private sectorSoundOwner: ServerWebSocket<WSData> | null = null;
   private demandListeners = new Set<() => void>();
   private nextDevStateAt = 0;
   private _packetCount = 0;
@@ -442,9 +449,27 @@ export class WebSocketManager {
     this.devStateSubscribers.delete(ws);
     this.devEventSubscribers.delete(ws);
     this.setLmuContextSubscribed(ws, false);
+    this.setSectorSoundOutput(ws, null);
     this.notifyDemand();
     if (this.clients.size === 0) this.stopBroadcastTimer(); // no clients — stop pushing
     console.log(`[WS] Client disconnected. Active: ${this.clients.size}`);
+  }
+
+  private setSectorSoundOutput(ws: ServerWebSocket<WSData>, output: SectorSoundOutput | null): void {
+    if (output && this.clients.has(ws)) this.sectorSoundOutputs.set(ws, output);
+    else this.sectorSoundOutputs.delete(ws);
+    const windows = [...this.sectorSoundOutputs].toSorted(([, a], [, b]) => SECTOR_SOUND_OUTPUTS.indexOf(a) - SECTOR_SOUND_OUTPUTS.indexOf(b));
+    const previous = this.sectorSoundOwner;
+    const next = windows[0]?.[0] ?? null;
+    if (next === previous) return;
+    this.sectorSoundOwner = next;
+    this.sendSectorSoundOwner(previous, false);
+    this.sendSectorSoundOwner(next, true);
+  }
+
+  private sendSectorSoundOwner(ws: ServerWebSocket<WSData> | null, owner: boolean): void {
+    if (!ws || !this.clients.has(ws)) return;
+    try { ws.send(JSON.stringify({ type: "sector-sound-owner", owner } satisfies SectorSoundOwnerMessageV1)); } catch { this.dropClient(ws); }
   }
 
   disconnectClients(code = 1012, reason = "Server restart simulation"): void {
@@ -683,6 +708,10 @@ export class WebSocketManager {
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
     if (isLiveSocketAttachmentMessageV1(parsed)) {
       this.setLiveSocketAttached(ws, parsed.attached);
+      return;
+    }
+    if (isSectorSoundOutputMessageV1(parsed)) {
+      this.setSectorSoundOutput(ws, parsed.output);
       return;
     }
     if (!isDevTelemetryControlMessageV1(parsed)) {

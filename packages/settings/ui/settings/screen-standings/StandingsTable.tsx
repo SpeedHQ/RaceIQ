@@ -8,12 +8,15 @@ interface StandingsTableRow {
   penalty: string | null;
   /** Left out when the game's board has no such column. */
   pitStops?: number | null;
+  /** Left out when the game's board has no such column. */
+  inPit?: boolean | null;
 }
 
 const EMPTY_CELL = "–";
 
 export function StandingsTable({ label, rows }: { label: string; rows: readonly StandingsTableRow[] }) {
   const hasPitStops = rows.some(({ pitStops }) => pitStops !== undefined);
+  const showsPit = rows.some(({ inPit }) => inPit !== undefined);
   return (
     <Table aria-label={label}>
       <TableHeader>
@@ -23,6 +26,7 @@ export function StandingsTable({ label, rows }: { label: string; rows: readonly 
           <TableHead>{m.sessions_col_gap()}</TableHead>
           <TableHead>{m.race_result_penalty()}</TableHead>
           {hasPitStops && <TableHead>{m.race_plan_summary_stops()}</TableHead>}
+          {showsPit && <TableHead>{m.race_result_pit()}</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -33,6 +37,7 @@ export function StandingsTable({ label, rows }: { label: string; rows: readonly 
             <TableCell className="tabular-nums">{row.gap ?? EMPTY_CELL}</TableCell>
             <TableCell className="tabular-nums">{row.penalty ?? EMPTY_CELL}</TableCell>
             {hasPitStops && <TableCell className="tabular-nums">{row.pitStops ?? EMPTY_CELL}</TableCell>}
+            {showsPit && <TableCell>{row.inPit ? m.f1grid_pit_pitting() : EMPTY_CELL}</TableCell>}
           </TableRow>
         ))}
       </TableBody>

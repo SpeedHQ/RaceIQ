@@ -420,6 +420,9 @@ class PhaseTotals {
   private understeerSeconds = 0;
   private oversteerSeconds = 0;
   private severitySeconds = 0;
+  private slipSeconds = 0;
+  private frontSlip = 0;
+  private rearSlip = 0;
   private lockups: number | null = null;
   private wheelspins: number | null = null;
   private readonly laps = new Set<number>();
@@ -481,6 +484,8 @@ class PhaseTotals {
       understeerShare: share(this.understeerSeconds),
       oversteerShare: share(this.oversteerSeconds),
       severity: this.severity,
+      frontSlipDeg: this.slipSeconds > 0 ? this.frontSlip / this.slipSeconds : null,
+      rearSlipDeg: this.slipSeconds > 0 ? this.rearSlip / this.slipSeconds : null,
       lockups: this.lockups,
       wheelspins: this.wheelspins,
       metrics,
@@ -496,6 +501,11 @@ class PhaseTotals {
   private addBalance(packet: TelemetryPacket, balance: SteerBalance | null, seconds: number): void {
     if (!balance || !isCornering(packet)) return;
     this.corneringSeconds += seconds;
+    if (balance.slipAvailable) {
+      this.slipSeconds += seconds;
+      this.frontSlip += balance.frontSlipDeg * seconds;
+      this.rearSlip += balance.rearSlipDeg * seconds;
+    }
     if (balance.state === "neutral") return;
     if (balance.state === "understeer") this.understeerSeconds += seconds;
     else this.oversteerSeconds += seconds;
@@ -565,7 +575,7 @@ function cornerEvents(runs: readonly LapRun[], corners: readonly Corner[]): Engi
 
 function describeLimitations(runs: readonly LapRun[], usableLaps: number): string[] {
   const limitations: string[] = [];
-  if (usableLaps < 2) limitations.push("Fewer than two valid laps: describe this as a single event, not a pattern.");
+  if (usableLaps < 2) limitations.push("Fewer than two full laps: describe this as a single event, not a pattern.");
   let resolved = false;
   let slipSeen = false;
   let kerbSeen = false;

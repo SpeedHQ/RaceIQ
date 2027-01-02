@@ -265,11 +265,11 @@ describe("Kunos open-route runs", () => {
       await detector.feed(packet("ac-evo", { LapNumber: 1, LastLap: 0, IsRaceOn: 1, acc: { isValidLap: true } as never, CurrentLap, DistanceTraveled, ...fields }), offset);
       offset += 100;
     };
-    return { laps, feed, finish: () => { finished = true; } };
+    return { detector, laps, feed, finish: () => { finished = true; } };
   }
 
   test("a car reset and a restart each abort the run without the frame that revealed them", async () => {
-    const { laps, feed } = openRouteRun();
+    const { detector, laps, feed } = openRouteRun();
     await feed(0, 0);
     await feed(5, 50);
     await feed(10, 200);
@@ -281,6 +281,8 @@ describe("Kunos open-route runs", () => {
       { lapNumber: 1, lapTime: 10, invalidReason: "car reset", byteOffset: 0, frameCount: 3, packets: 3 },
       { lapNumber: 2, lapTime: 3, invalidReason: "restarted", byteOffset: 400, frameCount: 2, packets: 2 },
     ]);
+    // The game still says lap 1.
+    expect(detector.openLapNumber).toBe(3);
   });
 
   test("a run whose lap counter advances waits for the reported time", async () => {

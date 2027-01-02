@@ -6,8 +6,34 @@ let sharedAudioCtx: AudioContext | null = null;
 function getAudioContext(): AudioContext {
   if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new AudioContext();
   if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume();
+  watchAudioClock(sharedAudioCtx);
   return sharedAudioCtx;
 }
+
+const STALL_CHECK_MS = 400;
+let watchedAudioCtx: AudioContext | null = null;
+
+/** An AudioContext whose output stream broke stays silent for good, so the next sound has to start on a new one. */
+function watchAudioClock(ctx: AudioContext): void {
+  if (watchedAudioCtx === ctx) return;
+  watchedAudioCtx = ctx;
+  const startedAt = ctx.currentTime;
+  setTimeout(() => {
+    watchedAudioCtx = null;
+    if (ctx.currentTime > startedAt || sharedAudioCtx !== ctx) return;
+    console.warn(`[Sound] audio output stopped (${ctx.state}), starting it again`);
+    dropAudioContext();
+  }, STALL_CHECK_MS);
+}
+
+function dropAudioContext(): void {
+  const ctx = sharedAudioCtx;
+  sharedAudioCtx = null;
+  if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
+}
+
+// A context opened before the output device changed can keep running without being heard.
+globalThis.navigator?.mediaDevices?.addEventListener?.("devicechange", dropAudioContext);
 
 /** Cache fetched audio buffers by URL with bounded LRU eviction. */
 const MAX_AUDIO_BUFFER_CACHE_SIZE = 8;

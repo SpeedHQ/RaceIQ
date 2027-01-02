@@ -434,7 +434,7 @@ describe("GapTrendTracker AC Evo incidents", () => {
     return Math.min(start + MPS * seconds, stop);
   };
 
-  const frameAt = (seconds: number, runOffM = 0): LiveResolvedSemanticFrame => {
+  const frameAt = (seconds: number, runOffM = 0, timeLeftMs?: number): LiveResolvedSemanticFrame => {
     const xs = Array.from({ length: 8 }, (_, row) => xFor(row, seconds));
     const zs = Array.from({ length: 8 }, (_, row) =>
       row === 7 ? 5000 : row * 1.5 + (row === 3 ? runOffM * Math.min(Math.max((xs[3]! - 300) / 100, 0), 1) : 0));
@@ -445,6 +445,7 @@ describe("GapTrendTracker AC Evo incidents", () => {
       ["motion.competitor.position-x", xs],
       ["motion.competitor.position-z", zs],
       ["timing.lap-fraction", (MPS * seconds) / 10_000],
+      ...(timeLeftMs === undefined ? [] : [["timing.lap-number", 3], ["timing.total-laps", 0], ["timing.session-time-left-ms", timeLeftMs]] satisfies [string, unknown][]),
     ];
     return {
       simulator: "ac-evo",
@@ -472,6 +473,17 @@ describe("GapTrendTracker AC Evo incidents", () => {
     const result = run(tracker, 0, 10);
     expect(result?.incidents).toHaveLength(1);
     expect(result?.incidents[0]).toMatchObject({ kind: "crash", carCount: 1, cornerLabel: "Eau Rouge" });
+  });
+
+  test("cars that stop after race time is up are no incident", () => {
+    const stopsIn = (timeLeftMs: (seconds: number) => number): number => {
+      const tracker = new GapTrendTracker();
+      let incidents = 0;
+      for (let seconds = 0; seconds <= 16; seconds += 0.25) incidents = Math.max(incidents, tracker.feed(frameAt(seconds, 0, timeLeftMs(seconds)), seconds * 1000)!.incidents.length);
+      return incidents;
+    };
+    expect(stopsIn((seconds) => 300_000 - seconds * 1000)).toBe(1);
+    expect(stopsIn((seconds) => (seconds < 2 ? 2_000 : 350_000) - seconds * 1000)).toBe(0);
   });
 
   test("a car stopped deep in the run-off is still placed at its corner", () => {

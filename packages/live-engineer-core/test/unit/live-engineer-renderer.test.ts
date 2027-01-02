@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
 import { composeRadioMessage, renderRaceEngineerEvent, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderSpotter, urgentPhrases, type LiveEngineerPhraseId } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { CALLOUT_LOCALES } from "../../src/callout-locales";
 import type { GapEventKey } from "../../src/callout-locales/types";
 import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
@@ -15,9 +16,9 @@ const render = (eventKey: string, payload: RaceEventV1["payload"] = {}, options:
 const phraseOf = (eventKey: string, payload: RaceEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
   render(eventKey, payload, options)?.phraseId;
 const seeded = <T>(pick: (seed: string) => T, seeds = 40): Set<T> => new Set(Array.from({ length: seeds }, (_, index) => pick(`decision-${index}`)));
-const texts = (eventKey: string, payload: Record<string, string | number | boolean | null>, seeds = 40) =>
+const texts = (eventKey: string, payload: RaceEventV1["payload"], seeds = 40) =>
   seeded((seed) => render(eventKey, payload, { seed })?.text, seeds);
-const phrases = (eventKey: string, payload: Record<string, string | number | boolean | null>, seeds = 40) =>
+const phrases = (eventKey: string, payload: RaceEventV1["payload"], seeds = 40) =>
   seeded((seed) => render(eventKey, payload, { seed })?.phraseId, seeds);
 const lapCompleted = (improvement?: string, seed?: string) => renderRaceEngineerEvent({
   ...eventOf("lap-completed", improvement ? { lap: 2, time: 92.417, improvement } : { lap: 2, time: 92.417 }, "LapTimes"),
@@ -198,15 +199,34 @@ test("critical flags keep one phrase per flag for every seed", () => {
   expect([...phrases("fuel-critical", {})]).toEqual([phrase("fuel-critical.generic")]);
 });
 
+test("only a fuel shortage over a lap asks for a stop, and worn tires are named when it is one wheel", () => {
+  for (const text of texts("fuel-save-required", { reserveLaps: -0.8 })) expect(text ?? "").not.toMatch(/box|pit|stop/i);
+  expect(render("fuel-box-required", { reserveLaps: -3 })?.text).toBe("We're about three laps short on fuel. Box this lap.");
+  expect(phraseOf("fuel-box-required")).toBe(phrase("fuel-box-required.generic"));
+  expect(render("tyres-cliff", { wheels: ["rearLeft"] })?.text).toBe("The rear left tire is at the cliff. Box this lap.");
+  expect(render("tyres-dead", { wheels: ["frontLeft", "frontRight"] })?.text).toBe("The tires are dead. Box now.");
+  expect(phraseOf("tyres-dead", { wheels: ["rearRight"] })).toBe(phrase("tyres-dead.one"));
+});
+
 test("damage wording escalates with each stage and reassures on light bodywork", () => {
-  const stage = (component: string, level: number) => [...texts("damage-reported", { component, level })];
+  const stage = (component: string, level: number, stopFor: string[] = []) => [...texts("damage-reported", { component, level, stopFor })];
   expect([1, 2, 3].map((level) => phraseOf("damage-reported", { component: "front-left-wing", level }))).toEqual([
     phrase("damage.front-left-wing.1"), phrase("damage.front-left-wing.2"), phrase("damage.front-left-wing.3"),
   ]);
   for (const level of [1, 2, 3]) expect(stage("front-left-wing", level).every((text) => (text ?? "").includes("left side of the front wing"))).toBe(true);
   expect(stage("front-left-wing", 1).some((text) => /[Bb]ox|[Pp]it|repair/.test(text ?? ""))).toBe(false);
-  expect(stage("front-left-wing", 3).every((text) => /[Bb]ox|[Pp]it|repair|fix/.test(text ?? ""))).toBe(true);
-  for (const level of [1, 2, 3]) expect(texts("damage-reported", { component: "front-left-wing", level }, 400).size).toBe(10);
+  for (const component of ["front-left-wing", "floor", "engine", "gearbox", "aero", "front-left-tyre"]) {
+    for (const level of [2, 3]) expect(stage(component, level).some((text) => /\b[Bb]ox|\b[Pp]it\b|repair|fix/.test(text ?? "")), component).toBe(false);
+  }
+  expect(texts("damage-reported", { component: "front-left-suspension", level: 2, stopFor: ["front-left-suspension"] }, 400)).toEqual(new Set([
+    "The front-left suspension is badly damaged. Box for repairs.",
+    "The front-left suspension is in a bad way. We need to box.",
+    "The front-left suspension won't last like that. Box for repairs.",
+  ]));
+  expect(stage("front-left-suspension", 3, ["front-left-suspension"]).every((text) => /[Bb]ox|repair|fix/.test(text ?? ""))).toBe(true);
+  for (const component of ["front-left-tyre-flat", "rear-right-wheel-detached"]) expect(stage(component, 1).every((text) => /[Bb]ox/.test(text ?? "")), component).toBe(true);
+  for (const level of [1, 2]) expect(texts("damage-reported", { component: "front-left-wing", level }, 400).size).toBe(10);
+  expect(texts("damage-reported", { component: "front-left-wing", level: 3 }, 400).size).toBe(3);
   expect(texts("damage-reported", { component: "left-bodywork", level: 1 }, 400).size).toBe(10);
   expect(phraseOf("damage-reported", { component: "left-bodywork", level: 1 })).toBe(phrase("damage.left-bodywork.1"));
   expect(render("damage-reported", { component: "left-bodywork", level: 1 })?.text).toBe("You've got some dents on the left, we should be fine to continue.");
@@ -286,6 +306,54 @@ test("gap callouts append the neighbour's risk context", () => {
   expect(standalone?.phraseId).toBe(phrase("risky-driver-behind.named.high"));
   expect(standalone?.text).toBe("Red risk, Ann behind.");
   expect(render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "medium" })?.text).toBe("Orange risk, Ann behind.");
+});
+
+test("gap callouts leave out the risk of a car that pulls away ahead", () => {
+  for (const key of ["gap-ahead-growing", "gap-ahead-still-growing", "gap-ahead-reversed-growing"] as const) {
+    expect(render(key, { gapSeconds: 3.2, riskReason: "incidents", riskLevel: "high" })?.text).not.toContain("risk");
+  }
+});
+
+test("callouts use the name or number from the standings board, never the lobby number", () => {
+  const risk = { carId: "7", driverName: null, carNumber: "7", reason: "incidents", level: "medium" };
+  const text = (key: Parameters<typeof render>[0], payload: NonNullable<Parameters<typeof render>[1]>) => render(key, payload)?.text;
+  expect(text("risky-driver-ahead", { ...risk, boardName: "Murphy", boardNumber: null })).toBe("Orange risk, Murphy ahead.");
+  expect(text("risky-driver-ahead", { ...risk, boardName: null, boardNumber: "21" })).toContain("21");
+  expect(text("risky-driver-ahead", { ...risk, boardName: null, boardNumber: null })).toBe("Orange risk ahead.");
+  expect(text("risky-driver-ahead", risk)).toContain("7");
+  const gap = { gapSeconds: 1.2, boardName: "Murphy", boardNumber: null };
+  expect(text("gap-ahead-closing", gap)).toMatch(/^You're closing on Murphy, .+ gap\.$/);
+  expect(text("gap-ahead-still-closing", gap)).toMatch(/^Murphy ahead, .+\.$/);
+  expect(text("gap-ahead-closing", { ...gap, closingSPerLap: 0.3 })).toMatch(/^Gaining .+ on Murphy, .+ gap\.$/);
+  expect(text("gap-behind-closing", { ...gap, boardName: null, boardNumber: "21" })).toMatch(/^Car 21 behind is closing/);
+  expect(text("gap-ahead-growing", { ...gap, boardName: null })).not.toContain("null");
+});
+
+test("gap calls say the driver's name from telemetry when no standings board is read", () => {
+  const text = (driverName: string | null) => render("gap-behind-closing", { gapSeconds: 1.2, driverName })?.text;
+  expect(text("Kevin Estre")).toContain("Kevin Estre");
+  expect(text(null)).not.toContain("null");
+});
+
+test("a driver is called without the initials in front of the name", () => {
+  const spoken = (boardName: string) => render("risky-driver-ahead", { carId: "7", driverName: null, carNumber: "7", reason: "incidents", level: "medium", boardName, boardNumber: null })?.text;
+  expect(spoken("A. Cooper")).toBe("Orange risk, Cooper ahead.");
+  expect(spoken("A Cooper")).toBe("Orange risk, Cooper ahead.");
+  expect(spoken("J.P. Montoya")).toBe("Orange risk, Montoya ahead.");
+  expect(spoken("Al Unser")).toBe("Orange risk, Al Unser ahead.");
+  expect(spoken("X")).toBe("Orange risk, X ahead.");
+});
+
+test("every voice language names the driver in gap callouts", () => {
+  for (const locale of Object.values(CALLOUT_LOCALES)) {
+    const { carNumbered, ...lines } = locale.gapNamed;
+    expect(carNumbered).toContain("{number}");
+    for (const [id, line] of Object.entries(lines)) {
+      expect(line).toContain("{name}");
+      expect(line).toContain("{gap}");
+      expect(line.includes("{rate}")).toBe(id === "gaining" || id === "losing");
+    }
+  }
 });
 
 test("conversation-context gap keys render pronoun lines, explicit lines when context-free, and battle-ahead", () => {
@@ -395,7 +463,11 @@ test("damage to several parts shares one line that keeps the first part's segmen
     segmentIds: ["race-engineer.damage-heavy-floor"],
     voiceMode: "exact-response",
   });
-  expect(render("damage-reported", { component: "floor", level: 3, others: ["diffuser", "sidepod", "rear-wing"] })?.text).toBe("Critical damage all over the car. Box for repairs.");
+  const floorGroup = (others: string[], level: number, stopFor: string[] = []) => render("damage-reported", { component: "floor", level, others, stopFor })?.text;
+  expect(floorGroup(["diffuser", "sidepod", "rear-wing"], 3)).toBe("Critical damage all over the car.");
+  expect(floorGroup(["diffuser"], 3)).toBe("Critical damage: floor and diffuser.");
+  expect(floorGroup(["rear-left-suspension"], 2, ["rear-left-suspension"])).toBe("Critical damage: floor and rear-left suspension. Box for repairs.");
+  expect(floorGroup(["diffuser", "sidepod", "rear-left-suspension"], 2, ["rear-left-suspension"])).toBe("Critical damage: rear-left suspension. Box for repairs.");
   expect(phraseOf("damage-reported", { component: "floor", level: 1, others: [] })).toBe(phrase("damage.floor.1"));
   for (const payload of [{ component: "unknown-part", level: 1 }, { component: "floor", level: 4 }, { component: 7, level: 1 }]) expect(render("damage-reported", payload)).toBeNull();
 });

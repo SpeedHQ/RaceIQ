@@ -108,7 +108,6 @@ describe("Race Engineer on moments from real AC Evo sessions", () => {
     ["heavy-traffic", "heavy-traffic-ahead"],
     ["practice-lap-position", "position-changed"],
     ["cars-battling-ahead", "battle-ahead"],
-    ["fuel-to-finish", "fuel-to-finish"],
     ["fuel-to-finish", "push-now"],
   ])("%s calls %s once", (name, key) => {
     expect(only(name, key)).toHaveLength(1);

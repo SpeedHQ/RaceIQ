@@ -9,8 +9,8 @@ import {
   type LiveGapTrendData,
   type LiveGapTrendNeighbour,
   type LiveFastestLap,
-  type LiveLapPace,
   type LiveRiskyCar,
+  type LiveTrackedCar,
   riskLevelFor,
   type LiveTrackIncident,
   type LiveTrafficHazard,
@@ -23,6 +23,7 @@ import { TrackCorridorIndex } from "./track-corridor";
 import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
 import { AcEvoLapTimer } from "./ac-evo-lap-timer";
 import { validBestLap, fastestLapOf, lapSeconds, paceOf, type LapPaceRow } from "./lap-pace";
+import { createTimedRaceClock, stepTimedRaceClock } from "./race-events/detectors/timed-race-clock";
 import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
@@ -93,6 +94,9 @@ const lmuTrafficHazard = (car: number, distanceM: number, speedMps: number, play
 };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** F1 25 sends this for every online driver who hides their name. */
+const HIDDEN_DRIVER_NAME = "Player";
 
 function labelOf(value: unknown): string | null {
   if (typeof value === "string") return value.trim() || null;
@@ -206,6 +210,8 @@ class SideWindow {
   }
 }
 
+const MAX_CLOCK_CORRECTION_MS = 1000;
+
 export class GapTrendTracker {
   private readonly ahead = new SideWindow(TELEMETRY_LIMITS);
   private readonly behind = new SideWindow(TELEMETRY_LIMITS);
@@ -213,11 +219,15 @@ export class GapTrendTracker {
   private readonly screenBehind = new SideWindow(SCREEN_LIMITS);
   private readonly acEvoGaps = new AcEvoGapDeriver();
   private readonly acEvoLaps = new AcEvoLapTimer();
+  private raceClock = createTimedRaceClock();
   private readonly validBestLaps = new Map<string, number>();
   private readonly acEvoKeys: string[] = [];
   private readonly paceRows = new Map<string, LapPaceRow>();
   private readonly paceRowPool = new Map<string, LapPaceRow>();
   private acEvoPlayerKey: string | null = null;
+  private clockShiftMs = 0;
+  private acEvoNumbers: readonly unknown[] | undefined;
+  private acEvoConnected: readonly unknown[] | undefined;
   private aheadPaceId: string | null = null;
   private behindPaceId: string | null = null;
   private readonly slots = new Map<string, number>();
@@ -266,6 +276,7 @@ export class GapTrendTracker {
     this.riskyCars = NO_RISKY;
     this.acEvoGaps.reset();
     this.acEvoLaps.reset();
+    this.raceClock = createTimedRaceClock();
     this.validBestLaps.clear();
     this.acEvoKeys.length = 0;
     this.paceRows.clear();
@@ -276,6 +287,7 @@ export class GapTrendTracker {
     this.screenAhead.clear();
     this.screenBehind.clear();
     this.lastTimeMs = Number.NEGATIVE_INFINITY;
+    this.clockShiftMs = 0;
     this.lmuCuts.reset();
     this.lmuTrackLimitsKnown = false;
     this.lmuPlayerX = Number.NaN;
@@ -283,7 +295,16 @@ export class GapTrendTracker {
     this.lmuHeading = null;
   }
 
-  feed(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): LiveGapTrendData | null {
+  /** Windows corrects its clock by some milliseconds now and then. Only a longer step back is a new session. */
+  private steadyTime(timeMs: number): number {
+    const stepBackMs = this.lastTimeMs - (timeMs + this.clockShiftMs);
+    if (stepBackMs > MAX_CLOCK_CORRECTION_MS) this.reset();
+    else if (stepBackMs > 0) this.clockShiftMs += stepBackMs;
+    this.lastTimeMs = timeMs + this.clockShiftMs;
+    return this.lastTimeMs;
+  }
+
+  feed(frame: LiveResolvedSemanticFrame, frameTimeMs: number): LiveGapTrendData | null {
     const key = `${frame.simulator}/${frame.sessionId ?? "none"}/${frame.streamId}`;
     if (key !== this.streamKey) {
       this.reset();
@@ -292,9 +313,8 @@ export class GapTrendTracker {
     }
     this.syncSlots(frame.ids, frame.simulator);
     if (this.source === "none") return null;
-    if (!finite(sessionTimeMs)) return null;
-    if (sessionTimeMs < this.lastTimeMs) this.reset();
-    this.lastTimeMs = sessionTimeMs;
+    if (!finite(frameTimeMs)) return null;
+    const sessionTimeMs = this.steadyTime(frameTimeMs);
     this.clearReading();
     const playerPit = isPitStatus(this.fresh(frame, "race.pit-status")) || isPitStatus(this.fresh(frame, "race.on-pit-road"));
     if (this.source === "relative-gap") this.readRelativeGap(frame);
@@ -308,12 +328,15 @@ export class GapTrendTracker {
     const ahead = this.ahead.update(this.aheadId, this.aheadGap, sessionTimeMs, playerPit || this.aheadBlocked, referenceLapS);
     const behind = this.behind.update(this.behindId, this.behindGap, sessionTimeMs, playerPit || this.behindBlocked, referenceLapS);
     const book = this.paceBook(frame);
-    const paceOfSide = (id: string | null): LiveLapPace | null => id === null || !book ? null : paceOf(book.rows.get(id), book.player);
+    const rivalOf = (id: string | null): Pick<LiveGapTrendNeighbour, "pace" | "driverName"> => {
+      const row = id === null ? undefined : book?.rows.get(id);
+      return { pace: book && id !== null ? paceOf(row, book.player) : null, driverName: row?.name === HIDDEN_DRIVER_NAME ? null : row?.name ?? null };
+    };
     return {
       version: 1,
       state: ahead || behind ? "live" : "waiting",
-      ahead: ahead && { ...ahead, pace: paceOfSide(this.aheadId ?? this.aheadPaceId) },
-      behind: behind && { ...behind, pace: paceOfSide(this.behindId ?? this.behindPaceId) },
+      ahead: ahead && { ...ahead, ...rivalOf(this.aheadId ?? this.aheadPaceId) },
+      behind: behind && { ...behind, ...rivalOf(this.behindId ?? this.behindPaceId) },
       carsAhead: ahead ? this.carsAhead : NO_CARS,
       trafficAhead: this.trafficAhead,
       carsCloseAhead: this.carsCloseAhead,
@@ -326,10 +349,9 @@ export class GapTrendTracker {
   }
 
   /** For games without a telemetry gap source; null while the board shows no gap. */
-  feedScreen(screen: ScreenGaps | null, sessionTimeMs: number, lastLapS: number): LiveGapTrendData | null {
-    if (!finite(sessionTimeMs)) return null;
-    if (sessionTimeMs < this.lastTimeMs) this.reset();
-    this.lastTimeMs = sessionTimeMs;
+  feedScreen(screen: ScreenGaps | null, frameTimeMs: number, lastLapS: number): LiveGapTrendData | null {
+    if (!finite(frameTimeMs)) return null;
+    const sessionTimeMs = this.steadyTime(frameTimeMs);
     const referenceLapS = lapSeconds(lastLapS);
     const trendOf = (window: SideWindow, gap: ScreenGap | null | undefined): LiveGapTrendNeighbour | null =>
       window.update(gap?.carId ?? null, gap?.gapS ?? Number.NaN, sessionTimeMs, false, referenceLapS);
@@ -414,6 +436,23 @@ export class GapTrendTracker {
       rows.set(carId, row);
     }
     return rows;
+  }
+
+  /** Every other car that RaceIQ follows from its positions, because the game does not report these values. */
+  trackedCars(): LiveTrackedCar[] {
+    return this.acEvoKeys.flatMap((carId, row) => {
+      if (carId === this.acEvoPlayerKey || this.acEvoConnected?.[row] === false) return [];
+      const lap = this.acEvoLaps.lapOf(carId);
+      return [{
+        carId,
+        number: labelOf(this.acEvoNumbers?.[row]),
+        gapS: this.acEvoGaps.signedGapOf(carId),
+        lastLapS: lap?.lastLapS ?? null,
+        bestLapS: lap?.bestLapS ?? null,
+        incidents: this.acEvoGaps.incidentCountOf(carId),
+        trackCuts: this.acEvoGaps.trackCutCountOf(carId),
+      }];
+    });
   }
 
   private derivedPaceRows(frame: LiveResolvedSemanticFrame): Map<string, LapPaceRow> {
@@ -539,7 +578,9 @@ export class GapTrendTracker {
       this.acEvoKeys.length = rowCount;
       for (let row = 0; row < rowCount; row += 1) this.acEvoKeys[row] = carIdOf(finite(indexes?.[row]) ? indexes?.[row] as number : row);
       this.acEvoPlayerKey = this.acEvoKeys[playerRow] ?? null;
-      this.acEvoLaps.update({ keys: this.acEvoKeys, playerRow, xs, zs, timeMs: sessionTimeMs, playerLapFraction: finite(lapFraction) ? lapFraction : null, skip });
+      this.acEvoNumbers = this.array(frame, "race.competitor.car-number");
+      this.acEvoConnected = connected;
+      this.acEvoLaps.update({ keys: this.acEvoKeys, stableKeys: Boolean(indexes), playerRow, xs, zs, timeMs: sessionTimeMs, playerLapFraction: finite(lapFraction) ? lapFraction : null, skip });
     }
     return this.acEvoGaps.update({
       playerRow,
@@ -549,6 +590,7 @@ export class GapTrendTracker {
       skip,
       timeMs: sessionTimeMs,
       playerLapFraction: finite(lapFraction) ? lapFraction : null,
+      raceTimeUp: this.raceClock.expired,
     });
   }
 
@@ -568,6 +610,7 @@ export class GapTrendTracker {
   }
 
   private readAcEvoDerived(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): void {
+    stepTimedRaceClock(this.raceClock, { ok: <T,>(id: string) => this.fresh(frame, id) as T | undefined });
     const reading = this.acEvoReading(frame, sessionTimeMs);
     if (!reading) return;
     this.carsCloseAhead = reading.carsCloseAhead;

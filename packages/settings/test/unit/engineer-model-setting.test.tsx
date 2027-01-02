@@ -38,9 +38,9 @@ test("the model setting shows the fallback when empty and asks for a missing mod
   expect(empty).toContain(text(m.race_engineer_use_chat_settings()));
   expect(empty).not.toContain('id="race-engineer-model"');
   expect(empty).toContain(text(m.race_engineer_privacy()));
+  expect(empty).toContain(text(m.race_engineer_fast_model_hint()));
   expect(render("gemini", "")).toContain(text(m.race_engineer_model_required()));
   const chosen = render("gemini", "gemini-flash-latest");
   expect(chosen).toContain("Flash");
-  expect(chosen).toContain(text(m.race_engineer_fast_model_hint()));
   expect(chosen).not.toContain(text(m.race_engineer_model_required()));
 });

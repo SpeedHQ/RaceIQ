@@ -18,6 +18,8 @@ export interface LiveGapTrendNeighbour {
   closingSPerS: number | null;
   /** Lap times of this same car; null when the source has no per-car lap timing. */
   pace: LiveLapPace | null;
+  /** Absent or null when the game sends no driver names. */
+  driverName?: string | null;
 }
 
 /** "native": reported by the game. "derived": timed by RaceIQ from car positions (AC Evo). */
@@ -127,6 +129,18 @@ export function riskLevelFor(car: Pick<LiveRiskyCar, "incidentCount" | "trackCut
 /** Levels the Race Engineer speaks about; low is shown but never called out. */
 export const isCalloutRiskLevel = (level: LiveRiskLevel): level is "medium" | "high" => level === "medium" || level === "high";
 
+/** A car whose values the game does not report, followed by RaceIQ from its positions. */
+export interface LiveTrackedCar {
+  carId: string;
+  number: string | null;
+  /** Signed time on track: positive when the car is ahead of the player. Whole laps between the cars are not counted. */
+  gapS: number | null;
+  lastLapS: number | null;
+  bestLapS: number | null;
+  incidents: number;
+  trackCuts: number;
+}
+
 export interface LiveRiskyCar {
   carId: string;
   /** Graded from incidentCount and trackCutCount by riskLevelFor; never "clean". */
@@ -146,6 +160,9 @@ export function riskyDriverReason(car: Pick<LiveRiskyCar, "incidentCount" | "tra
   if (car.incidentCount > 0) return car.trackCutCount > 0 ? "both" : "incidents";
   return "track-cuts";
 }
+
+/** How the Race Engineer refers to a car that the standings board on screen shows. */
+export type BoardDriver = { name: string } | { number: string };
 
 export interface LiveGapTrendData {
   version: 1;
@@ -167,4 +184,6 @@ export interface LiveGapTrendData {
   /** Player's own laps; delta fields are null. Null when the source has no lap timing. */
   playerPace: LiveLapPace | null;
   fastestLap: LiveFastestLap | null;
+  /** Absent unless RaceIQ reads the standings from the screen; null for a car the board does not clearly show. */
+  boardDrivers?: Readonly<Record<"ahead" | "behind", BoardDriver | null>>;
 }

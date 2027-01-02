@@ -1,10 +1,9 @@
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { m } from "@raceiq/client-platform/messages";
-import { DotNumber } from "@raceiq/client-ui/dot-number";
-import { type LiveStrategyState, strategyFuelUnit, useLiveStrategyState } from "./live-strategy-state";
+import { liveFuelPerLap, type LiveStrategyState, useLiveStrategyState } from "./live-strategy-state";
 import { missingFuelText } from "./PitCallCard";
-import { fuelValueText } from "./strategy-format";
+import { FuelReadout } from "./StrategyGauges";
 import type { TireReading } from "./StrategyTimelineVisuals";
 
 /** Whole laps, rounded down so that a tire never looks to last longer than it does. */
@@ -42,17 +41,14 @@ function Tire({ tire, first }: { tire: TireReading; first: boolean }) {
 }
 
 function Fuel({ state }: { state: LiveStrategyState }) {
-  const { fuel, fuelRate, line, pit } = state;
-  const laps = fuel.available ? pit?.fuelLapsRemaining : null;
+  const { fuel, line, pit } = state;
   const short = line.fuelLimit?.margin != null && line.fuelLimit.margin < 0;
-  const amount = fuel.available && fuel.raw != null ? fuelValueText(fuel.raw, strategyFuelUnit(fuel), m) : null;
-  return <div data-testid="fuel" data-short={short || undefined} className="flex min-w-0 flex-col items-center justify-center gap-[0.35em] rounded-xl border border-app-border px-[1em] py-[0.5em] text-center @min-[768px]/workspace:col-start-2 @min-[768px]/workspace:row-span-2 @min-[768px]/workspace:row-start-1">
-    <p className="max-w-full truncate text-[0.9em]"><span className="text-app-text-secondary">{m.label_fuel()}</span>{amount && <span className="font-semibold tabular-nums"> {amount}</span>}</p>
-    <p className={`flex items-baseline gap-[0.4em] leading-none ${short ? "text-(--severity-critical)" : ""}`}>
-      <span className="text-[2.2em] leading-none"><DotNumber value={laps == null ? "—" : laps.toFixed(1)} /></span>
-      {laps != null && <span className={short ? "" : "text-app-text-secondary"}>{m.pitwindow_laps()}</span>}
-    </p>
-    <p className="max-w-full truncate text-[0.9em] tabular-nums text-app-text-secondary">{missingFuelText(state) ?? fuelRate}</p>
+  const missing = missingFuelText(state);
+  return <div data-testid="fuel" data-short={short || undefined} className="flex min-w-0 flex-col items-center justify-center gap-[0.35em] rounded-xl border border-app-border px-[0.6em] py-[0.5em] text-center @min-[768px]/workspace:col-start-2 @min-[768px]/workspace:row-span-2 @min-[768px]/workspace:row-start-1">
+    <div className="max-w-full text-[0.85em]">
+      <FuelReadout fuel={fuel} perLap={liveFuelPerLap(fuel, state.strategy, pit)} lapsLeft={fuel.available ? pit?.fuelLapsRemaining : null} lapsColor={short ? "var(--severity-critical)" : undefined} />
+    </div>
+    {missing && <p className="max-w-full truncate text-[0.9em] text-app-text-secondary">{missing}</p>}
   </div>;
 }
 
@@ -72,7 +68,7 @@ export function FuelAndTiresCard({ view, pit }: { view: LiveTelemetryView; pit: 
   return (
     <section data-testid="fuel-and-tires" aria-label={`${m.label_fuel()} · ${m.label_tires()}`} className="h-full min-w-0 rounded-app-card bg-app-card px-[22px] py-3 text-app-text">
       <div className="h-full @min-[768px]/workspace:[container-type:size]">
-        <div className="grid h-full content-center items-center gap-x-[1.5em] gap-y-[0.7em] leading-tight @min-[768px]/workspace:grid-cols-[minmax(0,1fr)_minmax(8em,auto)_minmax(0,1fr)] @min-[768px]/workspace:text-[clamp(0.625rem,min(14cqh,2.2cqw),1.5rem)]">
+        <div className="grid h-full content-center items-center gap-x-[1em] gap-y-[0.7em] leading-tight @min-[768px]/workspace:grid-cols-[minmax(0,1fr)_minmax(8em,auto)_minmax(0,1fr)] @min-[768px]/workspace:text-[clamp(0.625rem,min(14cqh,2.2cqw),1.5rem)]">
           <Fuel state={state} />
           {tires.map((tire) => <div key={tire.label} className={`min-w-0 ${TIRE_PLACE[tire.label]}`}><Tire tire={tire} first={tire === first} /></div>)}
         </div>

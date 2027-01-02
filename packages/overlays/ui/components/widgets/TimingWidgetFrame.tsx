@@ -9,7 +9,7 @@ function statusText(status: Exclude<WidgetStatus, "live">): string {
     case "disconnected": return m.streaming_disconnected();
     case "stale": return m.streaming_stale();
     case "unsupported": return m.streaming_unavailable_game();
-    case "waiting": return m.streaming_waiting();
+    case "waiting": return m.strategy_gathering();
   }
 }
 
@@ -19,7 +19,7 @@ export function TimingWidgetFrame({ status, children }: { status: WidgetStatus; 
     <div className="flex h-full w-full items-stretch justify-start overflow-hidden text-app-text">
       {status === "live"
         ? children
-        : <div className={`${TIMING_PANEL} flex h-full w-full items-center justify-center p-3 text-center text-xs font-medium text-app-text-muted`} role="status">{statusText(status)}</div>}
+        : <div className={`${TIMING_PANEL} flex h-full w-full items-center justify-center p-3 text-center text-base font-medium text-app-text-muted`} role="status">{statusText(status)}</div>}
     </div>
   );
 }

@@ -147,6 +147,18 @@ const fakeAcEvoPacket: TelemetryPacket = {
   TireCarcassTempFR: 91,
   TireCarcassTempRL: 86,
   TireCarcassTempRR: 89,
+  TireSurfaceTempInnerFL: 92,
+  TireSurfaceTempInnerFR: 95,
+  TireSurfaceTempInnerRL: 88,
+  TireSurfaceTempInnerRR: 91,
+  TireSurfaceTempMiddleFL: 83,
+  TireSurfaceTempMiddleFR: 86,
+  TireSurfaceTempMiddleRL: 81,
+  TireSurfaceTempMiddleRR: 84,
+  TireSurfaceTempOuterFL: 74,
+  TireSurfaceTempOuterFR: 76,
+  TireSurfaceTempOuterRL: 72,
+  TireSurfaceTempOuterRR: 75,
 };
 
 const fakeIRacingPacket: TelemetryPacket = {

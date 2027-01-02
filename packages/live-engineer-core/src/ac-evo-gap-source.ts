@@ -52,6 +52,12 @@ const CRASH_STOP_MPS = 3;
 const CRASH_RUNOFF_M = 80;
 const CRASH_WINDOW_MS = 4000;
 const RESUME_MPS = 10;
+// A pit limiter holds one speed for seconds; a car that crashes does not.
+const LIMITER_MIN_MPS = 10;
+const LIMITER_MAX_MPS = 25;
+const LIMITER_TOLERANCE_MPS = 1.5;
+const LIMITER_HOLD_MS = 2_500;
+const LIMITER_RELEASE_MS = 1_500;
 const PILEUP_CARS = 2;
 const PILEUP_RADIUS_M = 150;
 const PILEUP_WINDOW_MS = 30_000;
@@ -72,6 +78,8 @@ interface AcEvoGapInputs {
   skip: (row: number) => boolean;
   timeMs: number;
   playerLapFraction: number | null;
+  /** Race time is up: cars stop after the finish all over the track. */
+  raceTimeUp?: boolean;
 }
 
 interface AcEvoGapCar {
@@ -124,10 +132,9 @@ interface GapAccumulator {
   carsCloseAhead: number;
 }
 
-interface RowGaps {
-  corridorAhead: boolean | null;
-  ahead: number;
-  behind: number;
+interface RowGap {
+  isAhead: boolean;
+  gapMs: number;
 }
 
 interface CornerSpan {
@@ -183,6 +190,9 @@ export class AcEvoGapDeriver {
   private readonly onTrack = new Uint8Array(MAX_CARS);
   private readonly lastFastMs = new Float64Array(MAX_CARS).fill(Number.NEGATIVE_INFINITY);
   private readonly stopMs = new Float64Array(MAX_CARS);
+  private readonly heldMps = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private readonly heldSinceMs = new Float64Array(MAX_CARS);
+  private readonly lastLimiterMs = new Float64Array(MAX_CARS).fill(Number.NEGATIVE_INFINITY);
   private readonly stopped = new Uint8Array(MAX_CARS);
   private readonly fractions = new Map<number, number>();
   private readonly playerProfile = new Float64Array(PROFILE_BINS).fill(Number.NaN);
@@ -206,6 +216,9 @@ export class AcEvoGapDeriver {
   private headingFromZ = Number.NaN;
   private lastComputeMs = Number.NEGATIVE_INFINITY;
   private last: AcEvoGapReading = EMPTY;
+  /** Signed gap to every car by row: positive when the car is ahead of the player. */
+  private readonly rowGapS = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private rowCarIds: readonly string[] = [];
   private corridor: TrackCorridorIndex | null = null;
   private mirrored: boolean | null = null;
   private corridorLapOffset: number | null = null;
@@ -245,6 +258,8 @@ export class AcEvoGapDeriver {
     this.offTrackBeyond.fill(0);
     this.riskySnapshot = NO_RISKY;
     this.lastFastMs.fill(Number.NEGATIVE_INFINITY);
+    this.heldMps.fill(Number.NaN);
+    this.lastLimiterMs.fill(Number.NEGATIVE_INFINITY);
     this.stopped.fill(0);
     this.onTrack.fill(0);
     this.seen.fill(0);
@@ -259,6 +274,7 @@ export class AcEvoGapDeriver {
     this.headingFromZ = Number.NaN;
     this.lastComputeMs = Number.NEGATIVE_INFINITY;
     this.last = EMPTY;
+    this.rowGapS.fill(Number.NaN);
   }
 
   update(frame: AcEvoGapInputs): AcEvoGapReading {
@@ -276,7 +292,9 @@ export class AcEvoGapDeriver {
     this.updateHeading(xs[playerRow] as number, zs[playerRow] as number);
     if (timeMs - this.lastComputeMs < MIN_RECOMPUTE_MS) return this.last;
     this.lastComputeMs = timeMs;
+    this.rowGapS.fill(Number.NaN);
     this.last = this.compute(input, count);
+    this.rowCarIds = Array.from({ length: count }, (_, row) => carIdOf(input, row));
     return this.last;
   }
 
@@ -329,6 +347,8 @@ export class AcEvoGapDeriver {
       this.onTrack[slot] = 0;
       this.stopped[slot] = 0;
       this.lastFastMs[slot] = Number.NEGATIVE_INFINITY;
+      this.heldMps[slot] = Number.NaN;
+      this.lastLimiterMs[slot] = Number.NEGATIVE_INFINITY;
       this.cutState[slot] = CUT_INSIDE;
       this.offTrackBeyond[slot] = 0;
     }
@@ -383,6 +403,7 @@ export class AcEvoGapDeriver {
     const instant = distance / (dtMs / 1000);
     const known = this.speed[row]!;
     this.speed[row] = Number.isNaN(known) ? instant : known + (instant - known) * SPEED_SMOOTHING;
+    this.trackLimiter(row, timeMs);
     this.stillMs[row] = this.speed[row]! < STOPPED_MPS ? this.stillMs[row]! + dtMs : 0;
     if (this.speed[row]! >= CRASH_FAST_MPS && this.onRacingSurface(x, z, PATH_SURFACE_CELLS)) {
       this.lastFastMs[row] = timeMs;
@@ -390,6 +411,16 @@ export class AcEvoGapDeriver {
       this.lastFastZ[row] = z;
     }
     if (!skipped) this.rasterize(row, this.prevX[row]!, this.prevZ[row]!, x, z, this.prevMs[row]!, timeMs, distance, instant);
+  }
+
+  private trackLimiter(row: number, timeMs: number): void {
+    const speed = this.speed[row]!;
+    if (!(Math.abs(speed - this.heldMps[row]!) <= LIMITER_TOLERANCE_MPS)) {
+      this.heldMps[row] = speed;
+      this.heldSinceMs[row] = timeMs;
+    } else if (speed >= LIMITER_MIN_MPS && speed <= LIMITER_MAX_MPS && timeMs - this.heldSinceMs[row]! >= LIMITER_HOLD_MS) {
+      this.lastLimiterMs[row] = timeMs;
+    }
   }
 
   private resetMotion(row: number, x: number, z: number, timeMs: number, skipped: boolean): void {
@@ -533,28 +564,27 @@ export class AcEvoGapDeriver {
     };
   }
 
-  private rowGaps(player: PlayerContext, row: number, x: number, z: number, timeMs: number): RowGaps {
+  private rowGap(player: PlayerContext, row: number, x: number, z: number, timeMs: number): RowGap {
     const relative = player.playerAlong ? this.corridorRelative(player.playerAlong, x, z) : null;
-    if (!relative) return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: null };
-    return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: relative.ahead };
-  }
-
-  private recordAheadGap(row: number, ahead: number, racing: boolean, accumulator: GapAccumulator): void {
-    if (ahead > MAX_GAP_MS) return;
-    insertNearest(accumulator.aheadRows, accumulator.aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
-    if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) accumulator.carsCloseAhead += 1;
+    const { ahead, behind } = this.passGaps(player, row, x, z, timeMs);
+    const isAhead = relative ? relative.ahead : ahead <= behind;
+    return { isAhead, gapMs: isAhead ? ahead : behind };
   }
 
   private recordMovingRow(row: number, x: number, z: number, timeMs: number, player: PlayerContext, racing: boolean, accumulator: GapAccumulator): void {
     if ((this.corridor !== null && !racing) || this.moved[row] === 0) return;
-    const gaps = this.rowGaps(player, row, x, z, timeMs);
-    const preferAhead = gaps.corridorAhead === true || (gaps.corridorAhead === null && gaps.ahead <= gaps.behind);
-    if (preferAhead) {
-      this.recordAheadGap(row, gaps.ahead, racing, accumulator);
+    const { isAhead, gapMs } = this.rowGap(player, row, x, z, timeMs);
+    if (gapMs > MAX_GAP_MS) return;
+    const gapS = Math.max(gapMs / 1000, MIN_GAP_S);
+    if (isAhead) {
+      this.rowGapS[row] = gapS;
+      insertNearest(accumulator.aheadRows, accumulator.aheadGaps, row, gapS);
+      if (racing && gapMs <= HEAVY_TRAFFIC_GAP_MS) accumulator.carsCloseAhead += 1;
       return;
     }
-    if (gaps.behind <= MAX_GAP_MS && gaps.behind < accumulator.behindGap) {
-      accumulator.behindGap = gaps.behind;
+    this.rowGapS[row] = -gapS;
+    if (gapMs < accumulator.behindGap) {
+      accumulator.behindGap = gapMs;
       accumulator.behindRow = row;
     }
   }
@@ -659,10 +689,11 @@ export class AcEvoGapDeriver {
       incident.rows = incident.rows.filter((row) => this.stopped[row] === 1);
       if (incident.fraction === null) incident.fraction = this.incidentFraction(incident.rows, xs, zs);
     }
-    this.incidents = this.incidents.filter((incident) => incident.rows.length > 0 && timeMs - incident.startedAtMs <= INCIDENT_MAX_MS);
+    this.incidents = this.incidents.filter((incident) => !input.raceTimeUp && incident.rows.length > 0 && timeMs - incident.startedAtMs <= INCIDENT_MAX_MS);
     for (let row = 0; row < count; row += 1) {
       if (row === playerRow || this.stopped[row] === 1 || this.moved[row] === 0 || input.skip(row)) continue;
       if (this.speed[row]! >= CRASH_STOP_MPS || timeMs - this.lastFastMs[row]! > CRASH_WINDOW_MS) continue;
+      if (input.raceTimeUp || this.lastFastMs[row]! - this.lastLimiterMs[row]! <= LIMITER_RELEASE_MS) continue;
       const x = xs[row];
       const z = zs[row];
       if (!finite(x) || !finite(z)) continue;
@@ -672,6 +703,12 @@ export class AcEvoGapDeriver {
       this.stopMs[row] = timeMs;
       this.joinIncident(row, x, z, timeMs, xs, zs, carIdOf(input, row));
     }
+  }
+
+  /** Null while the gap to this car is not known. */
+  signedGapOf(carId: string): number | null {
+    const gapS = this.rowGapS[this.rowCarIds.indexOf(carId)];
+    return gapS === undefined || Number.isNaN(gapS) ? null : gapS;
   }
 
   incidentCountOf(carId: string): number {

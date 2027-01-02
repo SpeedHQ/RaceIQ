@@ -94,24 +94,37 @@ export interface EngineerGap {
   penaltyEffect?: "player-inside-penalty" | "position-at-risk" | null;
   carId: string | null;
   name: string | null;
+  /** Race number on the car. */
+  number: string | null;
   position: number | null;
   classPosition: number | null;
   relation: "ahead" | "behind";
   /** Null in practice and qualifying, where bestLapDeltaS applies instead. */
   gapS: number | null;
+  /** Time between the cars on track in any session, whole laps not counted; null when RaceIQ does not follow this car itself. */
+  onTrackGapS: number | null;
+  incidents: number | null;
+  trackCuts: number | null;
   /** Target's best lap minus the player's; negative means the target is faster. */
   bestLapDeltaS: number | null;
+  /** Which car has the faster best lap; null when one of them is not known. */
+  fasterBestLap: "player" | "rival" | null;
   catch: EngineerCatchEstimate | null;
   lastLapS: number | null;
   bestLapS: number | null;
   inPit: boolean | null;
   tyreCompound: string | null;
   tyreAgeLaps: number | null;
+  /** Virtual energy left in this car; null when the game does not send it. */
+  virtualEnergyPct: number | null;
 }
 
 export interface EngineerPace {
   recentLaps: { lap: number; timeS: number; valid: boolean }[];
+  /** Valid laps only. */
   bestLapS: number | null;
+  /** Also counts laps that were invalid for track limits. */
+  fastestLapS: number | null;
   averageLapS: number | null;
   sectors: { sector: number; lastS: number | null; bestS: number | null }[];
 }
@@ -156,6 +169,56 @@ export interface EngineerFuelStrategy {
   fuelPerLap: number | null;
   lapsOfFuelLeft: number | null;
   nextStopLap: number | null;
+  timeLeftS: number | null;
+  /** Laps until the finish, with the current lap; estimated from the time left in a timed race. */
+  lapsToFinish: number | null;
+  fuelToFinish: number | null;
+  /** Fuel left over at the finish; negative when it does not last. */
+  spareFuel: number | null;
+  enoughFuelToFinish: boolean | null;
+}
+
+export interface EngineerLapRecord {
+  lapId: number;
+  timeS: number;
+  valid: boolean;
+  classification: string | null;
+  date: string;
+  thisSession: boolean;
+}
+
+/** The driver's full laps with the live car on the live track, over every session. */
+export interface EngineerLapRecords {
+  bestValid: EngineerLapRecord | null;
+  /** Also counts laps that were invalid for track limits. */
+  fastest: EngineerLapRecord | null;
+  fullLaps: number;
+  sessionCount: number;
+  /** Newest first. */
+  sessions: { date: string; thisSession: boolean; bestValidS: number | null; laps: { lapId: number; timeS: number; valid: boolean }[] }[];
+  /** The driver's best laps on this track with other cars, fastest first. */
+  otherCars: { car: string; bestValidS: number | null; fastestS: number; date: string }[];
+}
+
+export interface EngineerRival {
+  number: string | null;
+  name: string | null;
+  position: number | null;
+  /** Null when it is not known which car is in front. */
+  relation: "ahead" | "behind" | null;
+  /** Time to the player on track, whole laps not counted; in games that report race gaps, the gap in the race. */
+  gapS: number | null;
+  lastLapS: number | null;
+  bestLapS: number | null;
+  inPit: boolean | null;
+  virtualEnergyPct: number | null;
+  incidents: number | null;
+  trackCuts: number | null;
+}
+
+export interface EngineerRivals {
+  /** Other cars, nearest to the player first. */
+  cars: EngineerRival[];
 }
 
 export type EngineerDynamicsMetric =
@@ -186,6 +249,9 @@ export interface EngineerCornerDynamics {
   understeerShare: number | null;
   oversteerShare: number | null;
   severity: number | null;
+  /** Mean slip angle of each axle while cornering. A tire that slides more is scrubbed more. */
+  frontSlipDeg: number | null;
+  rearSlipDeg: number | null;
   lockups: number | null;
   wheelspins: number | null;
   metrics: Record<EngineerDynamicsMetric, EngineerDynamicsValue | null>;
@@ -243,6 +309,8 @@ export interface EngineerToolArgs {
   get_section_time: { section?: string; reference: EngineerLapReference };
   compare_section: { target: string; section?: string; lap: "last" | "best" };
   get_fuel_strategy: Record<string, never>;
+  get_rivals: Record<string, never>;
+  get_lap_records: Record<string, never>;
   get_car_dynamics: { section?: string; laps: "current" | "last" | "recent" };
   get_lap_trace: { lap: "current" | number; section?: string; channels: string[] };
   get_session_data: { topics?: string[]; channels?: string[]; search?: string; target?: string };
@@ -256,6 +324,8 @@ export interface EngineerToolData {
   get_section_time: EngineerSectionTime[];
   compare_section: EngineerSectionComparison;
   get_fuel_strategy: EngineerFuelStrategy;
+  get_rivals: EngineerRivals;
+  get_lap_records: EngineerLapRecords;
   get_car_dynamics: EngineerDynamics;
   get_lap_trace: EngineerLapTrace;
   get_session_data: EngineerSessionData;
@@ -267,7 +337,11 @@ export type EngineerToolName = keyof EngineerToolArgs;
 /** Always in the prompt, so common questions need one model call. */
 export interface EngineerBrief {
   sessionKey: string;
+  /** Saved lap number minus the lap number the driver sees. */
+  lapNumberOffset: number;
   status: EngineerRaceStatus;
+  /** The player's own laps. */
+  pace: { lastLapS: number; lastLapValid: boolean; bestValidLapS: number | null; fastestLapS: number | null } | null;
   ahead: EngineerGap | null;
   behind: EngineerGap | null;
   sections: string[];

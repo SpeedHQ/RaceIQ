@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useControlLabels } from "./control-labels";
 import { Button } from "./button";
 import { AppInput } from "./AppInput";
+import { usePopupPlacement } from "./popup-bounds";
 
 interface SearchMultiSelectOption<K extends string | number = string | number> {
   key: K;
@@ -41,6 +42,7 @@ export function SearchMultiSelect<K extends string | number>({
   menuAlign = "left",
 }: Props<K>) {
   const labels = useControlLabels();
+  const { container, collisionBoundary } = usePopupPlacement();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlightIdx, setHighlightIdx] = useState(-1);
@@ -122,8 +124,8 @@ export function SearchMultiSelect<K extends string | number>({
           )}
         </div>
         {open && (
-          <Popover.Portal>
-            <Popover.Positioner anchor={ref} positionMethod="fixed" align={menuAlign === "right" ? "end" : "start"} sideOffset={4} collisionPadding={8} className="z-[60] outline-none">
+          <Popover.Portal container={container}>
+            <Popover.Positioner collisionBoundary={collisionBoundary} anchor={ref} positionMethod="fixed" align={menuAlign === "right" ? "end" : "start"} sideOffset={4} collisionPadding={8} className="z-[60] outline-none">
               <Popover.Popup
                 id={listboxId}
                 role="listbox"

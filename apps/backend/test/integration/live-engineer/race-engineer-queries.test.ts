@@ -19,7 +19,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { createEngineerQueryPort } from "../../../src/runtime/race-engineer-queries";
+import { createEngineerQueryPort, engineerCurrentLap } from "../../../src/runtime/race-engineer-queries";
 import { queryAllTimeBestLap } from "../../../src/worker-pool/jobs/engineer-lap-runner";
 import { engineerAllTimeBestWorkerJob, engineerDynamicsWorkerJob, engineerTraceWorkerJob } from "../../../src/worker-pool/jobs/engineer-lap";
 import { fixtureFrames } from "../../benchmarks/live-lossless-release.bench";
@@ -90,6 +90,12 @@ afterAll(async () => {
 });
 
 const savedRows = () => db.select().from(laps).where(eq(laps.sessionId, info.sessionId)).orderBy(asc(laps.id)).all();
+
+test("the session log takes the lap the brief shows, also after a restart", async () => {
+  const restarted = { engineerLapInfo: async () => ({ ...info, lapNumberOffset: 3 }) };
+  expect(await engineerCurrentLap(restarted)).toBe((await port.brief())!.status.lap);
+  expect(await engineerCurrentLap({ engineerLapInfo: async () => null })).toBeNull();
+});
 
 test("the brief and gaps match the raw grid of the newest frame", async () => {
   const { grid } = packet.f1!;
@@ -166,6 +172,15 @@ test("dynamics cover the valid laps", async () => {
   if (recent.status !== "ok") throw new Error(JSON.stringify(recent));
   for (const { lapsMeasured } of recent.data.corners) expect(lapsMeasured).toBeLessThanOrEqual(Math.min(5, valid.length));
   expect((await port.query("get_car_dynamics", { laps: "current" }, DISCUSSED)).status).toBe("unavailable");
+});
+
+test("right after a restart the last lap of the earlier run is not the last lap", async () => {
+  const newest = Math.max(...(await savedRows()).map(({ lapNumber }) => lapNumber));
+  const unsaved = { ...NO_LAP_SNAPSHOTS, closed: { lapNumber: newest - 1 } } as unknown as EngineerLapInfo["snapshots"];
+  for (const snapshots of [NO_LAP_SNAPSHOTS, unsaved]) {
+    const restarted = createEngineerQueryPort(() => ({ ...calls, engineerLapInfo: async () => ({ ...info, snapshots, lapNumberOffset: newest }) }));
+    expect(await restarted.query("get_car_dynamics", { laps: "last" }, DISCUSSED)).toMatchObject({ status: "unavailable", reason: "No lap has been completed yet." });
+  }
 });
 
 test("questions reach the live worker's own session and end with it", async () => {

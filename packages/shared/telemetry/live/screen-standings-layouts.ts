@@ -1,7 +1,7 @@
 import type { NormalizedRect, ScreenStandingsGame } from "./screen-standings";
 import layouts from "./screen-standings-layouts.json" with { type: "json" };
 
-type ColumnName = "position" | "name" | "gap" | "penalty" | "carNumber" | "pitStops";
+type ColumnName = "position" | "name" | "gap" | "penalty" | "carNumber" | "pitStops" | "pitBox";
 
 interface ScreenStandingsLayout {
   /** Window size the measurements were taken at. */

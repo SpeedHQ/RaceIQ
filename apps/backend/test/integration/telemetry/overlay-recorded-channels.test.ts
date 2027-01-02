@@ -2,7 +2,6 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { projectFlags } from "@raceiq/overlays/flags";
-import { projectRelative } from "@raceiq/overlays/relative";
 import { hasSemantic, readSeconds, readSemantic } from "@raceiq/overlays/timing-common";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -44,18 +43,16 @@ test("iRacing reports the driver's best lap and three sectors", async () => {
   expect(sectors!.sectorCount).toBe(3);
 });
 
-test("Forza reports no opponents, session clock or flags, so those widgets are unsupported", async () => {
+test("Forza reports no session clock or flags, so those widgets are unsupported", async () => {
   const { schema, frames } = await overlayFeed("fm-2023-2026-04-09T21-55-03-186Z");
   const last = frames.at(-1)!;
-  expect(projectRelative(schema, last)).toEqual({ state: "unsupported" });
   expect(projectFlags(schema, last)).toEqual({ state: "unsupported" });
   expect(SESSION_CHANNELS.filter((id) => hasSemantic(schema, id))).toEqual([]);
 });
 
-test("ACC reports no opponent gaps but does report its session clock", async () => {
+test("ACC reports its session clock", async () => {
   const { schema, frames } = await overlayFeed("acc-2026-04-23T16-42-16-158Z");
   const last = frames.at(-1)!;
-  expect(projectRelative(schema, last)).toEqual({ state: "unsupported" });
   expect(SESSION_CHANNELS.filter((id) => hasSemantic(schema, id))).not.toEqual([]);
   expect(String(readSemantic(schema, last, "session.session-type")).toLowerCase()).toBe("practice");
   expect(readSemantic(schema, last, "timing.lap-number")).toBeGreaterThan(0);

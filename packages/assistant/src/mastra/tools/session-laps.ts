@@ -1,7 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getLapMetaById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
-import { allowReferenceLap, resolveScopedLap } from "./lap-scope";
+import { allowReferenceLap, resolveScopedLap, scopedSessionLaps } from "./lap-scope";
 
 export const listSessionLapsTool = createTool({
   id: "list_session_laps",
@@ -24,7 +24,7 @@ export const listSessionLapsTool = createTool({
     const currentId = resolveScopedLap(requestContext);
     const current = await getLapMetaById(currentId);
     if (!current?.gameId) return { available: false, reason: "Current lap not found", laps: [] };
-    const roster = await getSessionLaps(current.gameId, current.sessionId);
+    const roster = scopedSessionLaps(requestContext, await getSessionLaps(current.gameId, current.sessionId));
     for (const lap of roster) if (lap.id !== currentId) allowReferenceLap(requestContext!, lap.id);
     return {
       available: true,

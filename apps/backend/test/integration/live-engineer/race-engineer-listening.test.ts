@@ -68,3 +68,12 @@ test("with the wake word saved in the settings only speech that opens with it is
   say("Engineer, how is my pace?");
   expect(asked).toEqual(["how is my pace?"]);
 });
+
+test("the talk key stands in for the wake word once", () => {
+  saveSettings({ ...saved, raceEngineerWakeWord: true });
+  const { asked, say } = driver();
+  raceEngineerListening.wake();
+  say("Which gear should I use in the slow corner?");
+  say("How is my pace today?");
+  expect(asked).toEqual(["Which gear should I use in the slow corner?"]);
+});

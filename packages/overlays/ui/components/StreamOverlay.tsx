@@ -14,10 +14,10 @@ import { SegmentsWidget } from "./widgets/SegmentsWidget";
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
 import { FlagsWidget } from "./widgets/FlagsWidget";
 import { MenuButton } from "./widgets/MenuWidget";
+import { RaceTimelineWidget } from "./widgets/RaceTimelineWidget";
 import { RaceOrderWidget } from "./widgets/RaceWidgets";
 import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
 import { RadarWidget } from "./widgets/RadarWidget";
-import { RelativeWidget } from "./widgets/RelativeWidget";
 import { SessionWidget } from "./widgets/SessionWidget";
 import { GForceWidget, PaceWidget, TrackMapWidget, WeatherConditionsWidget } from "./widgets/VisualWidgets";
 import { BrakePointsWidget, FuelGaugeWidget, PitWidget, ThrottlePointsWidget, TireGaugesWidget } from "./widgets/PracticeWidgets";
@@ -30,10 +30,9 @@ import { m } from "@raceiq/client-platform/messages";
 interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom; mapZoomLevel?: number }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
-type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "race";
+type FeedWidgetId = "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "racetimeline" | "race";
 interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference; audibleCountdown: boolean }
 const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
-  relative: RelativeWidget,
   radar: RadarWidget,
   delta: DeltaWidget,
   segments: SegmentsWidget,
@@ -45,6 +44,7 @@ const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   fuelgauge: FuelGaugeWidget,
   tiregauges: TireGaugesWidget,
   pitwindow: PitWindowWidget,
+  racetimeline: RaceTimelineWidget,
   race: RaceWidget,
 };
 
@@ -60,8 +60,7 @@ const WIDGETS: Record<Exclude<OverlayWidget, FeedWidgetId>, (props: WidgetProps)
   laps: ({ data }) => <LapsWidget data={data} />,
   pace: () => <PaceWidget />,
   sectors: ({ data }) => <SectorsWidget data={data} />,
-  standings: ({ data }) => <RaceOrderWidget data={data} nearby={false} />,
-  nearby: ({ data }) => <RaceOrderWidget data={data} nearby />,
+  standings: ({ data }) => <RaceOrderWidget data={data} />,
   tires: ({ data, unit }) => <TiresWidget data={data} unit={unit} />,
   fuel: ({ data, unit }) => <FuelWidget data={data} unit={unit} />,
   experiment: () => null,
@@ -85,10 +84,7 @@ type ScaleAxis = "fit" | "width" | "height";
 // Content-height widgets (row lists, single-line strips) keep their text size when only the box height changes.
 // Segments show fewer cards when narrowed, so their text scales with height alone instead of shrinking.
 const SCALE_AXIS: Partial<Record<OverlayWidget, ScaleAxis>> = {
-  relative: "width",
   standings: "width",
-  nearby: "width",
-  pitwindow: "width",
   session: "width",
   flags: "width",
   delta: "width",

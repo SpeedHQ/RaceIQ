@@ -119,6 +119,31 @@ describe("WebSocketManager controls", () => {
     }
   });
 
+  test("one window plays the sector sounds, the desktop app first, and another takes over when it closes", () => {
+    const manager = new WebSocketManager();
+    const clients = { blocked: socket(), browser: socket(), desktop: socket(), overlay: socket() };
+    const owners = () => Object.entries(clients).filter(([, { sent }]) => JSON.parse(sent.at(-1) ?? "{}").owner === true).map(([name]) => name);
+    const report = (name: keyof typeof clients, output: string | null) => manager.handleMessage(clients[name], JSON.stringify({ type: "sector-sound-output", output }));
+    for (const client of Object.values(clients)) manager.addClient(client);
+    try {
+      report("blocked", "blocked");
+      expect(owners()).toEqual(["blocked"]);
+      report("browser", "browser");
+      expect(owners()).toEqual(["browser"]);
+      report("desktop", "desktop");
+      expect(owners()).toEqual(["desktop"]);
+      report("desktop", null);
+      expect(owners()).toEqual(["browser"]);
+      report("desktop", "desktop");
+      manager.removeClient(clients.desktop);
+      clients.desktop.sent.length = 0;
+      expect(owners()).toEqual(["browser"]);
+      expect(clients.overlay.sent).toEqual([]);
+    } finally {
+      for (const client of Object.values(clients)) manager.removeClient(client);
+    }
+  });
+
   test("background processing stays active until every source ends, and new clients get only the active state", () => {
     const manager = new WebSocketManager();
     const first = socket();

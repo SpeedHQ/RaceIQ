@@ -121,23 +121,19 @@ describe("streaming data", () => {
     expect(project(schema, zero).deltaToBestS).toBe(0);
   });
 
-  it("sorts unambiguous F1 standings and selects adjacent rows around player", () => {
+  it("sorts unambiguous F1 standings", () => {
     const schema = makeSchema(["race.race-position", "race.competitor.position", "race.competitor.driver-name", "timing.competitor.gap-to-leader"], "f1-2025");
     const values = [4, [7, 1, 4, 2, 6, 3, 5], ["Seven", "One", "Four", "Two", "Six", "Three", "Five"], [6, 0, 3, 1, 5, 2, 4]];
     const data = project(schema, makeFrame(schema, values));
     expect(data.standings.map((row) => row.position)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(data.nearby.map((row) => row.position)).toEqual([2, 3, 4, 5, 6]);
     expect(data.standings.find((row) => row.isPlayer)?.position).toBe(4);
     expect(data.standings[0]).toMatchObject({ sourceIndex: 1, name: "One", gapToLeaderS: 0 });
   });
 
-  it("withholds ambiguous rows and nearby selection without a unique player row", () => {
+  it("withholds ambiguous rows", () => {
     const schema = makeSchema(["race.race-position", "race.competitor.position"], "f1-2025");
     const duplicatePlayer = project(schema, makeFrame(schema, [2, [1, 2, 2]]));
     expect(duplicatePlayer.standings.map((row) => row.position)).toEqual([1]);
-    expect(duplicatePlayer.nearby).toEqual([]);
-    const absentPlayer = project(schema, makeFrame(schema, [8, [1, 2, 3, 4, 5, 6]]));
-    expect(absentPlayer.nearby).toEqual([]);
   });
 
   it("projects race order without gaps for every game that reports competitor positions", () => {
@@ -147,7 +143,6 @@ describe("streaming data", () => {
       const data = project(schema, makeFrame(schema, [2, [3, 0, 1, 2], ["Three", "Pace Car", "One", "Me"]]));
       expect(data.raceDataStatus).toBe("available");
       expect(data.standings.map((row) => row.name)).toEqual(["One", "Me", "Three"]);
-      expect(data.nearby.find((row) => row.isPlayer)?.name).toBe("Me");
       expect(data.standings.every((row) => row.gapToLeaderS === undefined)).toBe(true);
     }
     const accValues: Record<string, unknown> = {
@@ -229,6 +224,15 @@ describe("streaming data", () => {
     expect(project(schema, makeFrame(schema, [50])).sectorsDataStatus).toBe("waiting");
   });
 
+  it("keeps the inner, middle and outer surface temperature of each tire, even as the only tire channels", () => {
+    const ids = ["tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer"];
+    const schema = makeSchema(ids, "ac-evo", Object.fromEntries(ids.map((id) => [id, "°C"])));
+    const projected = project(schema, makeFrame(schema, [[80, 81, 82, 83], [90, 91, 92, 93], [100, 101, 102, 103]]));
+    expect(projected.tiresDataStatus).toBe("available");
+    expect(projected.tires?.wheels.fl.surfaceProfileC).toEqual({ inner: 80, middle: 90, outer: 100 });
+    expect(projected.tires?.wheels.rr.surfaceProfileC).toEqual({ inner: 83, middle: 93, outer: 103 });
+  });
+
   it("converts tyre pressure from its declared unit and keeps each temperature band separate", () => {
     const ids = ["tires.tire-pressure", "tire.temperature.surface.representative", "tire.temperature.core", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right"];
     const schema = makeSchema(ids, "acc", { "tires.tire-pressure": "kPa", "tire.temperature.surface.representative": "°C", "tire.temperature.core": "°C", "tire.temperature.carcass.left": "°C", "tire.temperature.carcass.middle": "°C", "tire.temperature.carcass.right": "°C" });
@@ -280,16 +284,19 @@ describe("streaming data", () => {
     const data = project(schema, makeFrame(schema, [4, 2, 3, 1, 0, false, 0.72]));
     expect(data.electronics).toMatchObject({ tcLevel: 4, tcCut: 2, absLevel: 3, tcActive: true, absActive: false, drsActive: false });
     expect(data.electronics?.batteryPct).toBeCloseTo(72);
+    const lmu = makeSchema(ids, "lmu");
+    expect(project(lmu, makeFrame(lmu, [4, 2, 3, 1, 0, false, 0.72])).electronics?.batteryPct).toBeUndefined();
     const empty = makeSchema(["motion.speed"], "ac-evo");
     expect(project(empty, makeFrame(empty, [10])).electronics).toBeUndefined();
   });
 
   it("projects LMU hybrid battery and withholds it for cars without a motor", () => {
-    const schema = makeSchema(["fuel.battery-charge-fraction", "fuel.virtual-energy", "diagnostics.regen-kw", "hybrid.motor.state"], "lmu");
-    expect(project(schema, makeFrame(schema, [0.25, 0.5, 120, "3"])).hybrid).toEqual({ batteryPct: 25, virtualEnergyPct: 50, regenKw: 120 });
-    expect(project(schema, makeFrame(schema, [0, 0.5, 0, "1"])).hybrid).toEqual({ batteryPct: 0, virtualEnergyPct: 50, regenKw: 0 });
-    expect(project(schema, makeFrame(schema, [0, 0.5, 0, "0"])).hybrid).toEqual({ batteryPct: undefined, virtualEnergyPct: 50, regenKw: undefined });
-    expect(project(schema, makeFrame(schema, [undefined, undefined, undefined, undefined])).hybrid).toBeUndefined();
+    const schema = makeSchema(["fuel.battery-charge-fraction", "fuel.virtual-energy", "hybrid.motor.state"], "lmu");
+    expect(project(schema, makeFrame(schema, [0.25, 0.5, "3"])).hybrid).toEqual({ batteryPct: 25, virtualEnergyPct: 50, flow: "harvesting" });
+    expect(project(schema, makeFrame(schema, [0.25, 0.5, "2"])).hybrid?.flow).toBe("deploying");
+    expect(project(schema, makeFrame(schema, [0, 0.5, "1"])).hybrid).toEqual({ batteryPct: 0, virtualEnergyPct: 50 });
+    expect(project(schema, makeFrame(schema, [0, 0.5, "0"])).hybrid).toEqual({ batteryPct: undefined, virtualEnergyPct: 50 });
+    expect(project(schema, makeFrame(schema, [undefined, undefined, undefined])).hybrid).toBeUndefined();
   });
 
   it("projects F1 ERS charge and hides charge percentage for the 2026 wire format", () => {

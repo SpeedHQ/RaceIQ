@@ -13,17 +13,11 @@ export interface SegmentCard {
   type: LiveSegmentTimingEntry["type"];
   name: string;
   number: number | undefined;
-  /** Done: segment time; active: running time; upcoming: the reference time (muted). */
-  timeS: number | undefined;
   deltaS: number | undefined;
   tone: SegmentTone;
-  /** Same segment on the previous lap. */
-  referenceS: number | undefined;
   lastTimeS: number | undefined;
   lastDeltaS: number | undefined;
   lastTone: SegmentTone;
-  /** Same segment on the lap before the last pass. */
-  lastReferenceS: number | undefined;
 }
 
 export type SegmentsProjection =
@@ -54,14 +48,11 @@ export function projectSegments(frame: LiveTelemetryFrameMessageV1): SegmentsPro
       type: entry.type,
       name: entry.name,
       number: entry.number,
-      timeS: finiteOrUndefined(entry.state === "upcoming" ? entry.referenceS : entry.timeS),
       deltaS,
       tone: segmentTone(deltaS),
-      referenceS: finiteOrUndefined(entry.referenceS),
       lastTimeS,
       lastDeltaS,
       lastTone: segmentTone(lastDeltaS),
-      lastReferenceS: lastTimeS !== undefined && lastDeltaS !== undefined ? lastTimeS - lastDeltaS : undefined,
     };
   });
   const active = segments.activeIndex;

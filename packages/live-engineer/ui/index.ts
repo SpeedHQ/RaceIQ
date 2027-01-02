@@ -1,4 +1,5 @@
 export { RadioDock } from "./radio/RadioDock";
+export { EngineerVoiceProvider } from "./radio/EngineerVoiceProvider";
 export { RadioAudio } from "./audio/RadioAudio";
 export { LiveEngineerSection } from "./settings/LiveEngineerSection";
 export { LiveEngineerVoiceUpdateCard } from "./settings/LiveEngineerVoiceUpdateCard";
