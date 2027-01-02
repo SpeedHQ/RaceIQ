@@ -115,6 +115,8 @@ export interface EngineerGap {
   inPit: boolean | null;
   tyreCompound: string | null;
   tyreAgeLaps: number | null;
+  /** Virtual energy left in this car; null when the game does not send it. */
+  virtualEnergyPct: number | null;
 }
 
 export interface EngineerPace {
@@ -209,6 +211,7 @@ export interface EngineerRival {
   lastLapS: number | null;
   bestLapS: number | null;
   inPit: boolean | null;
+  virtualEnergyPct: number | null;
   incidents: number | null;
   trackCuts: number | null;
 }

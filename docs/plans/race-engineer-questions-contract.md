@@ -94,7 +94,7 @@ type EngineerToolResult<T> =
 | `get_race_strategy`, `simulate_plan`, `list_stint_history` | what-if inputs | active pit strategy and alternatives, whole-race simulations, measured stints |
 | `get_setup_issues`, `compare_lap_consistency`, `compare_laps` | lap ids | setup symptoms, corner consistency and a comparison of two saved laps |
 | `save_note` | `note` | adds one line to the session notes; the only tool that writes |
-| `get_rivals` | none | every other car, nearest first: number, name, position, side, gap, last and best lap, pit state, incidents and track cuts |
+| `get_rivals` | none | every other car, nearest first: number, name, position, side, gap, last and best lap, pit state, virtual energy left, incidents and track cuts |
 | `get_car_dynamics` | optional `section`, `laps` | balance, grip use, slip, lockups, G-forces and suspension by corner phase |
 | `get_lap_trace` | `lap`, optional `section`, `channels` | samples and statistics from a lap recording, including the unfinished lap |
 | `get_session_data` | `topics`, `channels`, `search`, `target` | any current value, with units |

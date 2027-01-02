@@ -57,6 +57,7 @@ export interface RaceCar {
   lastLapValid: boolean | null;
   tyreCompound: string | null;
   tyreAgeLaps: number | null;
+  virtualEnergyFraction: number | null;
   /** Each is filled only for games whose gap source it is. */
   gapToAheadS: number | null;
   gapToLeaderS: number | null;
@@ -148,7 +149,7 @@ function car(id: string, isPlayer: boolean, known: Partial<RaceCar>): RaceCar {
   return {
     id, isPlayer,
     name: null, number: null, trackGapS: null, incidents: null, trackCuts: null, position: null, classId: null, classPosition: null, lapsComplete: null, lapFraction: null, lapDistanceM: null, timeIntoLapS: null, estimatedLapS: null, speedMps: null, worldX: null, worldZ: null, currentLapTimeS: null, inPit: null,
-    lastLapS: null, bestLapS: null, lastLapValid: null, tyreCompound: null, tyreAgeLaps: null, gapToAheadS: null, gapToLeaderS: null, board: null,
+    lastLapS: null, bestLapS: null, lastLapValid: null, tyreCompound: null, tyreAgeLaps: null, virtualEnergyFraction: null, gapToAheadS: null, gapToLeaderS: null, board: null,
     ...known,
   };
 }
@@ -214,6 +215,7 @@ function lmuCars(competitors: readonly LmuCompetitor[]): RaceCar[] {
       inPit: flagOf(read("race.competitor.in-pits")),
       lastLapS: positive(read("race.competitor.last-lap-time")),
       bestLapS: positive(read("race.competitor.best-lap-time")),
+      virtualEnergyFraction: fractionOf(read("fuel.competitor.virtual-energy")),
       gapToLeaderS: position === 1 ? 0 : gapOf(read("race.competitor.time-behind-leader")),
     });
   });

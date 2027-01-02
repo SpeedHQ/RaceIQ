@@ -1,8 +1,8 @@
 {
-  "generatorSourceHash": "c7e171a6393e75e64194f21b34887588406ba2fdfd915e77d48eb8ff6fb1e271",
+  "generatorSourceHash": "2b11150901bcb78f47a1f56a78a52a70a99a4beb5aae5070fa4dcc9c974ae989",
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "0a4e1deb75c07ff8df189f420adde728e9c699056d934f1ffa21ca3c479c9dc8",
-    "packages/capture-formats/src/lmu/opponent-snapshot.ts": "5db9040b866d8b422438fd70448ff5f14e698ff5ab820e6d3b64fca2ce9d0ed3",
+    "packages/capture-formats/src/lmu/opponent-snapshot.ts": "53d17301a01766e29e69e66c22f92cd4fc83b16a9a17e2448d8d07876c87ec57",
     "packages/game-ac-evo/src/parser.ts": "f939a929e02aa834a524208674c425bac1bcb83039e7a9565515cd46a7b1ea8f",
     "packages/game-acc/src/parser.ts": "636350824db110dbb8a6811d7329db5f3242fe5bc6ce93ed1c1732bc2baafd28",
     "packages/game-ams2/src/normalizer.ts": "38cb7394fd9522c1bbabdf828b47b6e3ac87e77569674680737b586484b489a2",

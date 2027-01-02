@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 import {
   LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLE_SIZE,
-  LMU_SCORING_VEHICLES_OFFSET, LMU_TELEMETRY, LMU_TELEMETRY_INFO_OFFSET,
+  LMU_SCORING_VEHICLES_OFFSET, LMU_TELEMETRY, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -110,6 +110,21 @@ class LiveChain {
 }
 
 describe("LMU live chain", () => {
+  test("reads the virtual energy of another car by vehicle ID, and leaves it out for a car without any", () => {
+    const { memory } = new LiveChain();
+    const other = TELEMETRY + LMU_TELEMETRY_INFO_SIZE;
+    memory.writeUInt8(2, LMU_TELEMETRY_HEADER_OFFSET);
+    memory.writeInt32LE(Number(OPPONENT_ID), other + LMU_TELEMETRY.id);
+    const energyWhen = (fraction: number) => {
+      memory.writeFloatLE(fraction, other + LMU_TELEMETRY.virtualEnergy);
+      const { value, state } = new LmuOpponentIdentityTracker().snapshot(memory, "energy", 1n, PLAYER_ID)!
+        .find(({ vehicleId }) => vehicleId === Number(OPPONENT_ID))!.channels["fuel.competitor.virtual-energy"]!;
+      return [value, state];
+    };
+    expect(energyWhen(0.75)).toEqual([0.75, "ok"]);
+    expect(energyWhen(0)).toEqual([null, "missing"]);
+  });
+
   test("flags follow the sector the player is in", () => {
     const chain = new LiveChain();
     chain.memory.writeUInt8(0, SCORING + LMU_SCORING_INFO.yellowFlagState);

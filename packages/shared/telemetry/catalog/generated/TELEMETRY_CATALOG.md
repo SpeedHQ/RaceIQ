@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `c7e171a6393e75e64194f21b34887588406ba2fdfd915e77d48eb8ff6fb1e271`
-- Content SHA-256: `a45a63c0127680e7b353d9d134cfd89b45c001d52947c85f964720cccbe23762`
+- Generator source SHA-256: `2b11150901bcb78f47a1f56a78a52a70a99a4beb5aae5070fa4dcc9c974ae989`
+- Content SHA-256: `89ba560eb54e22f635452fa33a3e6f929f8bc6be3c9f8ae0c0fe853555430815`
 
 ## Coverage
 
@@ -19,7 +19,7 @@
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 312 | 280 | 128 | 152 | 0 | 0 | 32 |
 | iracing | 983 | 733 | 117 | 43 | 328 | 495 | 0 |
-| lmu | 281 | 281 | 128 | 153 | 0 | 0 | 0 |
+| lmu | 282 | 282 | 128 | 154 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 | raceroom | 110 | 110 | 105 | 5 | 0 | 0 | 0 |
@@ -235,6 +235,7 @@
 | `engine.water-temperature` | Engine Water Temp | number | temperature | °C | scalar |  |  |  |
 | `fuel.battery-charge-fraction` | Battery Charge Fraction | number | dimensionless | fraction | scalar |  |  |  |
 | `fuel.competitor.ambiguous-fuel-fraction` | Competitor ambiguous fuel fraction | number | dimensionless | fraction | scalar |  |  |  |
+| `fuel.competitor.virtual-energy` | Competitor virtual energy | number | dimensionless | fraction | scalar |  |  |  |
 | `fuel.density` | Fuel density | number | unit:kg/l | kg/L | scalar |  |  |  |
 | `fuel.dp-fuel-add-kg` | Dp Fuel Add Kg | number | mass | kg | scalar |  |  |  |
 | `fuel.dp-fuel-auto-fill-active` | Dp Fuel Auto Fill Active | number | length^3 | L | scalar |  |  |  |

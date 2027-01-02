@@ -645,6 +645,7 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
   "race.competitor.count-lap-flag": semanticDefinition("Competitor count-lap flag", "Native lap counting and timing eligibility code.", "race.competitor.results", "index", "scalar"),
   "race.competitor.lap-fraction": semanticDefinition("Scoring snapshot competitor lap fraction", "Distance divided by native track length.", "race.competitor.timing", "fraction", "scalar"),
   "fuel.competitor.ambiguous-fuel-fraction": semanticDefinition("Competitor ambiguous fuel fraction", "Native fraction represents fuel or battery; applicability is unknown.", "race.competitor.results", "fraction", "scalar"),
+  "fuel.competitor.virtual-energy": semanticDefinition("Competitor virtual energy", "Virtual energy that each competitor has left, as a fraction of a full allocation.", "race.competitor.results", "fraction", "scalar"),
   "race.competitor.current-lap-number": semanticDefinition("Scoring snapshot competitor current lap number", "Completed lap count plus one; lap identity remains partial until a confirmed transition.", "race.competitor.timing", "count", "scalar"),
   "race.competitor.pit-stop-count": semanticDefinition("Scoring snapshot competitor pit-stop count", "Native completed pit-stop count.", "race.competitor.results", "count", "scalar"),
   "motion.competitor.orientation": semanticDefinition("Competitor orientation matrix", "Native scoring orientation matrix rows.", "motion", "matrix", "structured"),

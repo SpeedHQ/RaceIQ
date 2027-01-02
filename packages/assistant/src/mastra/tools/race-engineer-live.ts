@@ -81,7 +81,7 @@ export const raceEngineerLiveTools = {
   }),
   get_gaps: createTool({
     id: "get_gaps",
-    description: "One rival: car number, gap, whether it is closing, laps to catch, and that car's lap times, incidents, pit state, tyres, penalty and, when known, stops made.",
+    description: "One rival: car number, gap, whether it is closing, laps to catch, and that car's lap times, incidents, pit state, tyres, virtual energy left, penalty and, when known, stops made.",
     inputSchema: z.object({
       target: target.default("next").describe("next (one place ahead in class), behind, leader, last-discussed, a driver name, a position number, or a car number as car 13"),
     }),
@@ -123,7 +123,7 @@ export const raceEngineerLiveTools = {
   }),
   get_rivals: createTool({
     id: "get_rivals",
-    description: "Every other car, nearest first: car number, name, position, ahead or behind, gap, last and best lap, pit state, incidents and track cuts.",
+    description: "Every other car, nearest first: car number, name, position, ahead or behind, gap, last and best lap, pit state, virtual energy left, incidents and track cuts.",
     inputSchema: z.object({}),
     execute: async (_input, context) => askEngineer("get_rivals", {}, context?.requestContext),
   }),

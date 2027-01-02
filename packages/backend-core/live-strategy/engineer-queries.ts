@@ -181,7 +181,7 @@ function gapTo(view: LiveView, car: RaceCar, relation: CarRelation, plan: Engine
   const { gapS, bestLapDeltaS, catch: estimate, limitations } = live.history.gaps.report(field, car, relation, { totalLaps: totalLapsOf(view), plan: planFor(live, plan) });
   const { id, name, number, trackGapS, position, classPosition, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps } = car;
   return {
-    gap: { carId: id, name, number, position, classPosition, relation, gapS, onTrackGapS: trackGapS === null ? null : Math.abs(trackGapS), ...incidentsOf(view, car), bestLapDeltaS, fasterBestLap: fasterBestLapOf(field.player?.bestLapS ?? null, bestLapS), catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, ...boardGapOf(field, car, relation, gapS) },
+    gap: { carId: id, name, number, position, classPosition, relation, gapS, onTrackGapS: trackGapS === null ? null : Math.abs(trackGapS), ...incidentsOf(view, car), bestLapDeltaS, fasterBestLap: fasterBestLapOf(field.player?.bestLapS ?? null, bestLapS), catch: estimate, lastLapS, bestLapS, inPit, tyreCompound, tyreAgeLaps, virtualEnergyPct: energyPctOf(car), ...boardGapOf(field, car, relation, gapS) },
     limitations,
   };
 }
@@ -417,6 +417,8 @@ function fuelStrategy(view: LiveView, _args: unknown, context: EngineerQueryCont
 
 const MAX_RIVALS = 40;
 
+const energyPctOf = ({ virtualEnergyFraction }: RaceCar) => virtualEnergyFraction === null ? null : Math.round(virtualEnergyFraction * 100);
+
 function incidentsOf({ live }: LiveView, { id, incidents, trackCuts }: RaceCar): Pick<EngineerRival, "incidents" | "trackCuts"> {
   const risky = live.history.latest?.gapTrend?.riskyCars.find(({ carId }) => carId === id);
   return { incidents: incidents ?? risky?.incidentCount ?? null, trackCuts: trackCuts ?? risky?.trackCutCount ?? null };
@@ -439,7 +441,7 @@ function rivals(view: LiveView): EngineerToolResult<EngineerRivals> {
     data: {
       cars: listed.slice(0, MAX_RIVALS).map(({ entry, gapS }) => ({
         number: entry.number, name: entry.name, position: entry.position, relation: relationOf(player, entry), gapS: gapS === null ? null : Math.abs(gapS),
-        lastLapS: entry.lastLapS, bestLapS: entry.bestLapS, inPit: entry.inPit, ...incidentsOf(view, entry),
+        lastLapS: entry.lastLapS, bestLapS: entry.bestLapS, inPit: entry.inPit, virtualEnergyPct: energyPctOf(entry), ...incidentsOf(view, entry),
       })),
     },
   };

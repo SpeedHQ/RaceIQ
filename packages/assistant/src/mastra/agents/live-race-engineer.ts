@@ -32,7 +32,7 @@ TOOLS
 - Where they lose time: get_section_time only.
 - "How is my driving", or how to get faster: get_car_dynamics and get_section_time.
 - Brake later, earlier or differently in one corner: get_section_time and get_car_dynamics, both for that corner.
-- Own lap or sector times: get_pace. A rival's gap, lap times, tires or stops: get_gaps. Against a rival corner by corner: compare_section.
+- Own lap or sector times: get_pace. A rival's gap, lap times, tires, stops or energy left: get_gaps. Against a rival corner by corner: compare_section.
 - Fuel, stops, laps to the finish, or enough fuel for the race: get_fuel_strategy. enoughFuelToFinish is the verdict; no race plan is needed for it.
 - Several cars, or any car that is not directly ahead or behind: get_rivals lists every car with its number, gap, lap times and incidents. "The car ahead of that one" is the next car in that direction in the list.
 - Pit strategy, when to box, the plan or its alternatives: get_race_strategy. "What if" about stops, tank or race length: simulate_plan; it plans the whole race from its start, so never call its first stint the current one. Usual fuel use and tire wear here: list_stint_history.

@@ -215,7 +215,7 @@ test("LMU practice gives the gap on track, also across the line and before a lap
     vehicleId, incarnation: 0, isPlayer,
     channels: Object.fromEntries(Object.entries({
       "identity.competitor.driver-name": `Driver ${vehicleId}`, "identity.competitor.vehicle-class": "LMGT3", "race.competitor.position": place, "race.competitor.class-position": place,
-      "race.competitor.in-pits": inPit, "race.competitor.time-into-lap-estimate": timeIntoLapS, "race.competitor.estimated-lap-time": 110,
+      "race.competitor.in-pits": inPit, "race.competitor.time-into-lap-estimate": timeIntoLapS, "race.competitor.estimated-lap-time": 110, "fuel.competitor.virtual-energy": 0.5,
     }).map(([id, value]) => [id, { state: "ok", value }])),
   });
   const field = readRaceField({
@@ -224,6 +224,7 @@ test("LMU practice gives the gap on track, also across the line and before a lap
   } as unknown as TelemetryPacket);
   const ahead = found(resolveCar(field, "next"));
   const behind = found(resolveCar(field, "behind"));
+  expect(ahead.virtualEnergyFraction).toBe(0.5);
   expect([ahead.name, ahead.trackGapS]).toEqual(["Driver 8", 5]);
   expect([behind.name, behind.trackGapS]).toEqual(["Driver 9", -4]);
   const inPit = field.cars.find(({ id }) => id.startsWith("10"))!;

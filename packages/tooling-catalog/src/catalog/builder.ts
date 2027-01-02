@@ -353,6 +353,7 @@ export async function buildTelemetryCatalog(): Promise<{
     ["race.competitor.estimated-lap-time", "s", "estimatedLapTime", false],
     ["race.competitor.lap-fraction", "fraction", "lapDistance,LMU.ScoringInfo.lapDistance", true],
     ["fuel.competitor.ambiguous-fuel-fraction", "fraction", "fuelFraction", true],
+    ["fuel.competitor.virtual-energy", "fraction", "LMU.Telemetry.virtualEnergy", false],
     ["motion.competitor.position.x", "m", "position.x", false],
     ["motion.competitor.position.y", "m", "position.y", false],
     ["motion.competitor.position.z", "m", "position.z", false],
