@@ -54,6 +54,8 @@ export interface LapDetectorOptions {
 export interface ILapDetector {
   readonly detectorId: string;
   readonly session: SessionState | null;
+  /** Number of the lap being driven, when the detector counts on where the game restarts its counter. */
+  readonly openLapNumber?: number | null;
   feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void>;
   /** Rolling fuel data when the detector tracks per-lap consumption. */
   readonly fuelHistory?: LapFuelData[];

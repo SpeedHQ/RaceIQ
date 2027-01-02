@@ -1,6 +1,7 @@
 import { LIVE_DYNAMICS_SEMANTIC_IDS, summariseCornerDynamics } from "@raceiq/analysis-core/racing/analysis/live-dynamics";
 import type { SemanticMetricFrame } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import { isWholeLap } from "@raceiq/shared/racing/lap-classification";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { loadAllTimeBestLap, type AllTimeBestLap } from "@raceiq/backend-core/live-strategy/engineer-all-time-best";
 import { isPrivateChannel } from "@raceiq/backend-core/live-strategy/engineer-session-data";
@@ -71,7 +72,7 @@ async function loadLap(source: EngineerLapSource): Promise<EngineerLap | Unavail
   if (!lap || !lap.gameId) return unavailable("That lap is not recorded");
   if (lap.parseError || lap.telemetry.length === 0) return unavailable("The lap recording cannot be read");
   return {
-    gameId: lap.gameId, trackId: lap.trackId, lap: lap.lapNumber, lapId, complete: true, valid: lap.isValid, packets: lap.telemetry,
+    gameId: lap.gameId, trackId: lap.trackId, lap: lap.lapNumber, lapId, complete: true, valid: isWholeLap(lap), packets: lap.telemetry,
     resolve: (semanticIds) => queryLapTelemetryBySemanticId(lapId, semanticIds, { rawCaptureRequirement: "native-values" }),
   };
 }

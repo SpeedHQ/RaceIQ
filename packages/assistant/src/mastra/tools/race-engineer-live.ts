@@ -38,6 +38,21 @@ export function engineerTurn(requestContext: TurnContext | undefined): EngineerT
   return requestContext?.get(ENGINEER_TURN_KEY) as EngineerTurn | undefined;
 }
 
+function clockTime(valueS: number): string {
+  const tenths = Math.round(valueS * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
+}
+
+/** Writes longer times as minutes:seconds, because models convert seconds wrongly, and as exact as they are said. */
+export function withClockTimes(this: unknown, key: string, value: unknown): unknown {
+  const isSeconds = key.endsWith("S") || (key === "value" && (this as { unit?: unknown }).unit === "s");
+  return typeof value === "number" && value >= 60 && isSeconds ? clockTime(value) : value;
+}
+
+async function askEngineer<Name extends EngineerToolName>(tool: Name, args: EngineerToolArgs[Name], requestContext: TurnContext | undefined): Promise<unknown> {
+  return JSON.parse(JSON.stringify(await queryEngineer(tool, args, requestContext), withClockTimes));
+}
+
 export async function queryEngineer<Name extends EngineerToolName>(
   tool: Name,
   args: EngineerToolArgs[Name],
@@ -57,7 +72,7 @@ export const raceEngineerLiveTools = {
     id: "get_race_status",
     description: "Player's position, lap, race length, time left, flags, pit state and, when known, tyre compound and stops made.",
     inputSchema: z.object({}),
-    execute: async (_input, context) => queryEngineer("get_race_status", {}, context?.requestContext),
+    execute: async (_input, context) => askEngineer("get_race_status", {}, context?.requestContext),
   }),
   get_gaps: createTool({
     id: "get_gaps",
@@ -65,19 +80,19 @@ export const raceEngineerLiveTools = {
     inputSchema: z.object({
       target: target.default("next").describe("next (one place ahead in class), behind, leader, last-discussed, a driver name or a position number"),
     }),
-    execute: async (input, context) => queryEngineer("get_gaps", { target: input.target ?? "next" }, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_gaps", { target: input.target ?? "next" }, context?.requestContext),
   }),
   get_pace: createTool({
     id: "get_pace",
     description: "Player's own recent, best and average lap times and sector times.",
     inputSchema: z.object({}),
-    execute: async (_input, context) => queryEngineer("get_pace", {}, context?.requestContext),
+    execute: async (_input, context) => askEngineer("get_pace", {}, context?.requestContext),
   }),
   get_section_time: createTool({
     id: "get_section_time",
     description: "Where the player loses or gains time: one corner or sector, or without a section the 3 biggest losses, with braking and throttle differences.",
     inputSchema: z.object({ section, reference: z.enum(["session-best", "all-time-best"]).default("session-best") }),
-    execute: async (input, context) => queryEngineer("get_section_time", { ...input, reference: input.reference ?? "session-best" }, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_section_time", { ...input, reference: input.reference ?? "session-best" }, context?.requestContext),
   }),
   compare_section: createTool({
     id: "compare_section",
@@ -87,19 +102,19 @@ export const raceEngineerLiveTools = {
       section,
       lap: z.enum(["last", "best"]).default("last").describe("Which lap of each car this session"),
     }),
-    execute: async (input, context) => queryEngineer("compare_section", { ...input, target: input.target ?? "next", lap: input.lap ?? "last" }, context?.requestContext),
+    execute: async (input, context) => askEngineer("compare_section", { ...input, target: input.target ?? "next", lap: input.lap ?? "last" }, context?.requestContext),
   }),
   get_fuel_strategy: createTool({
     id: "get_fuel_strategy",
     description: "Fuel left, use per lap, laps of fuel left and the next planned stop.",
     inputSchema: z.object({}),
-    execute: async (_input, context) => queryEngineer("get_fuel_strategy", {}, context?.requestContext),
+    execute: async (_input, context) => askEngineer("get_fuel_strategy", {}, context?.requestContext),
   }),
   get_car_dynamics: createTool({
     id: "get_car_dynamics",
     description: "How the car handles in corners: understeer, oversteer, front and rear tire scrub (slip angle), grip, lockups, wheelspin and suspension by corner phase. Without a section it returns the worst corners. Use it for any question about balance, handling, tire scrub or the driver's own driving.",
     inputSchema: z.object({ section, laps: z.enum(["current", "last", "recent"]).default("recent").describe("recent covers the last 5 valid laps") }),
-    execute: async (input, context) => queryEngineer("get_car_dynamics", { ...input, laps: input.laps ?? "recent" }, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_car_dynamics", { ...input, laps: input.laps ?? "recent" }, context?.requestContext),
   }),
   get_lap_trace: createTool({
     id: "get_lap_trace",
@@ -109,7 +124,7 @@ export const raceEngineerLiveTools = {
       section,
       channels: z.array(z.string().min(1).max(80)).min(1).max(ENGINEER_TRACE_MAX_CHANNELS).describe("Channel names or search terms"),
     }),
-    execute: async (input, context) => queryEngineer("get_lap_trace", input, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_lap_trace", input, context?.requestContext),
   }),
   get_session_data: createTool({
     id: "get_session_data",
@@ -120,7 +135,7 @@ export const raceEngineerLiveTools = {
       search: z.string().min(1).max(80).describe("Words to find, such as brake bias").optional(),
       target: target.describe("Car; leave out for the player").optional(),
     }),
-    execute: async (input, context) => queryEngineer("get_session_data", input, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_session_data", input, context?.requestContext),
   }),
   get_session_history: createTool({
     id: "get_session_history",
@@ -131,6 +146,6 @@ export const raceEngineerLiveTools = {
       fromLap: lapNumber.optional(),
       toLap: lapNumber.optional(),
     }),
-    execute: async (input, context) => queryEngineer("get_session_history", input, context?.requestContext),
+    execute: async (input, context) => askEngineer("get_session_history", input, context?.requestContext),
   }),
 } satisfies Record<EngineerToolName, unknown>;

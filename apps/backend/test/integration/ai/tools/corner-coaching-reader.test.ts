@@ -141,7 +141,7 @@ test("the live engineer reads the saved laps of its session and no others", asyn
     cacheSet(live.laps[1].id, brakingLap(88, 1_010));
     const context = new RequestContext();
     const { id, sessionId } = live.laps[1];
-    expect(await bindSessionLaps(context, { gameId: "acc", sessionId }, "Where do I lose time?")).toEqual([
+    expect(await bindSessionLaps(context, { gameId: "acc", sessionId }, "Where do I lose time?", 0)).toEqual([
       { lapId: live.laps[0].id, lap: 3, timeS: 90, valid: true },
       { lapId: id, lap: 4, timeS: 88, valid: true },
     ]);
@@ -160,6 +160,6 @@ test("the live engineer reads the saved laps of its session and no others", asyn
 
 test("a live session without saved laps offers none", async () => {
   const context = new RequestContext();
-  expect(await bindSessionLaps(context, { gameId: "acc", sessionId: -1 }, "How am I doing?")).toEqual([]);
+  expect(await bindSessionLaps(context, { gameId: "acc", sessionId: -1 }, "How am I doing?", 0)).toEqual([]);
   expect(() => resolveScopedLap(context)).toThrow("No laps available");
 });

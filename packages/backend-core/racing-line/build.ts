@@ -4,6 +4,7 @@ import { selectEvaluationLaps, type EvaluableLap } from "@raceiq/analysis-core/r
 import { getTuneAssignment } from "@raceiq/db/tune-queries";
 import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { isWholeLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getLapMetaForProfileScope, getLapsByIds } from "../db/lap-read-queries";
@@ -16,7 +17,6 @@ const BASIS_PACE_CUTOFF = 1.07;
 const MIN_SCOPE_LAPS = 2;
 const MIN_BUILD_LAPS = 1;
 const MIN_FRAMES = 30;
-const TRACK_LIMITS_REASON = "track limits";
 const TOO_FEW_LAPS: PersonalRacingLine = { status: "insufficient-data", reason: "too-few-laps" };
 
 /** Cache and SVG key for a car/track pair; free-roam worlds share one track id across routes, so the route joins the key. */
@@ -71,7 +71,7 @@ export function chooseBasisLaps<T extends BasisLap>(laps: readonly T[], assigned
     lapTime: lap.lapTime,
     classification: lap.classification,
     invalidReason: lap.invalidReason,
-    isValid: lap.isValid || lap.invalidReason === TRACK_LIMITS_REASON,
+    isValid: isWholeLap(lap),
     experimentExcluded: lap.experimentExcludedSource === "manual" && lap.experimentExcluded === true,
     experimentExcludedSource: lap.experimentExcludedSource === "manual" ? "manual" : null,
   }));

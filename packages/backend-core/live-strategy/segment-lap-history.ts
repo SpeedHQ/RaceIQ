@@ -1,4 +1,4 @@
-import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { isDrivenPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { LapReferenceTrace } from "./sector-tracker";
 import type { CompletedLapSections } from "./segment-tracker";
@@ -85,6 +85,7 @@ export interface LapSectionTimes {
 
 interface SegmentHistoryLap extends LapSectionTimes {
   lap: number;
+  isValid: boolean;
 }
 
 export interface SectionLapReport {
@@ -92,6 +93,7 @@ export interface SectionLapReport {
   lap: number;
   lapTimeS: number;
   isValid: boolean;
+  invalidReason?: string | null;
   isPartial?: boolean;
   classification: LapClassification | null;
   sectors: readonly number[] | null;
@@ -190,15 +192,16 @@ export class SegmentLapHistory {
   }
 
   private commit(report: SectionLapReport, segmentTimes: readonly (number | null)[]): void {
-    if (!report.isValid || report.isPartial || !isPaceLap(report.classification) || !(report.lapTimeS > 0)) return;
+    if (report.isPartial || !isDrivenPaceLap(report) || !(report.lapTimeS > 0)) return;
     const lap: SegmentHistoryLap = {
       lap: report.lap,
+      isValid: report.isValid,
       lapTimeS: report.lapTimeS,
       segmentTimes,
       sectorTimes: (report.sectors ?? []).map((time) => time > 0 ? time : null),
     };
     appendWithCap(this.recent, lap, RECENT_LAPS);
-    if (!this.best || lap.lapTimeS < this.best.lapTimeS) this.best = lap;
+    if (!this.best || (lap.isValid === this.best.isValid ? lap.lapTimeS < this.best.lapTimeS : lap.isValid)) this.best = lap;
   }
 
   /** Finds a section by corner name, turn number, sector or `last-corner`. */

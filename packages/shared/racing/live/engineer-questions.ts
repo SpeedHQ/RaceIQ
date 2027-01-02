@@ -101,6 +101,8 @@ export interface EngineerGap {
   gapS: number | null;
   /** Target's best lap minus the player's; negative means the target is faster. */
   bestLapDeltaS: number | null;
+  /** Which car has the faster best lap; null when one of them is not known. */
+  fasterBestLap: "player" | "rival" | null;
   catch: EngineerCatchEstimate | null;
   lastLapS: number | null;
   bestLapS: number | null;
@@ -111,7 +113,10 @@ export interface EngineerGap {
 
 export interface EngineerPace {
   recentLaps: { lap: number; timeS: number; valid: boolean }[];
+  /** Valid laps only. */
   bestLapS: number | null;
+  /** Also counts laps that were invalid for track limits. */
+  fastestLapS: number | null;
   averageLapS: number | null;
   sectors: { sector: number; lastS: number | null; bestS: number | null }[];
 }
@@ -270,7 +275,11 @@ export type EngineerToolName = keyof EngineerToolArgs;
 /** Always in the prompt, so common questions need one model call. */
 export interface EngineerBrief {
   sessionKey: string;
+  /** Saved lap number minus the lap number the driver sees. */
+  lapNumberOffset: number;
   status: EngineerRaceStatus;
+  /** The player's own laps. */
+  pace: { lastLapS: number; lastLapValid: boolean; bestValidLapS: number | null; fastestLapS: number | null } | null;
   ahead: EngineerGap | null;
   behind: EngineerGap | null;
   sections: string[];

@@ -575,7 +575,7 @@ function cornerEvents(runs: readonly LapRun[], corners: readonly Corner[]): Engi
 
 function describeLimitations(runs: readonly LapRun[], usableLaps: number): string[] {
   const limitations: string[] = [];
-  if (usableLaps < 2) limitations.push("Fewer than two valid laps: describe this as a single event, not a pattern.");
+  if (usableLaps < 2) limitations.push("Fewer than two full laps: describe this as a single event, not a pattern.");
   let resolved = false;
   let slipSeen = false;
   let kerbSeen = false;

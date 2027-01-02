@@ -16,14 +16,14 @@ const { checking, failures } = CALLOUT_LOCALES.en.engineerQuestion;
 
 function gap(carId: string, name: string): EngineerGap {
   return {
-    carId, name, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, catch: null,
+    carId, name, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, fasterBestLap: null, catch: null,
     lastLapS: null, bestLapS: null, inPit: false, tyreCompound: null, tyreAgeLaps: null,
   };
 }
 
 function briefFor(sessionKey: string): EngineerBrief {
   const status = { sessionType: "race", position: 4, classPosition: 4, lap: 5, totalLaps: 20, lapsRemaining: 15, timeRemainingS: null, flags: [], inPit: false };
-  return { sessionKey, status, ahead: gap("car-1", "Lando Norris"), behind: gap("car-2", "Carlos Sainz"), sections: [] };
+  return { sessionKey, lapNumberOffset: 0, status, pace: null, ahead: gap("car-1", "Lando Norris"), behind: gap("car-2", "Carlos Sainz"), sections: [] };
 }
 
 function fakeClock() {

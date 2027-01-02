@@ -68,6 +68,7 @@ export function EngineerModelSetting({ title, feature = "race-engineer" }: { tit
   return <SettingGroup title={title} description={m.race_engineer_settings_model_desc()}>
     <AiProviderRow
       feature={feature}
+      help={m.race_engineer_fast_model_hint()}
       value={choice.provider}
       onChange={(value) => choose({ provider: value as AiProvider | "", model: defaultModelForProvider(value) })}
       providers={available.data.aiProviders}
@@ -94,7 +95,7 @@ function EngineerModelRow({ id, choice, available, onChange }: {
       id={id}
       htmlFor={pickable ? id : undefined}
       label={m.ai_model_label()}
-      help={<><p>{m.race_engineer_fast_model_hint()}</p>{loading && <p role="status">{m.ai_loading_models()}</p>}</>}
+      help={loading && <span role="status">{m.ai_loading_models()}</span>}
     >
       <Button type="button" variant="app-ghost" size="app-sm" disabled={loading || !hasKey} onClick={() => data.refreshModels.mutate()}>{m.ai_refresh()}</Button>
       {pickable && <div className="w-65 max-w-full"><AiModelPicker id={id} value={choice.model} onChange={onChange} models={models} explicit fast /></div>}

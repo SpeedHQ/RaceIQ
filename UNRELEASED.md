@@ -54,6 +54,11 @@
 - Race Engineer: remembers everything you asked and he said during the session, also after RaceIQ restarts.
 - Race Engineer: ask how your car balance or your driving is, and he names the corner that costs most, such as understeer or scrubbed front tires in turn 13.
 - Race Engineer: ask about your finished laps of the session, such as brake points, racing line or where you lose time; he can use the same analysis as **AI chat**.
+- Race Engineer: in Assetto Corsa EVO, ask for the last or best lap time of other cars, which RaceIQ now times itself after their first full lap.
+- Race Engineer: with **Read the game screen (OCR)** on in Assetto Corsa EVO, the names of drivers who were next to you are kept with the session.
+- Race Engineer: laps that were invalid for track limits now count when you ask about balance, pace or lost time, and he says when your fastest lap was invalid.
+- Race Engineer: says lap times correctly in minutes and seconds, and uses the lap numbers you see in the game.
+- Settings: the Race Engineer now says that it needs a fast provider and a model with tool calling, and the other AI features say that they need tool calling.
 - Race Engineer: routine calls wait until he finishes a sentence of his answer, and an answer cut off by an urgent call goes on where it stopped instead of starting again.
 - Race Engineer: gap and risk calls say a driver's name without the initial.
 - Race Engineer: answers to your questions are shorter and only give what you asked for.
@@ -131,6 +136,7 @@
 - Releases no longer build the Inno Setup installer, the server AppImage or the macOS server archive. The desktop installer and AppImage take over their file names, so installed servers find the update and replace themselves.
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - The live telemetry and recording path of every game runs on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679). Lap analysis and 3D scene decoding share one pool of up to four workers (`bun run bench:worker-pool`).
+- `bun run race-engineer:replay` drives a recorded Assetto Corsa EVO session again and asks the live engineer questions.
 - The backend mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - Compressing, sorting and moving recordings saves the database to disk before deleting the original, so a power cut cannot leave a session without its recording.
 - F1 25 live telemetry gives one update per game frame, so replaying a recorded race through the live path takes 5.7 instead of 18.6 seconds. F1 recordings are read once per session when they are converted, and checksums share one XXH3 function.

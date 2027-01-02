@@ -255,9 +255,21 @@ function onTrackCar(neighbour: LiveGapTrendNeighbour | null | undefined): RaceCa
 
 type FieldCars = Pick<RaceField, "cars" | "onTrack" | "neighbourGapS">;
 
-function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null): FieldCars {
+/** A car that RaceIQ times from its positions and that the standings board named. */
+export interface TimedCar {
+  carId: string;
+  name: string;
+  lastLapS: number | null;
+  bestLapS: number | null;
+}
+
+function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null, named: readonly TimedCar[]): FieldCars {
   const player = acEvoPlayer(packet, trend);
-  const onTrack = { ahead: onTrackCar(trend?.ahead), behind: onTrackCar(trend?.behind) };
+  const near = (neighbour: LiveGapTrendNeighbour | null | undefined): RaceCar | null => {
+    const found = onTrackCar(neighbour);
+    return found && { ...found, name: named.find(({ carId }) => carId === found.id)?.name ?? null };
+  };
+  const onTrack = { ahead: near(trend?.ahead), behind: near(trend?.behind) };
   return {
     cars: player ? [player, onTrack.ahead, onTrack.behind].filter((entry) => entry !== null) : [],
     onTrack,
@@ -267,9 +279,10 @@ function acEvoCars(packet: TelemetryPacket, trend: LiveGapTrendData | null): Fie
 
 const boardEntry = ({ side, didNotFinish, penalty, pitStops, offLap }: ScreenCar, gapS: number | null): BoardEntry => ({ side, gapS, didNotFinish, penalty, pitStops, offLap });
 
-function boardCar(shown: ScreenCar): RaceCar {
+function boardCar(shown: ScreenCar, named: readonly TimedCar[]): RaceCar {
   const gapS = shown.gapS === null || shown.side === "ahead" ? shown.gapS : -shown.gapS;
-  return car(`screen:${shown.position}`, false, { name: shown.name, position: shown.position, inPit: shown.inPit, board: boardEntry(shown, gapS) });
+  const timed = named.find(({ name }) => name === shown.name);
+  return car(timed?.carId ?? `screen:${shown.position}`, false, { lastLapS: timed?.lastLapS ?? null, bestLapS: timed?.bestLapS ?? null, name: shown.name, position: shown.position, inPit: shown.inPit, board: boardEntry(shown, gapS) });
 }
 
 const nearestShown = ({ cars }: ScreenStandings, side: CarRelation): ScreenCar | null =>
@@ -278,7 +291,7 @@ const nearestShown = ({ cars }: ScreenStandings, side: CarRelation): ScreenCar |
 const isSameGap = (shown: ScreenCar, gapS: number | null): boolean => gapS !== null && Math.abs(shown.gapS! - gapS) <= SAME_CAR_S;
 
 /** Adds what the board shows. The nearest cars that telemetry already knows keep its more exact gap. */
-function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: TelemetryPacket, standings: ScreenStandings): FieldCars {
+function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: TelemetryPacket, standings: ScreenStandings, named: readonly TimedCar[]): FieldCars {
   const listed = new Set<ScreenCar>();
   const known = { ahead: onTrack?.ahead ?? null, behind: onTrack?.behind ?? null };
   for (const side of ["ahead", "behind"] as const) {
@@ -289,8 +302,10 @@ function withBoard({ cars, onTrack, neighbourGapS }: FieldCars, packet: Telemetr
     known[side] = { ...nearest, name: shown.name, position: shown.position, inPit: nearest.inPit ?? shown.inPit, board: boardEntry(shown, null) };
   }
   const player = cars.find(({ isPlayer }) => isPlayer) ?? car("player", true, { position: positive(packet.RacePosition) });
-  const others = standings.cars.filter((shown) => !listed.has(shown)).map(boardCar);
-  return { cars: [player, known.ahead, known.behind, ...others].filter((entry) => entry !== null), onTrack: onTrack && known, neighbourGapS };
+  const others = standings.cars.filter((shown) => !listed.has(shown)).map((shown) => boardCar(shown, named));
+  const placed = [player, known.ahead, known.behind, ...others].filter((entry) => entry !== null);
+  const elsewhere = named.filter(({ carId }) => !placed.some(({ id }) => id === carId)).map(({ carId, name, lastLapS, bestLapS }) => car(carId, false, { name, lastLapS, bestLapS }));
+  return { cars: [...placed, ...elsewhere], onTrack: onTrack && known, neighbourGapS };
 }
 
 function reportedCars(packet: TelemetryPacket, native: NativeValues | undefined): FieldCars {
@@ -318,9 +333,9 @@ function cautionOf(packet: TelemetryPacket): boolean | null {
  * Every car the game reports in this packet, in one shape. Values the game does not provide stay null.
  * AC Evo's cars come from the gap trend that the callouts use, and Forza's from the standings board.
  */
-export function readRaceField(packet: TelemetryPacket, native?: NativeValues, trend: LiveGapTrendData | null = null, standings: ScreenStandings | null = null): RaceField {
-  const reported = packet.gameId === "ac-evo" ? acEvoCars(packet, trend) : reportedCars(packet, native);
-  const { cars, onTrack, neighbourGapS } = standings ? withBoard(reported, packet, standings) : reported;
+export function readRaceField(packet: TelemetryPacket, native?: NativeValues, trend: LiveGapTrendData | null = null, standings: ScreenStandings | null = null, named: readonly TimedCar[] = []): RaceField {
+  const reported = packet.gameId === "ac-evo" ? acEvoCars(packet, trend, named) : reportedCars(packet, native);
+  const { cars, onTrack, neighbourGapS } = standings ? withBoard(reported, packet, standings, named) : reported;
   const player = cars.find(({ isPlayer }) => isPlayer) ?? null;
 
   return {

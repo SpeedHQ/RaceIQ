@@ -144,6 +144,7 @@ bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
 bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.html and generated JSON)
+bun run race-engineer:replay last 18 # drive your last AC Evo session again, ask the Race Engineer 18 questions with your own model, and print the real values next to each answer (uses tokens; your data stays unchanged)
 bun run race-engineer:catalog:check  # fail when the generated Race Engineer coverage files are stale (--check --repeat)
 bun run bench:race-engineer    # time RaceEventDetector.detect over every engineer replay preset (--runs, --passes)
 bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor

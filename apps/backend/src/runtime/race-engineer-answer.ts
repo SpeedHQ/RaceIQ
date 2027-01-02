@@ -48,6 +48,22 @@ export function engineerModelKey(settings: AppSettings = loadSettings()): string
   return `${provider}/${model}`;
 }
 
+const TOOL_MARKUP_START = "<｜";
+
+/** DeepSeek can write a tool call as text when no tool is left to call; that must never be read aloud. */
+export function withoutToolMarkup(): (text: string) => string {
+  let held = "";
+  let isMarkup = false;
+  return (text) => {
+    if (isMarkup) return "";
+    const whole = held + text;
+    const start = whole.indexOf(TOOL_MARKUP_START);
+    isMarkup = start >= 0;
+    held = !isMarkup && whole.endsWith("<") ? "<" : "";
+    return isMarkup ? whole.slice(0, start) : whole.slice(0, whole.length - held.length);
+  };
+}
+
 /** Streams one answer from the selected Race Engineer model. */
 export async function* answerWithModel(request: EngineerAnswerRequest, settings: AppSettings = loadSettings()): AsyncGenerator<EngineerAnswerEvent> {
   const { questionId, text, exchanges, signal, ...turn } = request;
@@ -58,7 +74,7 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
   const requestContext = new RequestContext();
   createModelContext(ai, requestContext, signal);
   const { session } = lapDetector;
-  const sessionLaps = session?.gameId ? await Effect.runPromise(Effect.tryPromise(() => bindSessionLaps(requestContext, { gameId: session.gameId!, sessionId: session.sessionId }, text)).pipe(
+  const sessionLaps = session?.gameId ? await Effect.runPromise(Effect.tryPromise(() => bindSessionLaps(requestContext, { gameId: session.gameId!, sessionId: session.sessionId }, text, turn.brief.lapNumberOffset)).pipe(
     Effect.catch((error) => Effect.sync(() => { console.warn("[RaceEngineer] The saved laps are not available:", error); return []; })),
   )) : [];
   signal.throwIfAborted();
@@ -78,10 +94,14 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
     providerOptions,
     prepareStep: liveRaceEngineerPrepareStep(reasons ? modelSettings.maxOutputTokens : undefined),
   });
+  const spoken = withoutToolMarkup();
   for await (const chunk of output.fullStream as AsyncIterable<{ type: string; payload?: Record<string, unknown> }>) {
     const { type, payload } = chunk;
     if (type === "error") throw payload?.error;
-    if (type === "text-delta" && typeof payload?.text === "string") yield { type: "text", text: payload.text };
+    if (type === "text-delta" && typeof payload?.text === "string") {
+      const plain = spoken(payload.text);
+      if (plain) yield { type: "text", text: plain };
+    }
     if (type === "tool-call") yield { type: "tool", name: String(payload?.toolName) };
   }
 }

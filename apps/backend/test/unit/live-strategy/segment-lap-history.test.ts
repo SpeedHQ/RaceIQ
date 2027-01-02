@@ -140,3 +140,15 @@ test("the sector tracker names the lap its trace comes from", () => {
   const times = sectionTimesFromTrace(trace, SEGMENTS, 5000);
   [10, 30, 10, 10].forEach((expected, index) => expect(times[index]).toBeCloseTo(expected, 9));
 });
+
+test("laps outside track limits count, but a valid lap stays the reference", () => {
+  const history = new SegmentLapHistory();
+  history.reset([]);
+  const report = (lap: number, lapTimeS: number, over: Partial<SectionLapReport>) => history.onLapReport({ lap, lapTimeS, isValid: false, classification: null, sectors: [30, 30, lapTimeS - 60], ...over });
+  report(1, 91, { invalidReason: "track limits" });
+  report(2, 92, { isValid: true });
+  report(3, 90, { invalidReason: "track limits" });
+  report(4, 80, { invalidReason: "incomplete" });
+  expect(history.laps.map(({ lap }) => lap)).toEqual([1, 2, 3]);
+  expect(history.sessionBest?.lap).toBe(2);
+});

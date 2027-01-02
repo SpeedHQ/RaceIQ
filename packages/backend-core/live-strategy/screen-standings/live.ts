@@ -241,6 +241,11 @@ export class LiveScreenStandings {
     return isNext;
   }
 
+  /** Changes with every board read. */
+  get readId(): number {
+    return this.lastSequence;
+  }
+
   get standings(): ScreenStandings | null {
     return this.refreshGate() ? this.tracker.standings(this.deps.now()) : null;
   }

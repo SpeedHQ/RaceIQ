@@ -12,6 +12,7 @@ import { NO_LAP_SNAPSHOTS } from "@raceiq/backend-core/telemetry/pipeline-ports"
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
+import type { ScreenStandings } from "@raceiq/shared/telemetry/live/screen-standings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../../src/games/init";
 
@@ -134,7 +135,7 @@ test("pace lists the recent laps and averages only the valid ones", () => {
   const data = dataOf(answerEngineerQuery(liveSession({ packet: f1Packet(4, 3), over: { laps, sectors } }), "get_pace", {}, CONTEXT));
   expect(data).toEqual({
     recentLaps: [{ lap: 1, timeS: 90, valid: true }, { lap: 2, timeS: 95, valid: false }, { lap: 3, timeS: 90, valid: true }],
-    bestLapS: 88, averageLapS: 90,
+    bestLapS: 88, fastestLapS: 88, averageLapS: 90,
     sectors: [{ sector: 1, lastS: 30, bestS: 29 }, { sector: 2, lastS: null, bestS: 28 }, { sector: 3, lastS: 31, bestS: null }],
   });
 });
@@ -351,4 +352,28 @@ test.each([1_003, 997])("a game lap of %i m on a 1000 m map keeps the times on b
   expect(lapTimeS).toBeCloseTo(40, 3);
   expect([0, 1].map((section) => rivals.playerMinSpeed(2, section))).toEqual([speedMps, speedMps]);
   expect(segmentTimes).toEqual([expect.closeTo(500 / speedMps, 3), expect.closeTo((gameLengthM - 500) / speedMps, 3)]);
+});
+
+test("after a restart laps carry the numbers the driver sees, and track limits laps count for the pace", () => {
+  const laps = [[1, 200, "incomplete"], [2, 90, null], [3, 91, "track limits"], [4, 89, "track limits"]].map(([lapNumber, lapTime, invalidReason]) => (
+    { lapNumber, lapTime, isValid: invalidReason === null, invalidReason, classification: null })) as unknown as LiveEngineerSession["laps"];
+  const packet = { gameId: "ac-evo", LapNumber: 4, CurrentLap: 4, TimestampMS: 1, RacePosition: 6, BestLap: 0 } as unknown as TelemetryPacket;
+  const live = liveSession({ packet, over: { laps, lapNumberOffset: 1 } });
+  const result = answerEngineerQuery(live, "get_pace", {}, CONTEXT);
+  expect(dataOf(result)).toMatchObject({
+    recentLaps: [{ lap: 1, timeS: 90, valid: true }, { lap: 2, timeS: 91, valid: false }, { lap: 3, timeS: 89, valid: false }],
+    bestLapS: 90, fastestLapS: 89, averageLapS: 90,
+  });
+  expect(result).toMatchObject({ limitations: ["Some of these laps were invalid for track limits."] });
+  expect(readEngineerBrief(live, null)?.pace).toEqual({ lastLapS: 89, lastLapValid: false, bestValidLapS: 90, fastestLapS: 89 });
+});
+
+test("a named AC Evo car keeps its timed laps after it is no longer next to the player", () => {
+  const packet = { gameId: "ac-evo", LapNumber: 4, CurrentLap: 4, TimestampMS: 1, RacePosition: 6, acc: { acEvo: { playerCarIndex: 1 } } } as unknown as TelemetryPacket;
+  const live = liveSession({ packet });
+  const standings = { gameId: "ac-evo", cars: [], playerPenalty: null, playerPitStops: null } as unknown as ScreenStandings;
+  const latest = { ...live.history.latest!, standings, namedCars: () => [{ carId: "7", name: "P. Gasly", lastLapS: 143.7, bestLapS: 142.4 }] };
+  const result = answerEngineerQuery({ ...live, history: { ...live.history, latest } }, "get_gaps", { target: "Gasly" }, CONTEXT);
+  expect(dataOf(result)).toMatchObject({ carId: "7", lastLapS: 143.7, bestLapS: 142.4, gapS: null });
+  expect(JSON.stringify(result)).toContain("whether it is ahead are not known");
 });

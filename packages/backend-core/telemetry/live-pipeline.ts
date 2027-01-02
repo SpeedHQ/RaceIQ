@@ -18,9 +18,10 @@ import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SuspensionIdleTracker, type SuspensionIdlePacket } from "@raceiq/shared/telemetry/suspension-idle";
 import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { withBoardDrivers } from "../live-strategy/screen-standings/board-drivers";
+import { BoardDriverNames } from "../live-strategy/screen-standings/driver-names";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
-import { GapLapHistory } from "../live-strategy/gap-lap-history";
+import { GapLapHistory, type TimedCar } from "../live-strategy/gap-lap-history";
 import { liveScreenStandings, type LiveScreenStandings } from "../live-strategy/screen-standings/live";
 import { RaceLapHistory } from "../live-strategy/race-lap-history";
 import { RivalSectionHistory } from "../live-strategy/rival-section-history";
@@ -104,6 +105,8 @@ export interface LiveSessionHistory {
     /** Read from the screen; null while the board is not read. */
     standings?: ScreenStandings | null;
     readAllNativeValues(): Readonly<Record<string, unknown>> | undefined;
+    /** Cars seen on the standings board that RaceIQ timed itself, wherever they are on track. */
+    namedCars?(): readonly TimedCar[];
   } | null;
   readonly gaps: Pick<GapLapHistory, "crossings" | "changes" | "report">;
   readonly sections: Pick<SegmentLapHistory, "laps" | "sessionBest" | "sections" | "lookup" | "lossIn" | "rankLosses">;
@@ -122,6 +125,8 @@ export interface LiveEngineerSession {
   readonly laps: readonly LapMeta[];
   readonly lapDistanceM: number | null;
   readonly lapIsValid: boolean;
+  /** Saved lap number minus the game's own lap counter, which a restart sets back. */
+  readonly lapNumberOffset?: number;
   readonly recordsEvents: boolean;
   readonly lapSnapshots: LiveLapSnapshots;
   markerLap(reference: "last" | "session-best"): MarkerReferenceLap | null;
@@ -171,6 +176,7 @@ export class LiveTelemetryPipeline {
   private _latestPacket: TelemetryPacket | null = null;
   private _latestPacketAtMs = 0;
   private _latestGapTrend: LiveGapTrendData | null = null;
+  private readonly _boardNames = new BoardDriverNames();
   private _trackerSessionId: number | null = null;
   private _trackerTrackId = "";
   private _trackerCarId = "";
@@ -369,7 +375,7 @@ export class LiveTelemetryPipeline {
   get sessionHistory(): LiveSessionHistory {
     const packet = this._latestPacket;
     return {
-      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, standings: this._screenStandings?.standings ?? null, readAllNativeValues: () => readNativeValuesFor(packet) },
+      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, standings: this._screenStandings?.standings ?? null, readAllNativeValues: () => readNativeValuesFor(packet), namedCars: () => this._namedCars() },
       gaps: this._gapHistory,
       sections: this._segmentHistory,
       rivals: this._rivalSections,
@@ -394,6 +400,7 @@ export class LiveTelemetryPipeline {
       laps: this._sessionLaps,
       lapDistanceM: markerLapDistanceM(packet, sectors ?? null, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart()),
       lapIsValid: this._lapDetector?.getDebugState?.().lapIsValid !== false,
+      lapNumberOffset: (this._lapDetector?.openLapNumber ?? packet.LapNumber) - packet.LapNumber,
       recordsEvents: this._isEngineerEnabled(session.gameId),
       lapSnapshots: this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.lapSnapshots() : NO_LAP_SNAPSHOTS,
       markerLap: (reference) => this.inputMarkerTracker.referenceLap(reference),
@@ -1060,6 +1067,7 @@ export class LiveTelemetryPipeline {
     this._gapTrend.reset();
     this._onTimelineReset?.();
     await this._resetTrackTrackers(session);
+    if (this._screenStandings) void this._boardNames.start(session.sessionId);
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];
     else await this._seedSessionLaps(session.sessionId, session.gameId);
@@ -1100,11 +1108,11 @@ export class LiveTelemetryPipeline {
     this._screenStandings?.reset();
   }
 
-  private _reportLapToHistories({ packets, lapNumber, lapTime, isValid, isPartial, classification, sectors }: LapCompleteEvent): void {
+  private _reportLapToHistories({ packets, lapNumber, lapTime, isValid, invalidReason, isPartial, classification, sectors }: LapCompleteEvent): void {
     // The detector's lap number can differ from the game's counter, which the histories follow.
     const lap = packets[packets.length >> 1]?.LapNumber ?? lapNumber;
     this._gapHistory.onLapReport({ lap, isValid, classification });
-    this._segmentHistory.onLapReport({ lap, lapTimeS: lapTime, isValid, isPartial, classification, sectors });
+    this._segmentHistory.onLapReport({ lap, lapTimeS: lapTime, isValid, invalidReason, isPartial, classification, sectors });
   }
 
   private _isEngineerEnabled(gameId: GameId): boolean {
@@ -1228,6 +1236,7 @@ export class LiveTelemetryPipeline {
           lapNumber: event.lapNumber,
           lapTime: event.lapTime,
           isValid: event.isValid,
+          ...(event.invalidReason !== null && { invalidReason: event.invalidReason }),
           classification: event.classification,
           createdAt: new Date().toISOString(),
           gameId: session.gameId,
@@ -1700,7 +1709,15 @@ export class LiveTelemetryPipeline {
     this._screenStandings?.observeGaps(this._latestGapTrend);
     const board = this._screenStandings?.spokenBoard;
     if (board && this._latestGapTrend) this._latestGapTrend = withBoardDrivers(this._latestGapTrend, board);
+    if (this._screenStandings) this._boardNames.observe(this._screenStandings.standings, this._latestGapTrend, packet.TimestampMS, this._screenStandings.readId);
     return this._latestGapTrend;
+  }
+
+  private _namedCars(): TimedCar[] {
+    return this._gapTrend.timedCars().flatMap((timed) => {
+      const name = this._boardNames.nameOf(timed.carId);
+      return name === undefined ? [] : [{ ...timed, name }];
+    });
   }
 
   private _broadcastDevState(detector: ILapDetector): void {

@@ -73,7 +73,7 @@ export function AiModelPicker({ id, value, onChange, models, explicit = false, c
 type Refresh = { mutate: () => void };
 
 /** The provider of one AI feature. Rows are named after the feature: `<feature>-provider`. */
-export function AiProviderRow({ feature, help, ...picker }: { feature: string; help?: string } & Omit<ComponentProps<typeof AiProviderPicker>, "id">) {
+export function AiProviderRow({ feature, help = m.ai_model_needs_hint(), ...picker }: { feature: string; help?: string } & Omit<ComponentProps<typeof AiProviderPicker>, "id">) {
   const id = `${feature}-provider`;
   return (
     <SettingRow id={id} htmlFor={id} label={m.ai_provider_label()} help={help}>

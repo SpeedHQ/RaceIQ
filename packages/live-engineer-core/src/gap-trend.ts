@@ -416,6 +416,15 @@ export class GapTrendTracker {
     return rows;
   }
 
+  /** Cars that RaceIQ times from their positions, because the game does not report their laps. */
+  timedCars(): { carId: string; lastLapS: number | null; bestLapS: number | null }[] {
+    return this.acEvoKeys.flatMap((carId) => {
+      if (carId === this.acEvoPlayerKey) return [];
+      const lap = this.acEvoLaps.lapOf(carId);
+      return [{ carId, lastLapS: lap?.lastLapS ?? null, bestLapS: lap?.bestLapS ?? null }];
+    });
+  }
+
   private derivedPaceRows(frame: LiveResolvedSemanticFrame): Map<string, LapPaceRow> {
     const rows = this.paceRows;
     rows.clear();
@@ -539,7 +548,7 @@ export class GapTrendTracker {
       this.acEvoKeys.length = rowCount;
       for (let row = 0; row < rowCount; row += 1) this.acEvoKeys[row] = carIdOf(finite(indexes?.[row]) ? indexes?.[row] as number : row);
       this.acEvoPlayerKey = this.acEvoKeys[playerRow] ?? null;
-      this.acEvoLaps.update({ keys: this.acEvoKeys, playerRow, xs, zs, timeMs: sessionTimeMs, playerLapFraction: finite(lapFraction) ? lapFraction : null, skip });
+      this.acEvoLaps.update({ keys: this.acEvoKeys, stableKeys: Boolean(indexes), playerRow, xs, zs, timeMs: sessionTimeMs, playerLapFraction: finite(lapFraction) ? lapFraction : null, skip });
     }
     return this.acEvoGaps.update({
       playerRow,

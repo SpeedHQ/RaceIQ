@@ -95,6 +95,7 @@ export class KunosLapDetector implements ILapDetector {
     });
   }
   get session(): SessionState | null { return this.currentSession; }
+  get openLapNumber(): number | null { return this.engine.openLapNumber; }
   // fallow-ignore-next-line unused-class-member -- required by the LapOwnershipSource interface
   getOwnershipState(): DetectorOwnershipState { return this.engine.getOwnershipState(); }
   subscribeOwnership(listener: (transition: DetectorOwnershipTransition) => void): () => void {
@@ -206,8 +207,8 @@ export class KunosLapDetector implements ILapDetector {
       ? captureLapDriverAttribution(capture.trigger ? packets.slice(0, -1) : packets, capture.nextLapStart, wholeStartObserved && !capture.silent)
       : captureLapDriverAttribution(packets, capture.trigger, wholeStartObserved && !capture.silent);
     if (capture.trigger) this.attributionLapStartObserved = true;
-    if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
-    const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime };
+    if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, invalidReason, isPartial: isPartialLapReason(invalidReason), classification, sectors });
+    const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, invalidReason, classification, sectors, estimatedBestLapTime: session.bestLapTime };
     // Live frames wait for feed(), and a lap write can queue behind any other database writer.
     this.lapPersistence = this.persistLap(capture, traceGameId, event, invalidReason, attribution, this.lapPersistence)
       .catch((error) => console.error(`${this.loggerLabel} Failed to finish saving lap ${lapNum}:`, error));
