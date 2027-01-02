@@ -27,7 +27,7 @@ test("a replayed F1 25 session is live in the relative, fuel and track map widge
     const live = { timeout: 20_000, useInnerText: true };
     await Promise.all([
       expect(relative.locator("#root")).toContainText(/Relative\s+\d+\s+Player\s+[+-]\d+\.\d{3}s/i, live),
-      expect(fuel.locator("#root")).toContainText(/\d+\.\d\s+%[\s\S]*Capacity\s+110\.0 L/i, live),
+      expect(fuel.locator("#root")).toContainText(/Fuel\s+\d+%[\s\S]*Per lap[\s\S]*Laps left/i, live),
       expect(trackMap.locator("canvas")).toBeVisible(live),
     ]);
     for (const page of [relative, fuel, trackMap]) {

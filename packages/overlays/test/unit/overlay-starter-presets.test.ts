@@ -101,9 +101,9 @@ describe("Race starter layout", () => {
         expect(zooms.sort()).toEqual(["full", "proximity"]);
       });
 
-      test("keeps everything except the radar and track maps in the bottom third", () => {
+      test("keeps everything except the radar, track maps and race timeline in the bottom third", () => {
         const { placements } = starterPresetLayout("race", gameId, "metric", { width: 3840, height: 2160 });
-        expect(placements.filter(({ widget, y }) => y < 1440 && widget !== "radar" && widget !== "trackmap")).toEqual([]);
+        expect(placements.filter(({ widget, y }) => y < 1440 && widget !== "radar" && widget !== "trackmap" && widget !== "racetimeline")).toEqual([]);
       });
 
       test("puts the radar at the centre of the screen and always has brake points", () => {

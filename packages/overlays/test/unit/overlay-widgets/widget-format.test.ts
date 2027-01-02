@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import { formatOverlayFixed, formatOverlayLapTime } from "../../../ui/components/overlay-ui";
 import {
-  formatFuelCapacity,
   formatPressureValue,
   fuelForDisplay,
   relativeGapText,
@@ -15,31 +14,27 @@ const LITRES_PER_GALLON = 3.785411784;
 describe("fuel display", () => {
   const fuel = { amount: 52.5, unit: "L" as const, capacityL: 110, perLap: 2.4, lapsRemaining: 21.9, pitInLaps: 3 };
 
-  it("metric keeps litres and shows capacity to one decimal", () => {
+  it("metric keeps litres", () => {
     const display = fuelForDisplay(fuel, "metric");
-    expect(display).toMatchObject({ amount: 52.5, unit: "L", perLap: 2.4, capacityUnit: "L" });
-    expect(formatFuelCapacity(display)).toBe("110.0 L");
+    expect(display).toMatchObject({ amount: 52.5, unit: "L", perLap: 2.4 });
   });
 
-  it("imperial converts litres, per-lap and capacity to US gallons", () => {
+  it("imperial converts litres and per-lap to US gallons", () => {
     const display = fuelForDisplay(fuel, "imperial");
     expect(display.unit).toBe("gal");
     expect(display.amount).toBeCloseTo(52.5 / LITRES_PER_GALLON, 9);
     expect(display.perLap).toBeCloseTo(2.4 / LITRES_PER_GALLON, 9);
-    expect(formatFuelCapacity(display)).toBe(`${(110 / LITRES_PER_GALLON).toFixed(1)} gal`);
     expect(display.lapsRemaining).toBe(21.9);
   });
 
   it("percentage fuel keeps its native unit under imperial", () => {
     const display = fuelForDisplay({ amount: 64, unit: "%" as const, fillRatio: 0.64 }, "imperial");
-    expect(display).toMatchObject({ amount: 64, unit: "%", capacityUnit: "gal" });
-    expect(formatFuelCapacity(display)).toBeUndefined();
+    expect(display).toMatchObject({ amount: 64, unit: "%" });
   });
 
-  it("missing capacity and per-lap stay undefined", () => {
+  it("missing per-lap stays undefined", () => {
     const display = fuelForDisplay({ amount: 10, unit: "L" as const }, "imperial");
     expect(display.perLap).toBeUndefined();
-    expect(formatFuelCapacity(display)).toBeUndefined();
   });
 
   it("formats optional numbers with a dash for missing values", () => {

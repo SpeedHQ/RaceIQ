@@ -14,6 +14,7 @@ import { SegmentsWidget } from "./widgets/SegmentsWidget";
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
 import { FlagsWidget } from "./widgets/FlagsWidget";
 import { MenuButton } from "./widgets/MenuWidget";
+import { RaceTimelineWidget } from "./widgets/RaceTimelineWidget";
 import { RaceOrderWidget } from "./widgets/RaceWidgets";
 import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
 import { RadarWidget } from "./widgets/RadarWidget";
@@ -30,7 +31,7 @@ import { m } from "@raceiq/client-platform/messages";
 interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom; mapZoomLevel?: number }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
-type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "race";
+type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "racetimeline" | "race";
 interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference; audibleCountdown: boolean }
 const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   relative: RelativeWidget,
@@ -45,6 +46,7 @@ const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   fuelgauge: FuelGaugeWidget,
   tiregauges: TireGaugesWidget,
   pitwindow: PitWindowWidget,
+  racetimeline: RaceTimelineWidget,
   race: RaceWidget,
 };
 
@@ -88,7 +90,6 @@ const SCALE_AXIS: Partial<Record<OverlayWidget, ScaleAxis>> = {
   relative: "width",
   standings: "width",
   nearby: "width",
-  pitwindow: "width",
   session: "width",
   flags: "width",
   delta: "width",

@@ -107,9 +107,9 @@ describe("segments", () => {
     expect(cards.map((card) => [card.dataset.offset, card.dataset.tone, card.getAttribute("aria-current")])).toEqual([
       ["-3", "faster", null], ["-2", "slower", null], ["-1", "none", null], ["0", "none", "step"],
     ]);
-    expect(cards[0]!.textContent).toBe("Turn 110.00 s−0.20 s");
+    expect(cards[0]!.textContent).toBe("Turn 1−0.20 s");
     expect(cards[1]!.textContent).toContain("+0.30 s");
-    expect(cards[2]!.textContent).toContain("9.00 s–");
+    expect(cards[2]!.textContent).toMatch(/–$/);
   });
 
   test("a game or track without segments shows no cards", () => {
@@ -143,9 +143,17 @@ describe("pit and race cards", () => {
     const pitWindow = openWidget("pitwindow");
     const race = openWidget("race");
     receiveSample({ pit });
-    expect(within(pitWindow.container).getByTestId("pit-countdown-panel").textContent).toMatch(/Pit Window|Race status/i);
+    expect(within(pitWindow.container).getByTestId("pit-call")).toBeTruthy();
     await waitFor(() => expect(race.text()).toMatch(/Position\s*P\d+/));
     expect(race.text()).toMatch(/Lap\s*\d+/);
+  });
+
+  test("the pit window shows the laps to the stop without a header", () => {
+    const { container, text } = openWidget("pitwindow");
+    receiveSample({ pit: { ...pit, pitRequired: true, pitInLaps: 6.2, limitedBy: "tires" } });
+    expect(within(container).queryByRole("heading")).toBeNull();
+    expect(within(container).getByTestId("pit-call").dataset.phase).not.toBe("unknown");
+    expect(text()).toMatch(/\d/);
   });
 });
 

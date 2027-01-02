@@ -25,7 +25,7 @@ export function temperatureReadings(wheel: OverlayTireWheel, outerSide: "left" |
 }
 
 type OverlayFuelData = NonNullable<OverlayData["fuel"]>;
-export type DisplayFuel = Omit<OverlayFuelData, "unit"> & { unit: OverlayFuelData["unit"] | "gal"; capacity?: number; capacityUnit: "L" | "gal" };
+type DisplayFuel = Omit<OverlayFuelData, "unit"> & { unit: OverlayFuelData["unit"] | "gal" };
 
 /** Litres convert to US gallons for imperial; percentage readings keep their native unit. */
 export function fuelAmountForDisplay(amount: number, nativeUnit: OverlayFuelData["unit"], unit: OverlayConfig["unit"]): { amount: number; unit: DisplayFuel["unit"] } {
@@ -33,15 +33,8 @@ export function fuelAmountForDisplay(amount: number, nativeUnit: OverlayFuelData
 }
 
 export function fuelForDisplay(fuel: OverlayFuelData, unit: OverlayConfig["unit"]): DisplayFuel {
-  const imperial = unit === "imperial";
-  const toDisplay = (litres: number | undefined) => litres === undefined || !imperial ? litres : litres / LITRES_PER_US_GALLON;
-  const capacity = { capacity: toDisplay(fuel.capacityL), capacityUnit: imperial ? "gal" as const : "L" as const };
-  if (fuel.unit !== "L" || !imperial) return { ...fuel, ...capacity };
-  return { ...fuel, ...capacity, amount: fuel.amount / LITRES_PER_US_GALLON, perLap: toDisplay(fuel.perLap), unit: "gal" };
-}
-
-export function formatFuelCapacity(fuel: DisplayFuel): string | undefined {
-  return fuel.capacity === undefined ? undefined : `${fuel.capacity.toFixed(1)} ${fuel.capacityUnit}`;
+  if (fuel.unit !== "L" || unit !== "imperial") return fuel;
+  return { ...fuel, amount: fuel.amount / LITRES_PER_US_GALLON, perLap: fuel.perLap === undefined ? undefined : fuel.perLap / LITRES_PER_US_GALLON, unit: "gal" };
 }
 
 export function sessionLapText(lapNumber: number | undefined, totalLaps: number | undefined): string {

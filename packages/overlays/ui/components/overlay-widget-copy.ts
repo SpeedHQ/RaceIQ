@@ -36,6 +36,7 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   tiregauges: { title: m.overlays_streaming_widget_tiregauges_title, explain: m.overlays_streaming_widget_tiregauges_description },
   segments: { title: m.overlays_streaming_widget_segments_title, explain: m.overlays_streaming_widget_segments_description },
   pitwindow: { title: m.overlays_streaming_widget_pitwindow_title, explain: m.overlays_streaming_widget_pitwindow_description },
+  racetimeline: { title: m.race_timeline_title, explain: m.overlays_streaming_widget_racetimeline_description },
   race: { title: m.overlays_streaming_widget_race_title, explain: m.overlays_streaming_widget_race_description },
   experiment: { title: m.overlays_experiment_title, explain: m.overlays_experiment_description },
   menu: {

@@ -116,8 +116,15 @@ test("each tire shows its wear per lap and the laps it lasts, and only the first
 
 test("a game that sends no tire wear shows the fuel alone", async () => {
   renderRouted(<FuelAndTiresCard view={view({ tires: {} })} pit={{ ...pit, fuelLapsRemaining: 7.4 }} />);
-  expect((await screen.findByTestId("fuel")).textContent).toContain("laps");
+  expect((await screen.findByTestId("fuel")).textContent).toContain("7.4");
   expect(screen.queryByTestId("tire-FL")).toBeNull();
+});
+
+test("the fuel block shows the current fuel, the use per lap and the laps left", async () => {
+  renderRouted(<FuelAndTiresCard view={view()} pit={pit} />);
+  const fuel = await screen.findByTestId("fuel");
+  expect(within(fuel).getByRole("img")).toBeTruthy();
+  expect([...fuel.querySelectorAll("dt")].map((term) => [term.textContent, term.nextElementSibling?.textContent])).toEqual([["Fuel", "40%"], ["Per lap", "5.00%"], ["Laps left", "8.0"]]);
 });
 
 test("without a plan the timeline says so and leaves the race plan button to the header", async () => {
@@ -133,9 +140,12 @@ test("fuel the game does not send is named, never shown as zero", async () => {
   const silent = view({ fuel: {}, tires: {} });
   const noFuel = { ...pit, fuelLapsRemaining: null, pitInLaps: null, limitedBy: null } as LivePitData;
   const notSent = `Not sent by ${getGame(gameId).shortName}`;
-  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /></>);
+  renderRouted(<><PitCallCard view={silent} pit={noFuel} /><RaceTimelineCard view={silent} pit={noFuel} /><FuelAndTiresCard view={silent} pit={noFuel} /></>);
   const call = await screen.findByTestId("pit-call");
   expect(call.textContent).toContain(notSent);
   expect(call.textContent!.replace(notSent, "")).not.toMatch(/\d/);
   expect(rows("fuel")[0]).toContain(notSent);
+  const fuel = screen.getByTestId("fuel").textContent!;
+  expect(fuel).toContain(notSent);
+  expect(fuel.replace(notSent, "")).not.toMatch(/\d/);
 });

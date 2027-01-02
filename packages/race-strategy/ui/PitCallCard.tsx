@@ -128,8 +128,13 @@ function callText(state: LiveStrategyState): CallText {
   }
 }
 
+function cardSurface(due: boolean, flush: boolean): string {
+  const color = flush ? "text-app-text" : "bg-app-card text-app-text";
+  return `${flush ? "px-4 py-2 text-xl" : "min-h-40 rounded-app-card p-5"} ${due ? "bg-status-warning text-app-on-filled" : color}`;
+}
+
 /** What to do about the next stop now. The card and its lines keep their size in every state. */
-export function PitCallCard({ view, pit }: { view: LiveTelemetryView; pit: LivePitData | null }) {
+export function PitCallCard({ view, pit, flush = false }: { view: LiveTelemetryView; pit: LivePitData | null; flush?: boolean }) {
   const state = useLiveStrategyState({ view, pit });
   if (!state) return null;
   const { phase } = state.line.call;
@@ -138,7 +143,7 @@ export function PitCallCard({ view, pit }: { view: LiveTelemetryView; pit: LiveP
   const quiet = due ? "" : "text-app-text-secondary";
   return (
     <section data-testid="pit-call" data-phase={phase} data-short={short} aria-label={m.label_pit_window()}
-      className={`h-full min-h-40 min-w-0 rounded-app-card p-5 transition-colors motion-reduce:transition-none ${due ? "bg-status-warning text-app-on-filled" : "bg-app-card text-app-text"}`}>
+      className={`h-full min-w-0 transition-colors motion-reduce:transition-none ${cardSurface(due, flush)}`}>
       <div className="flex h-full min-h-30 flex-col justify-center gap-1 leading-[1.4] [container-type:size]">
         <p className={`h-[1.4em] shrink-0 truncate ${quiet}`}>{caption}</p>
         <div className="flex h-[42cqh] shrink-0 items-center gap-[1em] overflow-hidden">

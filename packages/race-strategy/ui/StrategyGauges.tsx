@@ -1,6 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import type { FuelDisplay } from "@raceiq/shared/games/telemetry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -8,23 +7,35 @@ import { severityColor } from "@raceiq/scene-3d/colors";
 import { m } from "@raceiq/client-platform/messages";
 import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { AdherenceResource } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
-import { type LiveFuel, liveFuel, liveWears, tireHealthAvailable, tireRows } from "./live-strategy-state";
+import { liveFuel, liveWears, tireHealthAvailable, tireRows } from "./live-strategy-state";
 import { tirePace, type TirePace } from "./StrategyAdherence";
 import type { TireReading } from "./StrategyTimelineVisuals";
 
-function fuelSeverity(display: FuelDisplay): 0 | 1 | 3 {
-  const critical = display.fillRatio === undefined ? display.amount < 5 : display.fillRatio < 0.2;
-  if (critical) return 3;
-  return (display.fillRatio === undefined ? display.amount < 15 : display.fillRatio < 0.4) ? 1 : 0;
+interface FuelReading {
+  available: boolean;
+  display: { amount: number; unit: "L" | "gal" | "%"; fillRatio?: number };
 }
 
-export function FuelGauge({ fuel, adherence, m }: { fuel: LiveFuel; adherence?: AdherenceResource; m: RaceStrategyMessages }) {
+const LOW_FUEL = { L: { critical: 5, low: 15 }, "%": { critical: 5, low: 15 }, gal: { critical: 1.3, low: 4 } } as const;
+
+function fuelSeverity({ amount, unit, fillRatio }: FuelReading["display"]): 0 | 1 | 3 {
+  const { critical, low } = LOW_FUEL[unit];
+  if (fillRatio === undefined ? amount < critical : fillRatio < 0.2) return 3;
+  return (fillRatio === undefined ? amount < low : fillRatio < 0.4) ? 1 : 0;
+}
+
+function fuelAmountText({ available, display }: FuelReading): string {
+  return available ? display.amount.toFixed(display.unit === "%" ? 0 : 1) : "—";
+}
+
+/** The amount is sized in em: the font size of `className` must fit its box. */
+export function FuelGauge({ fuel, adherence, m, className = "size-24 text-base" }: { fuel: FuelReading; adherence?: AdherenceResource; m: RaceStrategyMessages; className?: string }) {
   const available = fuel.available;
   const fillPct = available && fuel.display.fillRatio != null ? Math.max(0, Math.min(100, fuel.display.fillRatio * 100)) : null;
   const color = available ? severityColor(fuelSeverity(fuel.display)) : "var(--app-text-dim)";
   const radius = 19;
   const circumference = 2 * Math.PI * radius;
-  const amount = available ? fuel.display.amount.toFixed(fuel.display.unit === "L" ? 1 : 0) : "—";
+  const amount = fuelAmountText(fuel);
   const pace = tirePace(adherence);
   const paceLabel = !available || pace === "neutral" ? null : pace === "fast" ? m.race_adherence_over() : m.race_adherence_within();
   const paceRadius = 13.5;
@@ -39,7 +50,7 @@ export function FuelGauge({ fuel, adherence, m }: { fuel: LiveFuel; adherence?: 
   const paceColor = pace === "fast" ? "var(--status-danger)" : pace === "room" ? "var(--status-success)" : "var(--app-text-muted)";
   const paceFill = available && pace !== "neutral" ? paceColor : null;
   const label = `${m.pit_timeline_fuel_remaining()}: ${amount} ${available ? fuel.display.unit : ""}${fillPct == null ? "" : `, ${Math.round(fillPct)}%`}${paceLabel ? `, ${paceLabel}` : ""}`.trim();
-  return <div role="img" aria-label={label} title={paceLabel ?? undefined} data-pace={pace} className="relative size-24 shrink-0">
+  return <div role="img" aria-label={label} title={paceLabel ?? undefined} data-pace={pace} className={`relative shrink-0 ${className}`}>
     <svg aria-hidden="true" viewBox="0 0 48 48" className="size-full">
       <circle cx="24" cy="24" r={radius} fill="none" stroke="var(--app-surface-alt)" strokeWidth="4" />
       {fillPct != null && <circle cx="24" cy="24" r={radius} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - fillPct / 100)} transform="rotate(-90 24 24)" />}
@@ -48,9 +59,33 @@ export function FuelGauge({ fuel, adherence, m }: { fuel: LiveFuel; adherence?: 
       {observedLength > 0 && <circle cx="24" cy="24" r={paceRadius} fill="none" stroke={paceColor} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${observedLength} ${paceCircumference}`} transform="rotate(135 24 24)" />}
       {hasThreshold && <line x1="24" y1="6.5" x2="24" y2="14.5" stroke="var(--app-text)" strokeWidth="1.5" strokeLinecap="round" />}
     </svg>
-    <span className="absolute inset-0 flex items-center justify-center font-mono text-lg font-bold tabular-nums" style={{ color }}>
+    <span className="absolute inset-0 flex items-center justify-center font-mono text-[1.125em] font-bold tabular-nums" style={{ color }}>
       {amount}
     </span>
+  </div>;
+}
+
+function withUnit(text: string, unit: FuelReading["display"]["unit"]): string {
+  return unit === "%" ? `${text}%` : `${text} ${unit}`;
+}
+
+function FuelFigure({ term, value, color }: { term: string; value: string; color?: string }) {
+  return <div className="flex min-w-0 items-baseline justify-between gap-[0.5em]">
+    <dt className="min-w-0 truncate text-[0.85em] text-app-text-secondary">{term}</dt>
+    <dd className="shrink-0 text-[1.1em] font-semibold tabular-nums" style={color ? { color } : undefined}>{value}</dd>
+  </div>;
+}
+
+/** Fuel gauge beside the amount, use per lap and laps left. 14em wide and 6em high, so the parent's font size scales all of it. */
+export function FuelReadout({ fuel, perLap, lapsLeft, lapsColor }: { fuel: FuelReading; perLap: number | null | undefined; lapsLeft: number | null | undefined; lapsColor?: string }) {
+  const { unit } = fuel.display;
+  return <div className="flex w-[14em] max-w-full items-center gap-[0.8em] text-left">
+    <FuelGauge fuel={fuel} m={m} className="size-[6em]" />
+    <dl className="flex min-w-0 flex-1 flex-col gap-[0.35em] leading-[1.2]">
+      <FuelFigure term={m.label_fuel()} value={fuel.available ? withUnit(fuelAmountText(fuel), unit) : "—"} />
+      <FuelFigure term={m.streaming_fuel_per_lap()} value={perLap == null ? "—" : withUnit(perLap.toFixed(2), unit)} />
+      <FuelFigure term={m.streaming_fuel_laps_left()} value={lapsLeft == null ? "—" : lapsLeft.toFixed(1)} color={lapsColor} />
+    </dl>
   </div>;
 }
 

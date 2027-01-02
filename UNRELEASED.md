@@ -128,6 +128,13 @@
 - Desktop app: **Launch on Login** and **Keep running when window closes** are switches in setup and in **Settings > General**, not only in the tray menu.
 - Desktop app: links to other websites open in your browser, and **Change folder** opens the system's own folder window.
 - Race Engineer: the blue flag call is shorter and now only says "Blue flag."
+- Race Engineer: voice stays on or off after you restart RaceIQ.
+- Race Engineer: in Assetto Corsa EVO, no longer reports a multi-car incident for cars that park after the finish or stop in the pits.
+- Overlays: a new **Race timeline** widget shows your stops, pit windows and limits from start to finish, and is part of the Assetto Corsa EVO race layout.
+- Overlays: the **Pit window** widget is half as high and looks like the card on the Live page, and **Flags** sits above it in the Assetto Corsa EVO race layout.
+- Overlays and Live page: fuel shows a gauge with the current amount, usage per lap and laps left.
+- Overlays: the fuel, electronics, car damage and full track map widgets have no header, and segment and electronics text is larger.
+- Overlays: each segment shows its name and the time you gain or lose, and your car is a cyan dot on the track map.
 
 ### Internal
 

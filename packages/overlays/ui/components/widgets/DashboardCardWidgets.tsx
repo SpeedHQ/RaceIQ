@@ -1,5 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { LiveRaceStatus } from "@raceiq/race-strategy/ui";
+import { PitCallCard } from "@raceiq/race-strategy/ui";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
 import { useCarName } from "@raceiq/client-platform/hooks/catalog-queries";
@@ -14,9 +14,11 @@ export function PitWindowWidget({ unit }: { unit: OverlayUnit }) {
   const feed = useWidgetFeed(unit);
   return (
     <TimingWidgetFrame status={feed.status}>
-      <div className={`${TIMING_PANEL} flex h-full w-full flex-col overflow-auto *:flex-1`}>
+      <div className={`${TIMING_PANEL} h-full w-full`}>
         {feed.view
-          ? <LiveRaceStatus view={feed.view} pit={feed.frame?.context.pit ?? null} />
+          ? (
+            <PitCallCard flush view={feed.view} pit={feed.frame?.context.pit ?? null} />
+          )
           : <p role="status" className="p-3 text-app-caption text-app-text-muted">{m.overlays_pit_waiting_hint()}</p>}
       </div>
     </TimingWidgetFrame>

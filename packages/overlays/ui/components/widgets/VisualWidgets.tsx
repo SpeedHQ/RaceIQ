@@ -65,7 +65,6 @@ export function TrackMapWidget({ data, zoom = "full", zoomLevel = DEFAULT_TRACK_
   const view = sample?.view ?? liveView;
   const schema = sample?.schema ?? liveSchema;
   const source = schema ? trackMapSource(schema) : undefined;
-  const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
   const content = !view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
     : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
       : source === "position" ? <LiveTrackMap view={view} gapTrend={sample?.frame.context.gapTrend} embedded zoom={zoom} zoomLevel={zoomLevel} /> : <LapFractionTrackMap view={view} zoom={zoom} zoomLevel={zoomLevel} />;
@@ -77,9 +76,9 @@ export function TrackMapWidget({ data, zoom = "full", zoomLevel = DEFAULT_TRACK_
     );
   }
   return (
-    <OverlayPanel title={m.streaming_trackmap_title()} meta={meta} bodyClassName="p-2">
-      {content}
-    </OverlayPanel>
+    <section aria-label={m.streaming_trackmap_title()} className="size-full min-h-0 min-w-0">
+      <OverlayPanel bodyClassName="p-2">{content}</OverlayPanel>
+    </section>
   );
 }
 
