@@ -273,6 +273,11 @@ describe("fuel-to-finish handlers", () => {
       expect(run(sure - 2, sure - 2.1)).toEqual([[box(sure - 2)], []]);
       expect(run(s.remaining - 0.5, sure - 1.5)).toEqual([[save(s.remaining - 0.5)], [box(sure - 1.5)]]);
     });
+    test(`${s.game} ${name} holds the box call until one full tank reaches the finish`, () => {
+      const tank = (laps: number): Values => ({ ...input(sure - 1.5), "fuel.fuel-capacity": Math.round(laps * 10) });
+      const steps = withBase({ ...s.base, ...input(10) }, tank(s.remaining - 0.5), tank(s.remaining), tank(s.remaining));
+      expect(drive(s.game, "fuel-to-finish", steps).slice(1)).toEqual([[], [box(sure - 1.5)], []]);
+    });
     test(`${s.game} ${name} does not flap between save and box around one lap short`, () => {
       expect(run(sure - 1.1, sure - 0.9, sure - 1.1, sure - 0.4, sure - 1.1))
         .toEqual([[box(sure - 1.1)], [], [], [save(sure - 0.4)], []]);
@@ -290,9 +295,9 @@ describe("fuel-to-finish handlers", () => {
     const at = (fraction: number, fuelLaps: number): Values => ({ "timing.lap-fraction": fraction, "fuel.remaining-volume": Math.round(fuelLaps * 100) / 10 });
     expect(finishSteps("fuel-to-finish", "ac-evo", { ...evoLapRace, ...at(0.1, 3.1) }, at(0.5, 2.7), at(0.97, 2.23), at(0.99, 2.2))).toEqual([[], [], []]);
   });
-  const forza = (...steps: { lap: number; fuel?: number; total?: number; driving?: boolean; pitLane?: "near" | "clear" }[]) =>
-    drive("fm-2023", "fuel-to-finish", steps.map(({ lap, fuel, total, driving = true, pitLane }) => ({
-      values: { "race.is-race-on": driving, "timing.lap-number": lap, "fuel.laps-remaining": fuel },
+  const forza = (...steps: { lap: number; fuel?: number; percent?: number; total?: number; driving?: boolean; pitLane?: "near" | "clear" }[]) =>
+    drive("fm-2023", "fuel-to-finish", steps.map(({ lap, fuel, percent, total, driving = true, pitLane }) => ({
+      values: { "race.is-race-on": driving, "timing.lap-number": lap, "fuel.laps-remaining": fuel, "fuel.fuel-percent": percent },
       context: { screenTotalLaps: total, pitLane },
     })));
   const forzaDraft = (variant: string, remaining: number, fuelLaps: number): EmittedDraft => ({
@@ -308,6 +313,10 @@ describe("fuel-to-finish handlers", () => {
     expect(forza({ lap: 4 }, { lap: 5, fuel: 2 }, { lap: 5, fuel: 1.5 }).flat()).toEqual([]);
     expect(forza({ lap: 5, fuel: 2, total: 20 }, { lap: 5, fuel: 1.5, total: 20 }).flat()).toEqual([]);
     expect(forza({ lap: 4, total: 20 }, { lap: 5, fuel: 2, total: 20, driving: false }).flat()).toEqual([]);
+  });
+  test("fm-2023 holds the box call until one full tank reaches the finish", () => {
+    expect(forza({ lap: 7, total: 20 }, { lap: 8, fuel: 5, percent: 50, total: 20 }, { lap: 9, fuel: 4, percent: 40, total: 20 }, { lap: 10, fuel: 3, percent: 30, total: 20 }))
+      .toEqual([[], [], [], [forzaDraft("fuel-box-required", 10, 3)]]);
   });
   test("fm-2023 stays silent when the car crosses the line in the pit lane before it refuels", () => {
     expect(forza({ lap: 16, total: 20 }, { lap: 17, fuel: 1.4, total: 20, pitLane: "near" }, { lap: 17, fuel: 1.3, total: 20, pitLane: "clear" }).flat()).toEqual([]);

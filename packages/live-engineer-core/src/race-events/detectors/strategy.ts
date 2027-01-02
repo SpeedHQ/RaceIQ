@@ -34,6 +34,11 @@ const clearLatches = (state: FuelState): void => {
 const fuelLapsFromVolume = (volume: unknown, perLap: unknown): number =>
   finite(volume) && volume >= 0 && finite(perLap) && perLap > 0 ? volume / perLap : NaN;
 
+const tankLapsFromCapacity = (frame: OkFrame<"fuel.fuel-capacity" | "fuel.fuel-per-lap">): number | undefined => {
+  const laps = fuelLapsFromVolume(frame.ok("fuel.fuel-capacity"), frame.ok("fuel.fuel-per-lap"));
+  return laps > 0 ? laps : undefined;
+};
+
 const nextVolumeCall = (state: FuelState, laps: number): "fuel-critical" | "fuel-low" | undefined => {
   if (laps < 1 && !state.criticalLatched) {
     state.criticalLatched = true;
@@ -313,7 +318,7 @@ const shortfallVariant = (previous: ShortfallVariant | undefined, reserveLaps: n
   return reserveLaps + possibleExcessLaps < boxBelow ? "fuel-box-required" : "fuel-save-required";
 };
 
-const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null, emit: FuelToFinishEmit): void => {
+const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null, tankLaps: number | undefined, emit: FuelToFinishEmit): void => {
   if (!projection) return disarm(state);
   const reserveLaps = projection.fuelLapsRemaining - projection.estimatedRaceLapsRemaining;
   const previous = state.armed ? state.shortfall : undefined;
@@ -324,6 +329,8 @@ const stepFuelToFinish = (state: FuelFinishState, projection: Projection | null,
     state.said.clear();
     state.saidLastCall.clear();
   }
+  // A stop before one full tank reaches the finish only adds another stop.
+  if (variant === "fuel-box-required" && tankLaps !== undefined && tankLaps < projection.estimatedRaceLapsRemaining) return;
   if (variant ? !shouldSayShort(state, variant, projection) : !previous) return;
   const payload = {
     basis: projection.basis,
@@ -361,7 +368,7 @@ export const fuelToFinishFromVolume = (livePhase: number) => defineHandler({
   requires: [
     "session.session-type", "race.is-race-on", "timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap",
   ],
-  readiness: ["race.pit-status", "race.flag-status"], optional: ["session.session-state"],
+  readiness: ["race.pit-status", "race.flag-status"], optional: ["session.session-state", "fuel.fuel-capacity"],
   emits: ["fuel-save-required", "fuel-box-required", "fuel-to-finish"],
   createState: createFuelFinishState,
   run({ frame, context }, state, emit) {
@@ -369,7 +376,7 @@ export const fuelToFinishFromVolume = (livePhase: number) => defineHandler({
       const phase = frame.ok("session.session-state");
       return phase === undefined || phase === livePhase;
     };
-    stepFuelToFinish(state, raceRunning(frame, context, live) ? projectFromVolume(frame) : null, emit);
+    stepFuelToFinish(state, raceRunning(frame, context, live) ? projectFromVolume(frame) : null, tankLapsFromCapacity(frame), emit);
   },
 });
 
@@ -379,7 +386,7 @@ export const fuelToFinishOnRaceClock = defineHandler({
     "session.session-type", "race.is-race-on", "race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap",
     "timing.total-laps", "timing.lap-number", "fuel.remaining-volume", "fuel.fuel-per-lap",
   ],
-  readiness: ["race.pit-status", "race.flag-status"], optional: ["timing.lap-fraction"],
+  readiness: ["race.pit-status", "race.flag-status"], optional: ["timing.lap-fraction", "fuel.fuel-capacity"],
   emits: ["fuel-save-required", "fuel-box-required", "fuel-to-finish"],
   createState: createOwnFinishState,
   run({ frame, context }, state, emit) {
@@ -390,14 +397,14 @@ export const fuelToFinishOnRaceClock = defineHandler({
     const finish = projection?.basis === "timed"
       ? projectTimedFinish(projection, timeLeftMs, frame.ok("timing.lap-number"), fraction, state)
       : projection && projectLapRaceFinish(projection, fraction);
-    if (finish !== undefined) stepFuelToFinish(state, finish, emit);
+    if (finish !== undefined) stepFuelToFinish(state, finish, tankLapsFromCapacity(frame), emit);
   },
 });
 
-interface LineFuelState extends FuelFinishState { lap?: number; fuelLapsAtLine?: number }
+interface LineFuelState extends FuelFinishState { lap?: number; fuelLapsAtLine?: number; tankLapsAtLine?: number }
 const createLineFuelState = (): LineFuelState => createFuelFinishState();
 
-const followFuelAtLine = (state: LineFuelState, lap: number, fuelLaps: unknown, firstLap: number): void => {
+const followFuelAtLine = (state: LineFuelState, lap: number, fuelLaps: unknown, percent: unknown, firstLap: number): void => {
   if (lap === state.lap) return;
   const crossedLine = state.lap !== undefined && lap === state.lap + 1;
   if (lap === firstLap) {
@@ -407,19 +414,20 @@ const followFuelAtLine = (state: LineFuelState, lap: number, fuelLaps: unknown, 
   }
   state.lap = lap;
   state.fuelLapsAtLine = crossedLine && finite(fuelLaps) ? fuelLaps : undefined;
+  state.tankLapsAtLine = finite(fuelLaps) && finite(percent) && percent > 0 ? fuelLaps * 100 / percent : undefined;
 };
 
 /** Compares fuel and laps left at the line, because without a lap fraction they only agree there. */
 export const fuelToFinishFromScreenRaceLength = ({ firstLap }: { firstLap: 0 | 1 }) => defineHandler({
   event: "fuel-to-finish", method: "fuel laps remaining at the line against the race length read from the game screen",
-  requires: ["timing.lap-number"], readiness: [], optional: ["fuel.laps-remaining", "race.is-race-on"],
+  requires: ["timing.lap-number"], readiness: [], optional: ["fuel.laps-remaining", "fuel.fuel-percent", "race.is-race-on"],
   emits: ["fuel-save-required", "fuel-box-required", "fuel-to-finish"],
   createState: createLineFuelState,
   run({ frame, context }, state, emit) {
     const lap = frame.ok("timing.lap-number");
     const fuelLaps = frame.hasFresh("fuel.laps-remaining") ? frame.ok("fuel.laps-remaining") : undefined;
     if (frame.ok("race.is-race-on") === false || !wholeNumber(lap)) return;
-    followFuelAtLine(state, lap, fuelLaps, firstLap);
+    followFuelAtLine(state, lap, fuelLaps, frame.ok("fuel.fuel-percent"), firstLap);
     if (context.pitLane === "near") state.fuelLapsAtLine = undefined;
     const total = context.screenTotalLaps;
     if (state.fuelLapsAtLine === undefined || !total) return;
@@ -428,7 +436,7 @@ export const fuelToFinishFromScreenRaceLength = ({ firstLap }: { firstLap: 0 | 1
     stepFuelToFinish(state, {
       basis: "laps", estimatedRaceLapsRemaining: remaining, fuelLapsRemaining: state.fuelLapsAtLine, finalPushWindow: remaining <= 2,
       evidence: ["timing.lap-number", "fuel.laps-remaining"],
-    }, emit);
+    }, state.tankLapsAtLine, emit);
   },
 });
 
@@ -621,12 +629,12 @@ const projectWhiteFlagFinish = (
 
 export const fuelToFinishWithWhiteFlagLap = (race: { racingState: number; whiteBit: number }) => defineHandler({
   event: "fuel-to-finish", method: "fuel volume ÷ fuel per lap against the lap limit, or the timed finish including the white-flag lap",
-  requires: whiteFlagFinishRequires, readiness: [], optional: whiteFlagFinishOptional,
+  requires: whiteFlagFinishRequires, readiness: [], optional: [...whiteFlagFinishOptional, "fuel.fuel-capacity"],
   emits: ["fuel-save-required", "fuel-box-required", "fuel-to-finish"],
   createState: createWhiteFlagFinishState,
   run({ frame, context }, state, emit) {
     const projection = projectWhiteFlagFinish(frame, context, state, race);
-    if (projection !== undefined) stepFuelToFinish(state, projection, emit);
+    if (projection !== undefined) stepFuelToFinish(state, projection, tankLapsFromCapacity(frame), emit);
   },
 });
 

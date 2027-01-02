@@ -674,6 +674,7 @@
           ],
           "readiness": [],
           "optional": [
+            "fuel.fuel-percent",
             "fuel.laps-remaining",
             "race.is-race-on"
           ],
@@ -711,6 +712,7 @@
             "race.pit-status"
           ],
           "optional": [
+            "fuel.fuel-capacity",
             "session.session-state"
           ],
           "variants": {
@@ -745,6 +747,7 @@
             "race.pit-status"
           ],
           "optional": [
+            "fuel.fuel-capacity",
             "timing.lap-fraction"
           ],
           "variants": {
@@ -776,6 +779,7 @@
           ],
           "readiness": [],
           "optional": [
+            "fuel.fuel-capacity",
             "identity.player-car-index",
             "race.competitor.car-index",
             "race.competitor.position",
