@@ -116,7 +116,7 @@ export async function runRadioWorker(): Promise<void> {
     "live-port": (message) => connectLiveWorker(message.port),
     settings: (message) => station.applySettings(message.settings),
     announcement: (message) => station.playAnnouncement(message.text, message.volume),
-    answer: (message) => station.playAnswer(message.id, message.wav),
+    answer: (message) => station.playAnswer(message.id, message.wav, message.fromMs),
     "answer-stop": (message) => station.stopAnswer(message.id),
     speech: (message) => speech.resolve(message.id, message.wav),
     "speech-failed": (message) => speech.reject(message.id, message.error),

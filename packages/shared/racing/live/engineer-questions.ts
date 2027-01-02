@@ -186,6 +186,9 @@ export interface EngineerCornerDynamics {
   understeerShare: number | null;
   oversteerShare: number | null;
   severity: number | null;
+  /** Mean slip angle of each axle while cornering. A tire that slides more is scrubbed more. */
+  frontSlipDeg: number | null;
+  rearSlipDeg: number | null;
   lockups: number | null;
   wheelspins: number | null;
   metrics: Record<EngineerDynamicsMetric, EngineerDynamicsValue | null>;

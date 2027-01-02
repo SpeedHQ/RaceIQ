@@ -11,7 +11,7 @@ import { formatLapTime } from "@raceiq/client-platform/format/format";
  * "Optimum" = median of top 5 laps (robust to single-flier best laps).
  * "Avg" = mean of last 4 laps (recent rolling pace).
  * Dot colors come from the theme's best/on-target/off-target lap roles.
- * Every timed lap is plotted. Invalid laps have the danger color, and they and laps through the pits never set the pace references.
+ * Every timed lap is plotted unless `lastLaps` limits it. Invalid laps have the danger color, and they and laps through the pits never set the pace references.
  *
  * Data source: sessionLaps from TanStack Store (server-pushed via WS).
  */
@@ -20,6 +20,7 @@ export function LapTimeChart({
   height,
   yTicks = 3,
   bare = false,
+  lastLaps,
 }: {
   sessionLaps: LapMeta[];
   /** Optional fixed height. If omitted the chart fills its parent via flex. */
@@ -28,13 +29,16 @@ export function LapTimeChart({
   yTicks?: number;
   /** Leaves out the title bar and divider lines, for a parent that is already a card. The chart itself is unchanged. */
   bare?: boolean;
+  /** Shows only this many of the newest laps. */
+  lastLaps?: number;
 }) {
   const laps = useMemo(() => {
-    return [...sessionLaps]
+    const timed = [...sessionLaps]
       .filter((lap) => Number.isFinite(lap.lapTime) && lap.lapTime > 0)
-      .sort((a, b) => a.id - b.id)
+      .sort((a, b) => a.id - b.id);
+    return timed.slice(lastLaps === undefined ? 0 : -lastLaps)
       .map((l) => ({ lap: l.lapNumber, time: l.lapTime, valid: l.isValid, setsPace: l.isValid && isPaceLap(l.classification) && !l.experimentExcluded }));
-  }, [sessionLaps]);
+  }, [sessionLaps, lastLaps]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);

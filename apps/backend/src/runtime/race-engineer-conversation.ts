@@ -29,6 +29,7 @@ import {
   type EngineerToolResult,
 } from "@raceiq/shared/racing/live/engineer-questions";
 import { engineerAnswerFailure, type EngineerAnswerEvent, type EngineerAnswerFailure, type EngineerAnswerRequest, type EngineerExchange } from "./race-engineer-answer";
+import type { EngineerRecord } from "./race-engineer-record";
 import { SpokenLog, type SpokenLine } from "./race-engineer-echo";
 import { AnswerSentences } from "./race-engineer-sentences";
 import { WAKE_CHIME } from "./wake-chime";
@@ -38,6 +39,8 @@ const MODEL_RETRY_DELAY_MS = 500;
 const MODEL_ATTEMPTS = 3;
 const SYNTHESIS_RETRY_MS = 500;
 const PLAYBACK_ATTEMPTS = 2;
+/** A resumed answer repeats this much, so a word cut in half is heard whole. */
+const RESUME_OVERLAP_MS = 300;
 const REMEMBERED_EXCHANGES = 4;
 const WAKE_WINDOW_MS = 6_000;
 /** Later than this, too little of the wake window is left for the chime to invite a question. */
@@ -52,6 +55,7 @@ export type SynthesizedSpeech =
 
 interface RaceEngineerConversationDeps {
   port: EngineerQueryPort;
+  record: EngineerRecord;
   /** Runs before anything is read for the answer, so that a slow source can start now. */
   questionAsked(): void;
   answer(request: EngineerAnswerRequest): AsyncIterable<EngineerAnswerEvent>;
@@ -65,7 +69,7 @@ interface RaceEngineerConversationDeps {
   synthesizeFixed(text: string): Promise<SynthesizedSpeech>;
   synthesizeAnswer(text: string, signal: AbortSignal): Promise<SynthesizedSpeech>;
   /** Plays one line at a time and never over a callout. */
-  radio: { listening(): boolean; play(id: string, wav: ArrayBuffer): void; stop(id: string): void };
+  radio: { listening(): boolean; play(id: string, wav: ArrayBuffer, fromMs: number): void; stop(id: string): void };
   publish(conversation: EngineerConversationV1): void;
   now?: () => number;
   delay?: (ms: number) => Effect.Effect<void>;
@@ -92,6 +96,8 @@ interface Line {
   arrivedAt: number;
   audio: ArrayBuffer | null;
   cut: boolean;
+  /** Where a cut answer goes on, so nothing is said twice. */
+  resumeAtMs: number;
   failures: number;
   /** Text the model withdrew; it may finish playing but never starts again. */
   withdrawn: boolean;
@@ -135,7 +141,7 @@ export class RaceEngineerConversation {
   private checkingLines = 0;
 
   private queue: Line[] = [];
-  private playing: { line: Line; id: string; spoken: SpokenLine } | null = null;
+  private playing: { line: Line; id: string; spoken: SpokenLine; startedAt: number } | null = null;
   private preparing: { line: Line; fiber: Fiber.Fiber<void> | null } | null = null;
   private calloutActive = false;
   /** No listener, muted or no voice: the answer is only shown. */
@@ -174,6 +180,7 @@ export class RaceEngineerConversation {
       this.fail(question, "no-live-session");
       return question.id;
     }
+    this.deps.record.add("driver-asked", text);
     this.deps.questionAsked();
     const { checking } = this.lines();
     this.speak("checking", checking[this.checkingLines++ % checking.length]!);
@@ -229,10 +236,13 @@ export class RaceEngineerConversation {
     this.calloutActive = text !== null;
     this.spoken.endCallouts();
     if (text === null) return this.playNext();
+    this.deps.record.add("radio-said", text);
     this.spoken.start(text, true);
+    const playedMs = this.playing ? this.now() - this.playing.startedAt : 0;
     const line = this.stopPlaying();
     if (!line) return;
     line.cut = true;
+    if (line.kind === "answer") line.resumeAtMs += Math.max(0, playedMs - RESUME_OVERLAP_MS);
     this.requeue(line);
   }
 
@@ -262,16 +272,19 @@ export class RaceEngineerConversation {
 
   private answerQuestion(question: Question): Effect.Effect<void> {
     const readBrief = () => this.readBrief();
+    const readLog = () => this.deps.record.read();
     const watch = (sessionKey: string) => this.watchSession(question, sessionKey);
-    const stream = (brief: EngineerBrief, signal: AbortSignal) => this.streamAnswer(question, brief, signal);
+    const stream = (brief: EngineerBrief, sessionLog: string[], signal: AbortSignal) => this.streamAnswer(question, brief, sessionLog, signal);
     return Effect.gen({ self: this }, function* () {
       const brief = yield* Effect.promise(readBrief);
       if (!this.isOpen(question)) return;
       if (!brief) return this.fail(question, "no-live-session");
+      const sessionLog = yield* Effect.promise(readLog);
+      if (!this.isOpen(question)) return;
       if (this.memory.sessionKey !== brief.sessionKey) this.memory = { ...EMPTY_MEMORY, sessionKey: brief.sessionKey };
       this.fork(question, watch(brief.sessionKey));
       for (let attempt = 1; ; attempt++) {
-        const failure = yield* Effect.promise((signal) => question.inContext(() => stream(brief, signal)));
+        const failure = yield* Effect.promise((signal) => question.inContext(() => stream(brief, sessionLog, signal)));
         if (!failure || !this.isOpen(question)) return;
         const retry = failure.retryable && attempt < MODEL_ATTEMPTS && question.sentences.length === 0
           && this.now() - question.askedAt + MODEL_RETRY_DELAY_MS < ENGINEER_RETRY_CUTOFF_MS;
@@ -281,7 +294,7 @@ export class RaceEngineerConversation {
     });
   }
 
-  private async streamAnswer(question: Question, brief: EngineerBrief, signal: AbortSignal): Promise<EngineerAnswerFailure | null> {
+  private async streamAnswer(question: Question, brief: EngineerBrief, sessionLog: string[], signal: AbortSignal): Promise<EngineerAnswerFailure | null> {
     const enough = new AbortController();
     // Not AbortSignal.any(): Bun can collect a derived signal before it fires.
     const stop = () => enough.abort(signal.reason);
@@ -294,6 +307,7 @@ export class RaceEngineerConversation {
         questionId: question.id,
         text: question.text,
         brief,
+        sessionLog,
         port: this.portFor(question),
         exchanges: this.memory.exchanges,
         lastDiscussedCarId: this.memory.lastDiscussedCarId,
@@ -345,6 +359,7 @@ export class RaceEngineerConversation {
   private completeAnswer(question: Question, brief: EngineerBrief): EngineerAnswerFailure | null {
     if (question.sentences.length === 0) return { code: "provider-failed", retryable: false };
     const answer = question.sentences.join(" ");
+    this.deps.record.add("engineer-answered", answer);
     const named = [brief.ahead, brief.behind].filter((gap) => mentions(answer, gap));
     this.memory = {
       sessionKey: brief.sessionKey,
@@ -459,13 +474,13 @@ export class RaceEngineerConversation {
 
   private speak(kind: Line["kind"], text: string): void {
     if (this.textOnly) return this.settle();
-    this.queue.push({ kind, text, arrivedAt: this.now(), audio: null, cut: false, failures: 0, withdrawn: false });
+    this.queue.push({ kind, text, arrivedAt: this.now(), audio: null, cut: false, resumeAtMs: 0, failures: 0, withdrawn: false });
     this.playNext();
   }
 
   private chime(): void {
     if (!this.deps.radio.listening()) return;
-    const line: Line = { kind: "chime", text: "", arrivedAt: this.now(), audio: WAKE_CHIME, cut: false, failures: 0, withdrawn: false };
+    const line: Line = { kind: "chime", text: "", arrivedAt: this.now(), audio: WAKE_CHIME, cut: false, resumeAtMs: 0, failures: 0, withdrawn: false };
     this.queue = [line, ...this.queue.filter(({ kind }) => kind !== "chime")];
     this.playNext();
   }
@@ -480,8 +495,8 @@ export class RaceEngineerConversation {
     if (!line.audio) return this.prepareNext();
     this.queue.shift();
     const id = crypto.randomUUID();
-    this.playing = { line, id, spoken: this.spoken.start(line.text, false) };
-    this.deps.radio.play(id, line.audio);
+    this.playing = { line, id, spoken: this.spoken.start(line.text, false), startedAt: this.now() };
+    this.deps.radio.play(id, line.audio, line.resumeAtMs);
     this.prepareNext();
   }
 

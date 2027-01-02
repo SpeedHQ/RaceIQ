@@ -105,5 +105,13 @@ export const agentToolRegistry = {
     };
   },
   driverProfiler: lapEvidenceTools,
-  liveRaceEngineer: raceEngineerLiveTools,
+  /** The lap chat tools join the live ones once a lap of the live session is saved. Corner cards are left out: they only exist on screen. */
+  liveRaceEngineer(resolveLapCorners: ResolveLapCorners, extraTools: ExtraTools = {}) {
+    const lapTools = agentToolRegistry.lapChat(resolveLapCorners, extraTools);
+    return ({ requestContext }: { requestContext?: { get(key: string): unknown } }): ToolSet => {
+      if (!lapScopeGameId(requestContext)) return raceEngineerLiveTools;
+      const { select_corner_action: _card, ...spoken } = lapTools({ requestContext });
+      return { ...spoken, ...raceEngineerLiveTools };
+    };
+  },
 };

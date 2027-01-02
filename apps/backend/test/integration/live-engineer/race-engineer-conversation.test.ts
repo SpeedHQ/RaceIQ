@@ -82,9 +82,12 @@ function setup(...scripts: Script[]) {
   const requests: EngineerAnswerRequest[] = [];
   const synthesized: string[] = [];
   const order: string[] = [];
+  const record: string[] = [];
+  const startsMs: number[] = [];
   const synthesize = (text: string, signal?: AbortSignal) => { synthesized.push(text); return state.synthesize(text, signal); };
   const conversation = new RaceEngineerConversation({
     port: { brief: () => { order.push("brief"); return state.brief(); }, query: (() => state.query()) as never },
+    record: { add: (type, text) => { record.push(`${type}: ${text}`); }, read: async () => [...record] },
     questionAsked: () => { order.push("asked"); },
     answer: (request) => {
       const script = scripts[Math.min(requests.length, scripts.length - 1)]!;
@@ -99,7 +102,7 @@ function setup(...scripts: Script[]) {
     synthesizeAnswer: synthesize,
     radio: {
       listening: () => state.connected,
-      play: (id, wav) => { sent.push({ action: "play", id, line: wav === WAKE_CHIME ? CHIME : new TextDecoder().decode(wav) }); },
+      play: (id, wav, fromMs) => { startsMs.push(fromMs); sent.push({ action: "play", id, line: wav === WAKE_CHIME ? CHIME : new TextDecoder().decode(wav) }); },
       stop: (id) => { sent.push({ action: "stop", id }); },
     },
     publish: (value) => published.push(value),
@@ -110,7 +113,7 @@ function setup(...scripts: Script[]) {
   const plays = () => sent.filter((message) => message.action === "play");
   const status = (value: "finished" | "failed" | "muted", id = plays().at(-1)!.id) => conversation.lineEnded(id, value);
   return {
-    clock, state, sent, published, requests, synthesized, order, conversation, plays, status,
+    clock, state, sent, published, requests, synthesized, order, record, startsMs, conversation, plays, status,
     last: () => published.at(-1)!,
     ask: async (text = "Gap ahead?") => { const id = conversation.ask(text, "f1-2025"); await clock.settle(); return id; },
     speaking: () => plays().at(-1)!.line,
@@ -677,4 +680,30 @@ test("there is no chime without a listener, and a chime that cannot play does no
   broken.status("failed");
   await broken.clock.settle();
   expect(await broken.drain()).toEqual([checking[0]!, "Two seconds."]);
+});
+
+test("a cut answer goes on where it stopped instead of starting again", async () => {
+  const engineer = setup(say("Norris is one point four ahead and you are closing."));
+  await engineer.ask();
+  await engineer.finish();
+  await engineer.clock.advance(2_000);
+  engineer.conversation.calloutChanged("Car left.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.clock.advance(1_000);
+  engineer.conversation.calloutChanged("Still there.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.clock.settle();
+  expect(engineer.startsMs.slice(1)).toEqual([0, 1_700, 2_400]);
+});
+
+test("the next question knows everything asked and said this session", async () => {
+  const engineer = setup(say("Two point one."));
+  await engineer.ask("Gap ahead?");
+  await engineer.drain();
+  engineer.conversation.calloutChanged("Yellow flag.");
+  engineer.conversation.calloutChanged(null);
+  await engineer.ask("And now?");
+  expect(engineer.requests.at(-1)!.sessionLog).toEqual([
+    "driver-asked: Gap ahead?", "engineer-answered: Two point one.", "radio-said: Yellow flag.", "driver-asked: And now?",
+  ]);
 });

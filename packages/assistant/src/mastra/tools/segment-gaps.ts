@@ -14,7 +14,7 @@ import { allowReferenceLap } from "./lap-scope";
 
 type Lap = LapMeta & { telemetry: TelemetryPacket[] };
 type ResolveSegments = (track: string, game: string) => Promise<NamedSegment[]>;
-const scopes = new WeakMap<object, { lap: Lap; resolveSegments: ResolveSegments }>();
+const scopes = new WeakMap<object, { loadLap: () => Promise<Lap | null>; resolveSegments: ResolveSegments }>();
 
 async function fastestReference(target: Lap) {
   const { gameId, carId, trackId, sessionId } = target;
@@ -102,8 +102,8 @@ export async function recalledLapOverview(lap: Lap, messages: readonly { role?: 
   return evidence;
 }
 
-export function bindSegmentGaps(context: object, lap: Lap, resolveSegments: ResolveSegments) {
-  scopes.set(context, { lap, resolveSegments });
+export function bindSegmentGaps(context: object, loadLap: () => Promise<Lap | null>, resolveSegments: ResolveSegments) {
+  scopes.set(context, { loadLap, resolveSegments });
 }
 
 export const getSegmentGapsTool = createTool({
@@ -114,7 +114,9 @@ export const getSegmentGapsTool = createTool({
     const requestContext = context?.requestContext;
     const scope = requestContext && scopes.get(requestContext);
     if (!requestContext || !scope) return { available: false, reason: "No current lap" };
-    const gaps = await sessionGaps(scope.lap, scope.resolveSegments);
+    const lap = await scope.loadLap();
+    if (!lap) return { available: false, reason: "Current lap not found" };
+    const gaps = await sessionGaps(lap, scope.resolveSegments);
     if ("referenceLapId" in gaps) allowReferenceLap(requestContext, gaps.referenceLapId);
     return gaps;
   },

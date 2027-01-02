@@ -242,8 +242,8 @@ export class RadioWorkerHost {
     this.run?.post({ type: "announcement", text, volume });
   }
 
-  playAnswer(id: string, wav: ArrayBuffer): void {
-    this.run?.post({ type: "answer", id, wav });
+  playAnswer(id: string, wav: ArrayBuffer, fromMs: number): void {
+    this.run?.post({ type: "answer", id, wav, fromMs });
   }
 
   stopAnswer(id: string): void {

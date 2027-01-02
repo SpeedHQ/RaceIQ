@@ -1,3 +1,5 @@
+import { bindSessionLaps } from "../../../../src/runtime/race-engineer-laps";
+import { resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
@@ -120,7 +122,7 @@ test("coaching and segment gap results carry what their chat cards draw", async 
     if (instruction.measurement !== "first-brake-application") throw new Error("Expected a brake instruction");
     expect(instruction.testBrakeOnDistanceM - instruction.targetLapDistanceM).toBe(7);
 
-    bindSegmentGaps(context, target, resolveLapSegments);
+    bindSegmentGaps(context, async () => target, resolveLapSegments);
     const gaps = TOOL_WIDGET_SCHEMAS.get_segment_gaps.parse(await getSegmentGapsTool.execute!({}, execution));
     expect(gaps).toMatchObject({ targetLap: 3, referenceLap: 4, practiceComparison: false });
     const measured = gaps.segments.flatMap(({ targetMinusReferenceSeconds: seconds }) => seconds ?? []);
@@ -129,4 +131,35 @@ test("coaching and segment gap results carry what their chat cards draw", async 
   } finally {
     await cleanup();
   }
+});
+
+test("the live engineer reads the saved laps of its session and no others", async () => {
+  const live = await recordedLaps([3, 4], "4", [90, 88]);
+  const other = await recordedLaps([1], "4", [85]);
+  try {
+    cacheSet(live.laps[0].id, brakingLap(90, 1_000));
+    cacheSet(live.laps[1].id, brakingLap(88, 1_010));
+    const context = new RequestContext();
+    const { id, sessionId } = live.laps[1];
+    expect(await bindSessionLaps(context, { gameId: "acc", sessionId }, "Where do I lose time?")).toEqual([
+      { lapId: live.laps[0].id, lap: 3, timeS: 90, valid: true },
+      { lapId: id, lap: 4, timeS: 88, valid: true },
+    ]);
+    expect(resolveScopedLap(context)).toBe(id);
+    expect(resolveScopedLap(context, live.laps[0].id)).toBe(live.laps[0].id);
+    expect(() => resolveScopedLap(context, other.laps[0].id)).toThrow("outside this request");
+    const execution = { requestContext: context };
+    const coaching = JSON.stringify(await getCornerCoachingTool.execute!({ kinds: ["brake"] }, execution));
+    expect(coaching).toContain('"targetLap":4');
+    expect(await getSegmentGapsTool.execute!({}, execution)).toHaveProperty("targetLap", 4);
+  } finally {
+    await live.cleanup();
+    await other.cleanup();
+  }
+});
+
+test("a live session without saved laps offers none", async () => {
+  const context = new RequestContext();
+  expect(await bindSessionLaps(context, { gameId: "acc", sessionId: -1 }, "How am I doing?")).toEqual([]);
+  expect(() => resolveScopedLap(context)).toThrow("No laps available");
 });

@@ -49,8 +49,9 @@ The key works in your game only with the Windows desktop app. Elsewhere, RaceIQ 
 - **Gaps**: "What's the gap to the next car?" "How many laps to catch him?"
 - **Pace**: "How's my pace in turn 5?" "Where am I losing the most time?"
 - **Against a rival**: "Where is the car ahead faster than me?" "How does he compare in turn 5?" He compares your last or best laps of this session.
-- **Handling**: "Am I oversteering?" "Where am I locking up?"
+- **Handling and driving**: "How is my car balance?" "How is my driving?" "Where am I scrubbing the front tyres?" "Where am I locking up?"
 - **This lap**: "How was my braking into turn 3?"
+- **Finished laps**: "Where did I lose time on lap 4?" "Should I brake later into turn 1?" He uses the same lap analysis as AI chat.
 - **Strategy and car**: fuel, tyres, damage, weather, brake bias and anything else your game reports.
 - **The session so far**: laps, stints, positions and events.
 
@@ -67,6 +68,8 @@ On Windows, RaceIQ can [read the standings from the screen](read-standings-from-
 Corner comparisons with a rival need a complete lap from both of you, and do not work in Forza Motorsport, AMS2 or GT7. In ACC and AC Evo they are worked out from car positions, so differences under a tenth of a second may not be real.
 
 ## What stays on your computer
+
+He remembers what you asked and what he said during the session, so you can refer back to it. RaceIQ saves this text with the session on your computer and sends it with your next question. Deleting the session deletes it too.
 
 Speech recognition and spoken answers run on your computer. A cloud provider receives your question and the session data needed to answer it, including rival names. It never receives audio.
 

@@ -13,9 +13,20 @@ import {
 
 export const ENGINEER_TURN_KEY = "raceiq.live-race-engineer-turn";
 
+export interface EngineerSavedLap {
+  lapId: number;
+  lap: number;
+  timeS: number;
+  valid: boolean;
+}
+
 export interface EngineerTurn {
   port: EngineerQueryPort;
   brief: EngineerBrief;
+  /** Everything asked and said this session, oldest first. */
+  sessionLog: readonly string[];
+  /** Saved laps of this session that the lap tools may read, oldest first. */
+  sessionLaps?: readonly EngineerSavedLap[];
   lastDiscussedCarId: string | null;
   /** Locale code the answer is written in. */
   language: string;
@@ -86,7 +97,7 @@ export const raceEngineerLiveTools = {
   }),
   get_car_dynamics: createTool({
     id: "get_car_dynamics",
-    description: "How the car handles in corners: understeer, oversteer, grip, slip, lockups, wheelspin and suspension by corner phase.",
+    description: "How the car handles in corners: understeer, oversteer, front and rear tire scrub (slip angle), grip, lockups, wheelspin and suspension by corner phase. Without a section it returns the worst corners. Use it for any question about balance, handling, tire scrub or the driver's own driving.",
     inputSchema: z.object({ section, laps: z.enum(["current", "last", "recent"]).default("recent").describe("recent covers the last 5 valid laps") }),
     execute: async (input, context) => queryEngineer("get_car_dynamics", { ...input, laps: input.laps ?? "recent" }, context?.requestContext),
   }),

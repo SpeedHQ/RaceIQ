@@ -1,12 +1,12 @@
 import { RADIO_AUDIO_SERVER_LEAD_MS } from "@raceiq/live-engineer-core/contracts/radio-audio-contracts";
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { isRadioEnabledForAnyGame, radioCalloutsForGame, type RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts";
-import { RadioLineQueue, deliveryStatus, type RadioExperimentRun, type ScheduledRadioLine } from "./line-queue";
+import { RadioLineQueue, cutsAnswer, deliveryStatus, type RadioExperimentRun, type ScheduledRadioLine } from "./line-queue";
 import { RadioMixer } from "./mixer";
 import { PacketPacer } from "./packet-pacer";
 import type { RadioAnswerEnd, RadioStation, RadioStationOptions, RadioStationSettings } from "./types";
 import { RadioVoice } from "./voice";
-import { WavDecodeError, decodeWav } from "./wav";
+import { WavDecodeError, decodeWav, skipStart } from "./wav";
 
 const COMPLETION_DELAY_MS = RADIO_AUDIO_SERVER_LEAD_MS;
 
@@ -92,19 +92,20 @@ class Station implements RadioStation {
     this.settle();
   }
 
-  playAnswer(id: string, wav: ArrayBuffer): void {
+  playAnswer(id: string, wav: ArrayBuffer, fromMs = 0): void {
     if (this.speech && this.speech.answerId === null) return;
     if (!isRadioEnabledForAnyGame(this.settings, "raceEngineer")) return this.options.onAnswerEnd(id, "muted");
     if (!this.options.hasReadyClient()) return this.options.onAnswerEnd(id, "failed");
     this.stopSpeech();
     const speech = this.startSpeech({ text: "", line: null, answerId: id, keyup: false, release: false, volume: this.settings.radioVolume });
-    void this.play(speech, async () => wav);
+    void this.play(speech, async () => wav, fromMs);
     this.settle();
   }
 
   stopAnswer(id: string): void {
     if (this.speech?.answerId !== id) return;
     this.stopSpeech();
+    this.startCurrentLine();
     this.settle();
   }
 
@@ -130,8 +131,8 @@ class Station implements RadioStation {
   clientsChanged(): void {
     if (this.options.hasReadyClient()) return;
     this.mixer.clear();
+    this.endAnswer("failed");
     if (this.queue.current) this.endLine(this.queue.current, "failed", "audio-blocked");
-    else if (this.speech?.answerId) this.endAnswer("failed");
     else if (this.speech?.voice) this.stopSpeech();
     this.settle();
   }
@@ -154,6 +155,7 @@ class Station implements RadioStation {
   /** Gives the channel to the current line, passing over lines that may not start. */
   private startCurrentLine(): void {
     if (this.speech?.line) this.stopSpeech();
+    if (this.waitsForAnswer(this.queue.current)) return;
     for (let line = this.queue.current; line; line = this.queue.current) {
       const refusal = this.refusalOf(line);
       if (!refusal) {
@@ -165,6 +167,10 @@ class Station implements RadioStation {
       this.options.onStatus(deliveryStatus(line.deliveryId, refusal.status, refusal.reason));
       this.queue.finish(line.deliveryId);
     }
+  }
+
+  private waitsForAnswer(line: ScheduledRadioLine | null): boolean {
+    return Boolean(this.speech?.answerId && line && !cutsAnswer(line));
   }
 
   private refusalOf(line: ScheduledRadioLine): Refusal | null {
@@ -185,12 +191,12 @@ class Station implements RadioStation {
     return this.speech;
   }
 
-  private async play(speech: Speech, load: () => Promise<ArrayBuffer>): Promise<void> {
+  private async play(speech: Speech, load: () => Promise<ArrayBuffer>, fromMs = 0): Promise<void> {
     let voice: RadioVoice;
     try {
       const wav = await load();
       if (this.speech !== speech) return;
-      voice = new RadioVoice(decodeWav(wav), speech, speech.volume);
+      voice = new RadioVoice(skipStart(decodeWav(wav), fromMs), speech, speech.volume);
     } catch (error) {
       if (this.speech === speech) this.failSpeech(speech, error instanceof WavDecodeError ? "decode-failed" : "tts-unavailable");
       return;
@@ -211,7 +217,7 @@ class Station implements RadioStation {
   }
 
   private endLine(line: ScheduledRadioLine, status: LiveEngineerDeliveryStatusV3["status"], reason?: LiveEngineerDeliveryStatusV3["reason"]): void {
-    this.stopSpeech();
+    if (!this.speech?.answerId) this.stopSpeech();
     this.options.onStatus(deliveryStatus(line.deliveryId, status, reason));
     this.queue.finish(line.deliveryId);
     this.startCurrentLine();
@@ -222,6 +228,7 @@ class Station implements RadioStation {
     if (!answerId) return;
     this.stopSpeech();
     this.options.onAnswerEnd(answerId, status);
+    if (!this.speech) this.startCurrentLine();
   }
 
   private stopSpeech(): void {

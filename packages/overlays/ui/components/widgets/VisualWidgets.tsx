@@ -96,7 +96,7 @@ export function PaceWidget() {
   const sessionLaps = sample?.sessionLaps ?? liveSessionLaps;
   return (
     <OverlayPanel bodyClassName="p-0">
-      <LapTimeChart sessionLaps={sessionLaps} />
+      <LapTimeChart lastLaps={7} sessionLaps={sessionLaps} />
     </OverlayPanel>
   );
 }

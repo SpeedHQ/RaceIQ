@@ -114,3 +114,10 @@ export function encodePcm16Wav(packets: readonly Uint8Array[], sampleRate: numbe
   }
   return wav;
 }
+
+const SHORTEST_CLIP_S = 0.1;
+
+export function skipStart({ samples, sampleRate }: SpeechClip, ms: number): SpeechClip {
+  const last = Math.max(0, samples.length - sampleRate * SHORTEST_CLIP_S);
+  return { samples: samples.subarray(Math.floor(Math.min(last, ms * sampleRate / 1000))), sampleRate };
+}

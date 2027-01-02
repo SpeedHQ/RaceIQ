@@ -1,14 +1,17 @@
 import { RequestContext } from "@mastra/core/request-context";
 import { APICallError } from "ai";
+import { Effect } from "effect";
 import { resolveAi, selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
 import { buildEngineerStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { AiProviderError, type AiProviderErrorCode } from "@raceiq/assistant/ai/provider-error";
 import { liveRaceEngineerPrepareStep } from "@raceiq/assistant/mastra/agents/live-race-engineer";
 import { ENGINEER_TURN_KEY, type EngineerTurn } from "@raceiq/assistant/mastra/tools/race-engineer-live";
+import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
 import { liveRaceEngineerRuntimeAgent } from "../ai/agents";
+import { bindSessionLaps } from "./race-engineer-laps";
 
 export interface EngineerExchange {
   question: string;
@@ -54,7 +57,12 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
   signal.throwIfAborted();
   const requestContext = new RequestContext();
   createModelContext(ai, requestContext, signal);
-  requestContext.set(ENGINEER_TURN_KEY, turn satisfies EngineerTurn);
+  const { session } = lapDetector;
+  const sessionLaps = session?.gameId ? await Effect.runPromise(Effect.tryPromise(() => bindSessionLaps(requestContext, { gameId: session.gameId!, sessionId: session.sessionId }, text)).pipe(
+    Effect.catch((error) => Effect.sync(() => { console.warn("[RaceEngineer] The saved laps are not available:", error); return []; })),
+  )) : [];
+  signal.throwIfAborted();
+  requestContext.set(ENGINEER_TURN_KEY, { ...turn, sessionLaps } satisfies EngineerTurn);
   const { reasons, modelSettings, providerOptions } = buildEngineerStreamOptions(ai.provider, ai.model);
   const messages = [
     ...exchanges.flatMap(({ question, answer }) => [

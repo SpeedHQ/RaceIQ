@@ -17,7 +17,7 @@ export function ComboDash2({ view, sessionLaps }: ComboDash2Props) {
     <DashShell>
       <div className="h-full w-full grid grid-rows-[3fr_2fr] gap-3 p-4">
         <div className="min-w-0 min-h-0 rounded-md border border-app-text/10 bg-app-text/[0.02] overflow-hidden [&_div:has(>h2)]:hidden [&_button]:hidden">
-          <LapTimeChart sessionLaps={sessionLaps} yTicks={2} />
+          <LapTimeChart lastLaps={7} sessionLaps={sessionLaps} yTicks={2} />
         </div>
 
         <div className="min-w-0 min-h-0 rounded-md border border-app-text/10 bg-app-text/[0.02] overflow-hidden [&_div:has(>h2)]:hidden [&_button]:hidden [&_div.w-16]:hidden [&_.uppercase.tracking-wider]:hidden">

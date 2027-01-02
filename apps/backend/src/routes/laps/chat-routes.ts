@@ -168,7 +168,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       for (const sessionLap of sessionLaps) {
         if (sessionLap.id !== id) allowReferenceLap(requestContext, sessionLap.id);
       }
-      bindSegmentGaps(requestContext, lap, resolveLapSegments);
+      bindSegmentGaps(requestContext, async () => lap, resolveLapSegments);
       bindCornerCoaching(requestContext, { lap, sessionLaps });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
