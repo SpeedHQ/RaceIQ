@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Przeciągnij, aby obrócić, przewiń, aby przybliżyć",
   "paint_shop_model_title": "AI lakierni",
   "paint_shop_model_desc": "Wybierz AI, która projektuje malowania w lakierni.",
-  "paint_shop_model_save_failed": "Nie udało się zapisać AI lakierni. Spróbuj ponownie."
+  "paint_shop_model_save_failed": "Nie udało się zapisać AI lakierni. Spróbuj ponownie.",
+  "paint_shop_search_designs": "Szukaj projektów",
+  "paint_shop_gallery_no_match": "Żaden projekt nie pasuje do tego wyszukiwania.",
+  "paint_shop_new_for_car": "Nowy projekt dla {car}"
 }

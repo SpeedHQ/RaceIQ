@@ -1,4 +1,5 @@
 import { m } from "@raceiq/client-platform/messages";
+import { getLocale } from "@raceiq/client-platform/runtime";
 import { PaintRequestError } from "./rpc";
 import type { PaintWarning, NewPaintLayer, PaintErrorCode, PaintFinish, PaintSide, Placement } from "../contracts";
 
@@ -48,3 +49,15 @@ export const WARNING_LABELS: Record<PaintWarning, () => string> = {
 export const paintErrorText = (code: PaintErrorCode | undefined) => (code && ERROR_LABELS[code] ? ERROR_LABELS[code]() : m.paint_shop_error_failed());
 
 export const requestErrorText = (error: Error) => paintErrorText(error instanceof PaintRequestError ? error.failure.code : undefined);
+
+/** "Today" and "Yesterday", else the day. */
+export function paintedOn(updatedAt: string): string {
+  const locale = getLocale();
+  const date = new Date(updatedAt);
+  const today = new Date();
+  const days = Math.round((new Date(today).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return m.home_period_today();
+  if (days === 1) return m.logbook_yesterday();
+  const year = date.getFullYear() === today.getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "long", year });
+}

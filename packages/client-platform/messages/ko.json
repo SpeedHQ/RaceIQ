@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "드래그하여 회전, 스크롤하여 확대/축소",
   "paint_shop_model_title": "페인트 숍 AI",
   "paint_shop_model_desc": "페인트 숍에서 리버리를 디자인할 AI를 선택하세요.",
-  "paint_shop_model_save_failed": "페인트 숍 AI를 저장하지 못했습니다. 다시 시도하세요."
+  "paint_shop_model_save_failed": "페인트 숍 AI를 저장하지 못했습니다. 다시 시도하세요.",
+  "paint_shop_search_designs": "디자인 검색",
+  "paint_shop_gallery_no_match": "검색과 일치하는 디자인이 없습니다.",
+  "paint_shop_new_for_car": "{car}의 새 디자인"
 }

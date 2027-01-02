@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Kierrä vetämällä, zoomaa vierittämällä",
   "paint_shop_model_title": "Maalaamon tekoäly",
   "paint_shop_model_desc": "Valitse tekoäly, joka suunnittelee autojen teippaukset maalaamossa.",
-  "paint_shop_model_save_failed": "Maalaamon tekoälyä ei voitu tallentaa. Yritä uudelleen."
+  "paint_shop_model_save_failed": "Maalaamon tekoälyä ei voitu tallentaa. Yritä uudelleen.",
+  "paint_shop_search_designs": "Hae malleja",
+  "paint_shop_gallery_no_match": "Yksikään malli ei vastaa hakua.",
+  "paint_shop_new_for_car": "Uusi malli autolle {car}"
 }

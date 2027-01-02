@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Sleep om te draaien, scroll om te zoomen",
   "paint_shop_model_title": "Spuiterij-AI",
   "paint_shop_model_desc": "Kies de AI die in de spuiterij liveries ontwerpt.",
-  "paint_shop_model_save_failed": "Kan de Spuiterij-AI niet opslaan. Probeer het opnieuw."
+  "paint_shop_model_save_failed": "Kan de Spuiterij-AI niet opslaan. Probeer het opnieuw.",
+  "paint_shop_search_designs": "Ontwerpen zoeken",
+  "paint_shop_gallery_no_match": "Geen ontwerp komt overeen met deze zoekopdracht.",
+  "paint_shop_new_for_car": "Nieuw ontwerp voor {car}"
 }

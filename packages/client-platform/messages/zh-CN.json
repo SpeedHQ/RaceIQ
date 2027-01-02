@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "拖动旋转，滚动缩放",
   "paint_shop_model_title": "涂装车间 AI",
   "paint_shop_model_desc": "选择在涂装车间中设计车身涂装的 AI。",
-  "paint_shop_model_save_failed": "无法保存涂装车间 AI，请重试。"
+  "paint_shop_model_save_failed": "无法保存涂装车间 AI，请重试。",
+  "paint_shop_search_designs": "搜索设计",
+  "paint_shop_gallery_no_match": "没有符合此搜索条件的设计。",
+  "paint_shop_new_for_car": "为 {car} 新建设计"
 }

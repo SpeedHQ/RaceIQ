@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Arraste para girar, role para dar zoom",
   "paint_shop_model_title": "IA da oficina de pintura",
   "paint_shop_model_desc": "Escolha a IA que cria as pinturas na oficina de pintura.",
-  "paint_shop_model_save_failed": "Não foi possível salvar a IA da oficina de pintura. Tente novamente."
+  "paint_shop_model_save_failed": "Não foi possível salvar a IA da oficina de pintura. Tente novamente.",
+  "paint_shop_search_designs": "Pesquisar designs",
+  "paint_shop_gallery_no_match": "Nenhum design corresponde a esta pesquisa.",
+  "paint_shop_new_for_car": "Novo design para {car}"
 }

@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "ドラッグで回転、スクロールでズーム",
   "paint_shop_model_title": "ペイントショップのAI",
   "paint_shop_model_desc": "ペイントショップでリバリーをデザインするAIを選択します。",
-  "paint_shop_model_save_failed": "ペイントショップのAIを保存できませんでした。もう一度お試しください。"
+  "paint_shop_model_save_failed": "ペイントショップのAIを保存できませんでした。もう一度お試しください。",
+  "paint_shop_search_designs": "デザインを検索",
+  "paint_shop_gallery_no_match": "この検索に一致するデザインはありません。",
+  "paint_shop_new_for_car": "{car}の新規デザイン"
 }

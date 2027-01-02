@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "घुमाने के लिए खींचें, ज़ूम करने के लिए स्क्रॉल करें",
   "paint_shop_model_title": "पेंट शॉप AI",
   "paint_shop_model_desc": "वह AI चुनें जो पेंट शॉप में लिवरी डिज़ाइन करता है।",
-  "paint_shop_model_save_failed": "पेंट शॉप AI सेव नहीं हो सका। फिर से कोशिश करें।"
+  "paint_shop_model_save_failed": "पेंट शॉप AI सेव नहीं हो सका। फिर से कोशिश करें।",
+  "paint_shop_search_designs": "डिज़ाइन खोजें",
+  "paint_shop_gallery_no_match": "इस खोज से कोई डिज़ाइन मेल नहीं खाता।",
+  "paint_shop_new_for_car": "{car} के लिए नया डिज़ाइन"
 }

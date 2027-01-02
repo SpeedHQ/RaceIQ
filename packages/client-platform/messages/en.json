@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Drag to rotate, scroll to zoom",
   "paint_shop_model_title": "Paint Shop AI",
   "paint_shop_model_desc": "Choose the AI that designs liveries in the Paint Shop.",
-  "paint_shop_model_save_failed": "Couldn’t save the Paint Shop AI. Try again."
+  "paint_shop_model_save_failed": "Couldn’t save the Paint Shop AI. Try again.",
+  "paint_shop_search_designs": "Search designs",
+  "paint_shop_gallery_no_match": "No design matches this search.",
+  "paint_shop_new_for_car": "New design for {car}"
 }

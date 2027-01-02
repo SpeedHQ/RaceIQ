@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Faites glisser pour pivoter, faites défiler pour zoomer",
   "paint_shop_model_title": "IA de l’atelier de peinture",
   "paint_shop_model_desc": "Choisissez l’IA qui conçoit les livrées dans l’atelier de peinture.",
-  "paint_shop_model_save_failed": "Impossible d’enregistrer l’IA de l’atelier de peinture. Réessayez."
+  "paint_shop_model_save_failed": "Impossible d’enregistrer l’IA de l’atelier de peinture. Réessayez.",
+  "paint_shop_search_designs": "Rechercher des designs",
+  "paint_shop_gallery_no_match": "Aucun design ne correspond à cette recherche.",
+  "paint_shop_new_for_car": "Nouveau design pour {car}"
 }

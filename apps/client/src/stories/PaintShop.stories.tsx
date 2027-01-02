@@ -186,6 +186,14 @@ export const Gallery: Story = {
 };
 export const GalleryPhone: Story = { ...Gallery, globals: { viewport: { value: "iphone14" } } };
 
+export const GalleryNoMatch: Story = {
+  render: galleryPage({ gallery: savedDesigns }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole("searchbox", { name: "Search designs" }), "nothing");
+    await expect(canvas.getByRole("status")).toHaveTextContent("No design matches this search.");
+  },
+};
+
 export const GalleryNoPicture: Story = {
   render: galleryPage({ gallery: () => Response.json({ designs: [summary("design-1", "Team colours", { previewRevision: null, carId: "unknown_car" })] }) }),
   play: async ({ canvas }) => {

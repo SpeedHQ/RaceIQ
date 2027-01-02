@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Trascina per ruotare, scorri per ingrandire",
   "paint_shop_model_title": "IA dell’officina di verniciatura",
   "paint_shop_model_desc": "Scegli l’IA che progetta le livree nell’officina di verniciatura.",
-  "paint_shop_model_save_failed": "Impossibile salvare l’IA dell’officina di verniciatura. Riprova."
+  "paint_shop_model_save_failed": "Impossibile salvare l’IA dell’officina di verniciatura. Riprova.",
+  "paint_shop_search_designs": "Cerca design",
+  "paint_shop_gallery_no_match": "Nessun design corrisponde a questa ricerca.",
+  "paint_shop_new_for_car": "Nuovo design per {car}"
 }

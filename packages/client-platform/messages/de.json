@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Zum Drehen ziehen, zum Zoomen scrollen",
   "paint_shop_model_title": "Lackiererei-KI",
   "paint_shop_model_desc": "Wähle die KI, die in der Lackiererei Lackierungen gestaltet.",
-  "paint_shop_model_save_failed": "Die Lackiererei-KI konnte nicht gespeichert werden. Versuche es erneut."
+  "paint_shop_model_save_failed": "Die Lackiererei-KI konnte nicht gespeichert werden. Versuche es erneut.",
+  "paint_shop_search_designs": "Designs suchen",
+  "paint_shop_gallery_no_match": "Kein Design passt zu dieser Suche.",
+  "paint_shop_new_for_car": "Neues Design für {car}"
 }

@@ -1,4 +1,4 @@
-import { answerRequests, controlLabels, fireEvent, renderWithQueries, screen, testQueryClient, waitFor } from "@raceiq/test-dom";
+import { answerRequests, controlLabels, fireEvent, renderWithQueries, screen, testQueryClient, waitFor, within } from "@raceiq/test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useParams } from "@tanstack/react-router";
 import { Vector3 } from "three";
@@ -213,7 +213,9 @@ test("P10 the gallery shows every design as a picture card without loading a car
   expect((await card(/Team colours/)).getAttribute("href")).toBe("/ac-evo/paint-shop/design-1");
   await waitFor(async () => expect(await source(/Endurance/)).toBe("/game-images/ac-evo/cars/ac-evo-test_gt3.png"));
   expect(await source(/Team colours/)).toBe("/api/paint-shop/designs/design-1/preview?revision=4");
-  expect((await card(/Team colours/)).textContent).toContain("Test GT3");
+  const car = screen.getByRole("region", { name: "Test GT3" });
+  expect(within(car).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/ac-evo/paint-shop/design-1", "/ac-evo/paint-shop/design-2"]);
+  expect(within(screen.getByRole("region", { name: "gone" })).queryByRole("button", { name: /^New design/ })).toBeNull();
   expect(await source(/Unknown/)).toBeUndefined();
 
   fireEvent.error((await card(/Team colours/)).querySelector("img")!);
@@ -223,6 +225,29 @@ test("P10 the gallery shows every design as a picture card without loading a car
   fireEvent.click(await card(/Team colours/));
   expect(await screen.findByRole("heading", { name: "Team colours" })).toBeTruthy();
   await carReady();
+});
+
+test("P10 designs can be searched and narrowed to one car, which can get another design", async () => {
+  openGallery({
+    "GET /api/ac-evo/cars": [{ id: CAR, name: "Test GT3", imageModel: null }, { id: "ks_other", name: "Other GT4", imageModel: null }],
+    "GET /api/paint-shop/gallery": { designs: [summary(), summary({ id: "design-2", name: "Endurance", carId: "ks_other" })] },
+  });
+  const shown = () => screen.queryAllByRole("link").map((link) => link.getAttribute("href")!.split("/").at(-1));
+  await screen.findByRole("region", { name: "Other GT4" });
+  const search = screen.getByRole("searchbox", { name: "Search designs" });
+  fireEvent.change(search, { target: { value: "gt4" } });
+  expect(shown()).toEqual(["design-2"]);
+  fireEvent.change(search, { target: { value: "nothing" } });
+  expect(screen.getByRole("status").textContent).toBe("No design matches this search.");
+  fireEvent.change(search, { target: { value: "" } });
+
+  fireEvent.click(screen.getByRole("combobox", { name: "Car" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Test GT3" }));
+  await waitFor(() => expect(shown()).toEqual(["design-1"]));
+  fireEvent.click(screen.getByRole("button", { name: "New design for Test GT3" }));
+  const form = within(await screen.findByRole("dialog", { name: "New design" }));
+  expect(form.getByRole<HTMLInputElement>("combobox", { name: "Car" }).value).toBe("Test GT3");
+  expect(form.getByRole<HTMLButtonElement>("button", { name: "Create design" }).disabled).toBe(false);
 });
 
 test("P10 a design is deleted only after the driver confirms", async () => {

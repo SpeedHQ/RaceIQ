@@ -6905,5 +6905,8 @@
   "paint_shop_rotate_hint": "Arrastra para girar, desplaza para hacer zoom",
   "paint_shop_model_title": "IA del taller de pintura",
   "paint_shop_model_desc": "Elige la IA que diseña las decoraciones en el taller de pintura.",
-  "paint_shop_model_save_failed": "No se pudo guardar la IA del taller de pintura. Inténtalo de nuevo."
+  "paint_shop_model_save_failed": "No se pudo guardar la IA del taller de pintura. Inténtalo de nuevo.",
+  "paint_shop_search_designs": "Buscar diseños",
+  "paint_shop_gallery_no_match": "Ningún diseño coincide con esta búsqueda.",
+  "paint_shop_new_for_car": "Nuevo diseño para {car}"
 }

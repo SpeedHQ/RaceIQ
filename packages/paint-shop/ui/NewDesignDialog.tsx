@@ -10,16 +10,17 @@ import { requestErrorText } from "./labels";
 import { useCreateDesign, usePaintShopCars } from "./queries";
 
 interface NewDesignFormProps {
+  initialCarId: string;
   initialName: string;
   onCancel(): void;
 }
 
-function NewDesignForm({ initialName, onCancel }: NewDesignFormProps) {
+function NewDesignForm({ initialCarId, initialName, onCancel }: NewDesignFormProps) {
   const id = useId();
   const navigate = useNavigate();
   const cars = usePaintShopCars();
   const create = useCreateDesign();
-  const [carId, setCarId] = useState("");
+  const [carId, setCarId] = useState(initialCarId);
   const [name, setName] = useState(initialName);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -55,7 +56,7 @@ function NewDesignForm({ initialName, onCancel }: NewDesignFormProps) {
 }
 
 /** Asks for the car and the name of a design, creates it and opens it. */
-export function NewDesignDialog({ open, initialName, onOpenChange }: { open: boolean; initialName: string; onOpenChange(open: boolean): void }) {
+export function NewDesignDialog({ open, initialCarId = "", initialName, onOpenChange }: { open: boolean; initialCarId?: string; initialName: string; onOpenChange(open: boolean): void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false}>
@@ -63,7 +64,7 @@ export function NewDesignDialog({ open, initialName, onOpenChange }: { open: boo
           <DialogTitle>{m.paint_shop_new_design()}</DialogTitle>
           <DialogDescription>{m.paint_shop_pick_car()}</DialogDescription>
         </DialogHeader>
-        <NewDesignForm initialName={initialName} onCancel={() => onOpenChange(false)} />
+        <NewDesignForm initialCarId={initialCarId} initialName={initialName} onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
