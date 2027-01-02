@@ -10,7 +10,7 @@ RaceIQ reads the board on your PC and keeps no images. The setting is off until 
 - Run the game in borderless or windowed mode. The box for the board area can't appear over exclusive fullscreen.
 - Show the board in the game:
   - **Forza Motorsport:** show the mini leaderboard and set its interval to time, not distance.
-  - **AC Evo:** open the **Realtime Leaderboard** page. Leave space to the right of the board, because penalties appear there.
+  - **AC Evo:** open the **Realtime Leaderboard** page and set it to **Vicinity**, not place. Leave space to the right of the board, because penalties appear there.
 
 ## Turn it on
 
@@ -50,5 +50,5 @@ The game probably runs in exclusive fullscreen. Change it to borderless or windo
 
 - Check that the board is visible and nothing covers it.
 - In Forza Motorsport, set the mini leaderboard interval to time.
-- In AC Evo, open the **Realtime Leaderboard** page.
+- In AC Evo, open the **Realtime Leaderboard** page and set it to **Vicinity**.
 - If you moved the board or changed the resolution, select **Edit window** and line up the box again.

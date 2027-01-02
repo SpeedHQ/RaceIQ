@@ -2961,7 +2961,7 @@
   "settings_standings_edit_open": "Line up the box with the board in {game}, then select Save in the game.",
   "settings_standings_edit_error": "Could not reach RaceIQ. Try again.",
   "settings_standings_edit_help_forza": "Show the mini leaderboard and set its interval to time. Put the large box over the board, one small box over the lap count, such as 4/13, and one over the tire letter. Drag a corner to resize. Keys: Tab switches box, arrows move, Shift+arrows resize.",
-  "settings_standings_edit_help_evo": "Show the Realtime Leaderboard page. Drag the box over the board, or drag a corner to resize it. Leave the space on the right for penalties. Keys: arrows move, Shift+arrows resize.",
+  "settings_standings_edit_help_evo": "Show the Realtime Leaderboard page in Vicinity mode. Drag the box over the board, or drag a corner to resize it. Leave the space on the right for penalties. Keys: arrows move, Shift+arrows resize.",
   "settings_standings_reset": "Reset",
   "settings_standings_testing": "Testing...",
   "settings_standings_test_empty": "No rows found. Line up the box with the board.",
