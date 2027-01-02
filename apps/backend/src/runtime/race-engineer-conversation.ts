@@ -84,6 +84,7 @@ interface Question {
   fibers: Set<Fiber.Fiber<void>>;
   /** Local ChatGPT access belongs to the request that asked. */
   inContext: <Result>(run: () => Result) => Result;
+  acknowledged: boolean;
   tools: Set<string>;
   sentences: string[];
   firstSentenceMs: number | null;
@@ -168,6 +169,7 @@ export class RaceEngineerConversation {
       open: true,
       fibers: new Set(),
       inContext: AsyncLocalStorage.snapshot(),
+      acknowledged: false,
       tools: new Set(),
       sentences: [],
       firstSentenceMs: null,
@@ -182,8 +184,6 @@ export class RaceEngineerConversation {
     }
     this.deps.record.add("driver-asked", text);
     this.deps.questionAsked();
-    const { checking } = this.lines();
-    this.speak("checking", checking[this.checkingLines++ % checking.length]!);
     this.fork(question, this.delay(ENGINEER_ANSWER_TIMEOUT_MS).pipe(Effect.andThen(Effect.sync(() => { if (this.isOpen(question)) this.fail(question, "timeout"); }))));
     this.fork(question, this.answerQuestion(question));
     return question.id;
@@ -316,14 +316,7 @@ export class RaceEngineerConversation {
       });
       for await (const event of events) {
         if (signal.aborted || !this.isOpen(question)) return null;
-        if (event.type === "tool") {
-          question.tools.add(event.name);
-          // Text before a tool call is chatter, not the answer.
-          this.discardAnswer(question);
-          sentences = new AnswerSentences(language);
-          continue;
-        }
-        this.addSentences(question, sentences.push(event.text));
+        sentences = this.follow(question, event, sentences);
         if (!sentences.limited) continue;
         enough.abort();
         return this.completeAnswer(question, brief);
@@ -337,6 +330,24 @@ export class RaceEngineerConversation {
     } finally {
       signal.removeEventListener("abort", stop);
     }
+  }
+
+  private follow(question: Question, event: EngineerAnswerEvent, sentences: AnswerSentences): AnswerSentences {
+    if (event.type === "sent") this.acknowledge(question);
+    if (event.type === "text") this.addSentences(question, sentences.push(event.text));
+    if (event.type !== "tool") return sentences;
+    question.tools.add(event.name);
+    // Text before a tool call is chatter, not the answer.
+    this.discardAnswer(question);
+    return new AnswerSentences(this.deps.language());
+  }
+
+  /** Spoken once the request is on its way, so it never delays the answer. */
+  private acknowledge(question: Question): void {
+    if (question.acknowledged) return;
+    question.acknowledged = true;
+    const { checking } = this.lines();
+    this.speak("checking", checking[this.checkingLines++ % checking.length]!);
   }
 
   private addSentences(question: Question, sentences: readonly string[]): void {

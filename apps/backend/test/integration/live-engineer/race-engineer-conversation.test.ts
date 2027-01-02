@@ -62,6 +62,11 @@ const say = (...parts: string[]): Script => async function* () {
   for (const text of parts) yield { type: "text", text };
 };
 
+async function* sentFirst(events: AsyncIterable<EngineerAnswerEvent>): AsyncGenerator<EngineerAnswerEvent> {
+  yield { type: "sent" };
+  yield* events;
+}
+
 const open: RaceEngineerConversation[] = [];
 afterEach(() => { for (const conversation of open.splice(0)) { conversation.cancel(); conversation.cancel(); } });
 
@@ -69,6 +74,7 @@ function setup(...scripts: Script[]) {
   const clock = fakeClock();
   const state = {
     connected: true,
+    sends: true,
     sessionKey: "session-1" as string | null,
     modelKey: "openai/fast",
     language: "en" as LiveEngineerCalloutLanguage,
@@ -92,7 +98,7 @@ function setup(...scripts: Script[]) {
     answer: (request) => {
       const script = scripts[Math.min(requests.length, scripts.length - 1)]!;
       requests.push(request);
-      return script(request, clock);
+      return state.sends ? sentFirst(script(request, clock)) : script(request, clock);
     },
     modelKey: () => state.modelKey,
     liveGameId: () => "f1-2025",
@@ -136,6 +142,20 @@ const slow = (ms: number, ...parts: string[]): Script => async function* (_reque
   await clock.wait(ms);
   for (const text of parts) yield { type: "text", text };
 };
+
+test("the acknowledgement waits until the request is sent", async () => {
+  const conversation = setup(say("Two seconds."));
+  const silent = setup(async function* (_request, clock) {
+    await Effect.runPromise(clock.delay(500));
+    yield { type: "text", text: "Two seconds." };
+  });
+  silent.state.sends = false;
+  await conversation.ask();
+  await silent.ask();
+  expect(conversation.synthesized[0]).toBe(checking[0]!);
+  expect(silent.requests).toHaveLength(1);
+  expect(silent.synthesized).toEqual([]);
+});
 
 test("the acknowledgement plays before the model answers, and its wording rotates", async () => {
   const engineer = setup(slow(3_000, "Norris is 1.4 ahead. You are closing."));

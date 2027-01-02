@@ -192,6 +192,17 @@ describe("automatic race plan", () => {
     expect(plan?.raceLength).toMatchObject({ mode: "time", averageLapSeconds: 146 });
   });
 
+  test("a part of a lap does not set the length of a timed race", async () => {
+    const identity = await seedSession(2, 0.005, null);
+    const timedPacket = packet({ timed: true, timeLeftMs: 30 * 60_000 });
+    for (const [lapNumber, lapTime, reason] of [[1, 37.5, "telemetry distance too short"], [2, 146, "track limits"]] as const) {
+      await insertLap(identity.sessionId, lapNumber, lapTime, false, null, 0, null, null, reason, null, null);
+      await runLap(identity, lap(identity, lapNumber, { lapTime, valid: false, packets: [timedPacket] }));
+    }
+    const [plan] = (await autoPlanRows(identity)).filter((row) => row.origin === "auto");
+    expect(plan?.raceLength).toMatchObject({ mode: "time", averageLapSeconds: 146 });
+  });
+
   test("waits for evidence when there is no history for the car and track", async () => {
     const identity = await seedSession(0);
     await runLap(identity, lap(identity, 1));

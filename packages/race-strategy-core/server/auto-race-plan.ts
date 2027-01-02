@@ -20,6 +20,7 @@ import {
 } from "@raceiq/shared/racing/strategy/race-plan";
 import { defaultMinPitStops } from "../contracts/race-rules";
 import type { WetnessBucket } from "@raceiq/shared/racing/strategy/race-time-strategy";
+import { TRACK_LIMITS_REASON } from "@raceiq/shared/racing/lap-classification";
 import { getPaceEvidence } from "./pace-evidence";
 import { enrichPlanSources } from "./plan-sources";
 import { getRacePlanGenerationReport } from "./race-plan-queries";
@@ -78,10 +79,13 @@ interface CompletedRaceLaps {
   shortestLapSeconds: number | null;
 }
 
-async function completedRaceLaps(sessionId: number): Promise<CompletedRaceLaps> {
+async function completedRaceLaps({ id, gameId, carId, trackId }: AutoPlanSession): Promise<CompletedRaceLaps> {
   const result = await client.execute({
-    sql: "SELECT COALESCE(SUM(lap_time), 0) AS total, MIN(CASE WHEN lap_time > 0 THEN lap_time END) AS shortest FROM laps WHERE session_id = ?",
-    args: [sessionId],
+    sql: `SELECT (SELECT COALESCE(SUM(lap_time), 0) FROM laps WHERE session_id = ?) AS total, MIN(seconds) AS shortest FROM (
+      SELECT lap_time AS seconds FROM laps WHERE session_id = ? AND COALESCE(invalid_reason, ?) = ?
+      UNION ALL SELECT lap_seconds FROM lap_conditions WHERE valid = 1 AND game_id = ? AND car_id = ? AND track_id = ?
+    ) WHERE seconds > 0`,
+    args: [id, id, TRACK_LIMITS_REASON, TRACK_LIMITS_REASON, gameId, carId, trackId],
   });
   const total = Number(result.rows[0]?.total ?? 0);
   const shortest = Number(result.rows[0]?.shortest);
@@ -123,8 +127,8 @@ async function evaluateAutoRacePlan(
   if (capacityLiters == null || !Number.isFinite(capacityLiters) || capacityLiters <= 0) return waiting("capacity");
 
   const timed = !lapRace;
-  const completed = timed ? await completedRaceLaps(session.id) : null;
-  // Invalid laps carry no pace evidence; the shortest completed lap overestimates the lap count, so fuel errs high.
+  const completed = timed ? await completedRaceLaps(session) : null;
+  // The shortest whole lap here, also from earlier sessions, overestimates the lap count, so fuel errs high.
   const averageLapSeconds = baseline?.averageLapSeconds ?? completed?.shortestLapSeconds ?? null;
   const blocking = readiness.missing.filter((entry) => entry !== "pace" || (timed && averageLapSeconds == null));
   if (!baseline || blocking.length > 0) return waiting("evidence", readiness.missing);

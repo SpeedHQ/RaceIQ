@@ -15,7 +15,7 @@ export function isPaceLap(classification: LapClassification | null | undefined):
   return classification == null || classification === "pace";
 }
 
-const TRACK_LIMITS_REASON = "track limits";
+export const TRACK_LIMITS_REASON = "track limits";
 
 /** A whole lap that only broke track limits still shows the pace and the handling. */
 export function isWholeLap(lap: { isValid: boolean; invalidReason?: string | null }): boolean {

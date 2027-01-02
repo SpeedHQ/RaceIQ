@@ -26,7 +26,7 @@ export interface EngineerAnswerRequest extends EngineerTurn {
   signal: AbortSignal;
 }
 
-export type EngineerAnswerEvent = { type: "text"; text: string } | { type: "tool"; name: string };
+export type EngineerAnswerEvent = { type: "text"; text: string } | { type: "tool"; name: string } | { type: "sent" };
 
 export interface EngineerAnswerFailure {
   code: Extract<EngineerAskError, "missing-provider" | "provider-failed" | "timeout">;
@@ -64,6 +64,9 @@ export function withoutToolMarkup(): (text: string) => string {
   };
 }
 
+/** The model call starts after the stream opens: 1 ms later, or 75 ms for the first question. */
+const REQUEST_LEAVES_MS = 100;
+
 /** Streams one answer from the selected Race Engineer model. */
 export async function* answerWithModel(request: EngineerAnswerRequest, settings: AppSettings = loadSettings()): AsyncGenerator<EngineerAnswerEvent> {
   const { questionId, text, exchanges, signal, ...turn } = request;
@@ -98,6 +101,10 @@ export async function* answerWithModel(request: EngineerAnswerRequest, settings:
   for await (const chunk of output.fullStream as AsyncIterable<{ type: string; payload?: Record<string, unknown> }>) {
     const { type, payload } = chunk;
     if (type === "error") throw payload?.error;
+    if (type === "start") {
+      await Effect.runPromise(Effect.sleep(REQUEST_LEAVES_MS));
+      yield { type: "sent" };
+    }
     if (type === "text-delta" && typeof payload?.text === "string") {
       const plain = spoken(payload.text);
       if (plain) yield { type: "text", text: plain };

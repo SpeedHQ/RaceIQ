@@ -7,7 +7,7 @@ import { getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { isDrivenPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { raceTimeLeftSeconds, raceTotalLaps } from "@raceiq/shared/racing/live/race-time-left";
 import { cleanLapAverageFromLaps } from "@raceiq/shared/racing/live/clean-lap-average";
 import { optimizeRacePlanResult, pitLossForService, planServiceRates, type OptimizeRacePlanInput, type OptimizeRacePlanResult, type OptimizeRacePlanState } from "../contracts/optimize-race-plan";
@@ -957,11 +957,11 @@ interface LiveTimedFinish { finishLap: number; averageLapSeconds: number }
 
 async function recentCleanLapSeconds(sessionId: number): Promise<number | null> {
   const result = await client.execute({
-    sql: "SELECT lap_seconds, valid, classification FROM lap_conditions WHERE session_id = ? ORDER BY lap_id DESC LIMIT 20",
+    sql: "SELECT c.lap_seconds, c.valid, c.classification, l.invalid_reason FROM lap_conditions c JOIN laps l ON l.id = c.lap_id WHERE c.session_id = ? ORDER BY c.lap_id DESC LIMIT 20",
     args: [sessionId],
   });
   const laps = result.rows
-    .filter((row) => Number(row.valid) === 1 && isPaceLap(row.classification as LapClassification | null) && Number(row.lap_seconds) > 10)
+    .filter((row) => isDrivenPaceLap({ isValid: Number(row.valid) === 1, invalidReason: row.invalid_reason as string | null, classification: row.classification as LapClassification | null }) && Number(row.lap_seconds) > 10)
     .map((row) => Number(row.lap_seconds))
     .reverse();
   return cleanLapAverageFromLaps(laps);

@@ -119,16 +119,14 @@ function watchedPort(packet: TelemetryPacket, results: string[]): EngineerQueryP
 async function spokenAnswer(text: string, brief: EngineerBrief, port: EngineerQueryPort): Promise<{ answer: string; tools: string[]; firstMs: number }> {
   const started = performance.now();
   const tools: string[] = [];
-  let answer = "";
-  let firstMs = 0;
+  const texts: { text: string; atMs: number }[] = [];
   for await (const event of answerWithModel({
     questionId: crypto.randomUUID(), text, brief, sessionLog: await record.read(), port, exchanges: exchanges.slice(-REMEMBERED_EXCHANGES), lastDiscussedCarId, language: "en", signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
   })) {
-    if (event.type === "tool") { tools.push(event.name); answer = ""; continue; }
-    if (!answer) firstMs = performance.now() - started;
-    answer += event.text;
+    if (event.type === "tool") { tools.push(event.name); texts.length = 0; }
+    if (event.type === "text") texts.push({ text: event.text, atMs: performance.now() - started });
   }
-  return { answer: answer.trim(), tools, firstMs };
+  return { answer: texts.map(({ text: part }) => part).join("").trim(), tools, firstMs: texts[0]?.atMs ?? 0 };
 }
 
 function report(answer: string, tools: readonly string[], firstMs: number, results: readonly string[]): void {

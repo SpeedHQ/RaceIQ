@@ -1,6 +1,6 @@
 import type { Row, Transaction } from "@libsql/client";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
-import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { isPaceLap, TRACK_LIMITS_REASON, type LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { readClient } from "@raceiq/db";
 import { loadSettings } from "@raceiq/runtime-config/settings";
@@ -739,6 +739,9 @@ function toFitLap(row: Row): PaceFitLap {
   };
 }
 
+/** A part of a lap has a lap time too, such as 37 s or 650 s, but it is not the pace of a lap. */
+const IS_WHOLE_LAP = `(valid=1 OR NOT EXISTS (SELECT 1 FROM laps WHERE laps.id=lap_conditions.lap_id AND laps.invalid_reason<>'${TRACK_LIMITS_REASON}'))`;
+
 async function loadFitLaps(key: PaceEvidenceKey, reader: Pick<Transaction, "execute"> = readClient): Promise<PaceFitLap[]> {
   const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";
   const args: (string | number | null)[] = [key.gameId, key.carId, key.trackId];
@@ -747,7 +750,7 @@ async function loadFitLaps(key: PaceEvidenceKey, reader: Pick<Transaction, "exec
     sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
       fuel_start, wear_start, recorded_at, damaged, status
       FROM lap_conditions
-      WHERE status='ok' AND game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
+      WHERE status='ok' AND ${IS_WHOLE_LAP} AND game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
     args,
   });
   return result.rows.map(toFitLap);
@@ -867,7 +870,7 @@ export async function getFittedCompoundEvidence(
   const result = await readClient.execute({
     sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
       fuel_start, wear_start, recorded_at, damaged, status
-      FROM lap_conditions WHERE status='ok' AND session_id=?`,
+      FROM lap_conditions WHERE status='ok' AND ${IS_WHOLE_LAP} AND session_id=?`,
     args: [sessionId],
   });
   const laps = result.rows.map(toFitLap);

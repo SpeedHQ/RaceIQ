@@ -59,6 +59,8 @@
 - Race Engineer: laps that were invalid for track limits now count when you ask about balance, pace or lost time, and he says when your fastest lap was invalid.
 - Race Engineer: says lap times correctly in minutes and seconds, and uses the lap numbers you see in the game.
 - Settings: the Race Engineer now says that it needs a fast provider and a model with tool calling, and the other AI features say that they need tool calling.
+- Race strategy: a part of a lap no longer sets the pace, so timed AC Evo races get the right number of laps, stops and time gains.
+- Race Engineer: he says that he is checking only after your question is on its way to the AI.
 - Race Engineer: routine calls wait until he finishes a sentence of his answer, and an answer cut off by an urgent call goes on where it stopped instead of starting again.
 - Race Engineer: gap and risk calls say a driver's name without the initial.
 - Race Engineer: answers to your questions are shorter and only give what you asked for.
