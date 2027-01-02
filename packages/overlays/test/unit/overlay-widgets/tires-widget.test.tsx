@@ -15,7 +15,7 @@ test("the tires widget names and converts every probe and keeps the other readin
   const { container } = render(<TiresWidget data={data} unit="imperial" />);
   expect(screen.getByRole("img", { name: /^FL/ }).getAttribute("aria-label")).toBe("FL outer: 212°F, middle: 194°F, inner: 176°F, core: 190°F");
   expect(screen.getByRole("img", { name: /^FR/ }).getAttribute("aria-label")).toBe("FR inner: 176°F, middle: 194°F, outer: 212°F, core: 190°F");
-  for (const reading of ["190°", "752°", "96%HP", "27.6psi"]) expect(container.textContent).toContain(reading);
+  for (const reading of ["212", "190", "752°", "96%HP", "27.6psi"]) expect(container.textContent).toContain(reading);
 });
 
 test("the tires widget says when the game has no tire data or has not sent it yet", () => {

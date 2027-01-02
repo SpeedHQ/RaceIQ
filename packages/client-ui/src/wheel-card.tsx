@@ -366,13 +366,13 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
 }) {
   const scale = { thresholds, tempFn, tempUnit };
   const isRear = label.startsWith("R");
-  const degrees = { ...scale, tempUnit: "" };
+  const tireTemperature = (value: number | null) => value == null ? "—" : tempFn(value).toFixed(0);
   const temperatures = groupTemperatures(temperatureReadings, carcassBands);
   const { core } = temperatures;
   const rows: TileRow[] = temperatures.rows.filter(({ kind, value }) => kind !== "core" || value == null).map(({ kind, value }) => ({
-    id: kind, label: temperatureLabels[kind]?.() ?? m.analyse_wheels_temp(), value: temperatureText(value, degrees), color: temperatureColor(value, thresholds),
+    id: kind, label: temperatureLabels[kind]?.() ?? m.analyse_wheels_temp(), value: tireTemperature(value), color: temperatureColor(value, thresholds),
   }));
-  if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: temperatureText(brakeTempC, degrees), color: brakeTempColor(brakeTempC, isRear) });
+  if (brakeTempC !== undefined) rows.push({ id: "brake", label: m.wheel_brake_short(), value: `${tempFn(brakeTempC).toFixed(0)}°`, color: brakeTempColor(brakeTempC, isRear) });
   if (healthPct !== undefined) rows.push({ id: "health", value: `${healthPct.toFixed(0)}%`, suffix: m.streaming_health_suffix(), color: "var(--app-text)" });
   if (pressure) rows.push({ id: "pressure", value: pressure.value, suffix: pressure.unit, color: "var(--app-text)" });
 
@@ -388,10 +388,10 @@ export function WheelTile({ label, temperatureReadings, carcassBands, outerSide,
       <g transform={`translate(${tireX} ${TIRE_CENTER_Y}) scale(${TILE_TIRE_SCALE}) translate(0 ${-TIRE_CENTER_Y})`}>
         <Tire cx={0} steerAngle={0} temperatures={temperatures} carcassBands={carcassBands} thresholds={thresholds} state={null} />
       </g>
-      {core != null && <text x={tireX} y={TIRE_CENTER_Y + 6} textAnchor="middle" fontSize={17} fill="var(--app-bg)">{temperatureText(core, degrees)}</text>}
+      {core != null && <text x={tireX} y={TIRE_CENTER_Y + 6} textAnchor="middle" fontSize={19} fill="white" stroke="black" strokeOpacity={0.6} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round">{tireTemperature(core)}</text>}
       {brakeTempC !== undefined && <rect x={outerSide === "left" ? tireX + 38 : tireX - 45} y={TIRE_CENTER_Y - 27} width={7} height={54} rx={1.5} fill={brakeTempColor(brakeTempC, isRear)} />}
       {temperatures.surfaceBands.map(({ kind, value }, index) => (
-        <text key={kind} x={tireX + (index - 1) * 29} y={TILE_TREAD_TEXT_Y} textAnchor="middle" fontSize={15} fill={temperatureColor(value, thresholds)}>{value == null ? "—" : tempFn(value).toFixed(0)}</text>
+        <text key={kind} x={tireX + (index - 1) * 29} y={TILE_TREAD_TEXT_Y} textAnchor="middle" fontSize={15} fill={temperatureColor(value, thresholds)}>{tireTemperature(value)}</text>
       ))}
       {rows.map(({ id, label: caption, value, suffix, color }, index) => (
         <g key={id} transform={`translate(${columnX} ${firstRowY + index * TILE_ROW_STEP})`}>
