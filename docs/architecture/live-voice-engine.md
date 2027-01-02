@@ -124,11 +124,9 @@ See [Opponent Callout Capabilities and Phasing](decisions/opponent-callout-capab
 
 Current production contract:
 
-- **Opponent pace**: F1 25, ACC, and iRacing, implemented and production-supported behind the existing release gates.
-- **Spotter**: ACC and iRacing, implemented and production-supported behind the existing release gates.
-- **F1 25 spotter**: detector implemented from projected competitor geometry; not production-enabled.
-- **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
-- **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
+- **Race Engineer**: on in every game except RaceRoom and Gran Turismo 7. The generated [coverage matrix](../reference/race-engineer-coverage.html) lists the calls of each game.
+- **Spotter**: F1 25, ACC, AC Evo, iRacing and LMU (`SPOTTER_GAMES`).
+- **Screen reading**: FM 2023 gaps and race length, and FM 2023 and AC Evo standings penalties, come from the game screen.
 
 The release gate requires `featureFlags().liveSpotterEngineer` from `@raceiq/shared/platform/runtime/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 

@@ -1,6 +1,7 @@
 import type { LapRejectReason } from "@raceiq/shared/racing/experiments/run";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import type { EngineerAskError } from "@raceiq/shared/racing/live/engineer-questions";
+import type { WheelPosition } from "../race-events/types";
 
 type RiskyLevel = "medium" | "high";
 
@@ -59,6 +60,10 @@ type NamedGapLine = "closingAhead" | "growingAhead" | "closingBehind" | "growing
 export interface GapLine {
   withGap(gap: string): string;
   generic: readonly [string, string];
+}
+interface WornTireLines {
+  one(wheel: string): Variants;
+  many: Variants;
 }
 interface FuelLines {
   generic: readonly [string, string, string];
@@ -120,9 +125,11 @@ export interface CalloutLocale {
   fuel: {
     low: FuelLines;
     critical: FuelLines;
-    save(shortfall?: string): Variants;
+    save: Variants;
+    box(shortfall: string | undefined): Variants;
     toFinish(spare?: string): Variants;
   };
+  tires: { wheels: Readonly<Record<WheelPosition, string>>; cliff: WornTireLines; dead: WornTireLines };
   plan: {
     leads: Readonly<Record<PlanEventKey, readonly [string, string, string]>>;
     summary(stops: number, nextStopLap?: number): string;
@@ -166,6 +173,9 @@ export interface CalloutLocale {
   damage: {
     bodyworkParts: Readonly<Record<BodyworkComponent, string>>;
     grouped: Readonly<Record<1 | 2 | 3, (parts: readonly string[]) => string>>;
+    /** Without advice to stop: only suspension damage and flat or lost wheels need the pits. */
+    groupedCritical(parts: readonly string[]): string;
+    critical(part: string): Variants;
     allOver: Readonly<Record<1 | 2 | 3, string>>;
     parts: Readonly<Record<DamagePart, string>>;
     stage: Readonly<Record<1 | 2 | 3, (part: string) => Variants>>;

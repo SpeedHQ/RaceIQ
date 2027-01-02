@@ -1,10 +1,10 @@
 import { notBuilt, type AreaCallouts } from "../../types";
 
-const noRaceRoomStrategy = notBuilt("no-game-branch", "RaceRoom does not provide the required race-strategy telemetry.");
+const noFuelProjection = notBuilt("no-game-branch", "no fuel projection is built for RaceRoom");
 
 export const raceroomStrategy: AreaCallouts<"raceroom", "strategy"> = {
-  "fuel-warning": noRaceRoomStrategy,
-  "fuel-to-finish": noRaceRoomStrategy,
-  "push-now": noRaceRoomStrategy,
-  "pit-lane": noRaceRoomStrategy,
+  "fuel-warning": noFuelProjection,
+  "fuel-to-finish": noFuelProjection,
+  "push-now": noFuelProjection,
+  "pit-lane": notBuilt("no-game-branch", "the game sends pit road status, but pit lane calls do not use it yet"),
 };

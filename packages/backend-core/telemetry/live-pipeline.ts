@@ -1128,7 +1128,8 @@ export class LiveTelemetryPipeline {
     return this._isEngineerEnabled(gameId) && (this._engineerWanted?.(gameId) ?? true);
   }
 
-  private _detectRaceEvents(gameId: GameId, projection: LiveProjection, gapTrend: LiveContext["derived"]["gapTrend"] | null, radar: ReturnType<ProximityRadar["feed"]> | null): void {
+  private _detectRaceEvents(packet: TelemetryPacket, projection: LiveProjection, gapTrend: LiveContext["derived"]["gapTrend"] | null, radar: ReturnType<ProximityRadar["feed"]> | null): void {
+    const gameId = packet.gameId as GameId;
     const active = this._isEngineerActive(gameId);
     const resumed = active && !this._engineerRunning && this._engineerWanted !== undefined;
     this._engineerRunning = active;
@@ -1140,7 +1141,8 @@ export class LiveTelemetryPipeline {
       }
       const flagMode = getFlagCalloutMode(gameId);
       this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
-      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter, this._screenStandings?.penalties);
+      this._raceEventDetector.setTireThresholds(this.tireThresholdsFor(packet));
+      const batch = this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radar?.radar, radar?.spotter, this._screenStandings?.penalties, packet.screenTotalLaps);
       this._raceHistory.onEvents(batch);
       if (batch.timelineEpoch !== this._raceTimelineEpoch) {
         this._raceTimelineEpoch = batch.timelineEpoch;
@@ -1695,7 +1697,7 @@ export class LiveTelemetryPipeline {
     if (this.takePreviewed(frameTimeMs)) projection.frame = undefined;
     const { sectors, pit, liveIssues, inputMarkers } = contextInput;
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
-    this._detectRaceEvents(packet.gameId as GameId, projection, gapTrend, radarResult);
+    this._detectRaceEvents(packet, projection, gapTrend, radarResult);
     if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null, maxFrequencyHz);
   }
 

@@ -8,5 +8,5 @@ export const lmuStrategy: AreaCallouts<"lmu", "strategy"> = {
   }),
   "fuel-to-finish": notBuilt("no-game-branch", "no timed-finish fuel projection for this game"),
   "push-now": notBuilt("no-game-branch", "no timed-finish fuel projection for this game"),
-  "pit-lane": notBuilt("no-game-branch", "no pit-status mapping is projected for this game"),
+  "pit-lane": notBuilt("no-game-branch", "the game sends pit road status, but pit lane calls do not use it yet"),
 };

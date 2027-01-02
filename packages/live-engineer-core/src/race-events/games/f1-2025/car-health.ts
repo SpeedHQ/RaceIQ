@@ -1,4 +1,5 @@
 import { damageReportedFromZones, tyreTemperatureFromCore, waterTemperatureWithPitGate } from "../../detectors/car-health";
+import { tyreWornUntilLastCountedLap } from "../../detectors/tyre-wear";
 import { noData, notBuilt, supported, type AreaCallouts } from "../../types";
 
 const damage = damageReportedFromZones("f1-2025", [
@@ -22,6 +23,7 @@ export const f12025CarHealth: AreaCallouts<"f1-2025", "car-health"> = {
   "tyre-temperature": supported(tyreTemperatureFromCore, {
     "tyres-normal": notBuilt("no-game-branch", "core-temperature tyres never announce the normal band"),
   }),
+  "tyre-worn": supported(tyreWornUntilLastCountedLap),
   "water-temperature": noData(waterTemperatureWithPitGate),
   "damage-reported": supported(damage),
 };

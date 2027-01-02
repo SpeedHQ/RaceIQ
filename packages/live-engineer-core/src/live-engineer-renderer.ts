@@ -3,6 +3,7 @@ import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/c
 import { LAP_TIME_LEAD_SEGMENT, type OpponentPaceRenderParametersV1, type OpponentPaceTextKeyV1, type LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import type { RaceEventV1 } from "./race-events/contracts";
+import { WHEEL_POSITIONS } from "./race-events/types";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { CALLOUT_LOCALES } from "./callout-locales";
 import { RISKY_DRIVER_REASONS } from "@raceiq/shared/telemetry/live/gap-trend";
@@ -21,7 +22,9 @@ export type LiveEngineerEventPhraseId =
   | `position-changed.${"unknown" | "current" | "gained-one" | "gained-many" | "lost"}`
   | `final-lap.${WithOrGeneric<"counted">}`
   | `fuel-${"low" | "critical"}.${WithOrGeneric<"with-laps">}`
-  | `fuel-save-required.${WithOrGeneric<"shortfall">}`
+  | "fuel-save-required"
+  | `fuel-box-required.${WithOrGeneric<"shortfall">}`
+  | `tyres-${"cliff" | "dead"}.${"one" | "many"}`
   | `fuel-to-finish.${WithOrGeneric<"spare">}`
   | `race-finished.${WithOrGeneric<"with-position">}`
   | RaceTimePhraseId
@@ -419,11 +422,17 @@ function hazardStoppedVariants(payload: EventPayload, locale: CalloutLocale): Ev
   return hazardCaution("stopped", payload, locale);
 }
 const hazardSlowVariants: EventVariants = (payload, locale) => hazardCaution("slow", payload, locale);
-function fuelSaveVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
+function fuelBoxVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   const reserve = finiteNumber(payload.reserveLaps);
   const shortfall = reserve !== undefined && reserve < 0 ? lapsPhrase(-reserve, locale, Math.ceil) : null;
-  return speech(shortfall ? "fuel-save-required.shortfall" : "fuel-save-required.generic", locale.fuel.save(shortfall ?? undefined));
+  return speech(shortfall ? "fuel-box-required.shortfall" : "fuel-box-required.generic", locale.fuel.box(shortfall ?? undefined));
 }
+const wornTyreVariants = (level: "cliff" | "dead"): EventVariants => ({ wheels }, { tires }) => {
+  const worn = Array.isArray(wheels) ? WHEEL_POSITIONS.filter((wheel) => wheels.includes(wheel)) : [];
+  return worn.length === 1
+    ? speech(`tyres-${level}.one`, tires[level].one(tires.wheels[worn[0]!]))
+    : speech(`tyres-${level}.many`, tires[level].many);
+};
 function fuelToFinishVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   const reserve = finiteNumber(payload.reserveLaps);
   const spare = reserve !== undefined && reserve >= 1 ? lapsPhrase(reserve, locale) : null;
@@ -495,7 +504,10 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "incident-limit-near": incidentLimitVariants,
   "standings-penalty": standingsPenaltyVariants,
   "pace-lineup": paceLineupVariants,
-  "fuel-save-required": fuelSaveVariants,
+  "fuel-save-required": (_payload, locale) => speech("fuel-save-required", locale.fuel.save),
+  "fuel-box-required": fuelBoxVariants,
+  "tyres-cliff": wornTyreVariants("cliff"),
+  "tyres-dead": wornTyreVariants("dead"),
   "fuel-to-finish": fuelToFinishVariants,
 };
 const MECHANICAL_FLAG_CALLOUT = { flag: "mechanical", segment: "mechanical-flag" } as const;
@@ -534,9 +546,14 @@ const damagePartName = (component: string, locale: CalloutLocale): string | unde
   if (!signal) return undefined;
   return "part" in signal && signal.part ? locale.damage.parts[signal.part as DamagePart] : locale.damage.bodyworkParts[component as BodyworkComponent];
 };
-const groupedDamageText = (components: readonly string[], level: 1 | 2 | 3, locale: CalloutLocale): string => {
-  if (components.length > MAX_LISTED_DAMAGE_PARTS) return locale.damage.allOver[level];
-  return locale.damage.grouped[level](components.map((component) => damagePartName(component, locale)).filter((name) => name !== undefined));
+const damagePartNames = (components: readonly string[], locale: CalloutLocale): string[] =>
+  components.map((component) => damagePartName(component, locale)).filter((name) => name !== undefined);
+const groupedDamageText = (components: readonly string[], stopFor: readonly string[], level: 1 | 2 | 3, locale: CalloutLocale): string => {
+  const { allOver, grouped, groupedCritical } = locale.damage;
+  const listable = components.length <= MAX_LISTED_DAMAGE_PARTS;
+  if (stopFor.length > 0) return grouped[3](damagePartNames(listable ? components : stopFor.slice(0, MAX_LISTED_DAMAGE_PARTS), locale));
+  if (!listable) return allOver[level];
+  return (level === 3 ? groupedCritical : grouped[level])(damagePartNames(components, locale));
 };
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
 interface RaceEngineerRenderOptions { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean }
@@ -562,19 +579,29 @@ const renderEventLine: RaceEngineerEventRenderer = (event, locale, options) => {
 };
 
 const isDamageLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
+/** The other stage 3 lines call the part gone or destroyed, which heavy damage is not. */
+const heavyStopLines = (lines: Variants): Variants => lines.filter((_, index) => index < 2 || index === lines.length - 1);
+const partDamageVariants = (part: DamagePart, level: 1 | 2 | 3, { damage }: CalloutLocale): Variants => {
+  const name = damage.parts[part];
+  if (part.endsWith(" suspension") && level > 1) {
+    const stopLines = damage.stage[3](name);
+    return level === 3 ? stopLines : heavyStopLines(stopLines);
+  }
+  return level === 3 ? damage.critical(name) : damage.stage[level](name);
+};
 const damageVariants = (signal: (typeof damageCallouts)[number], level: 1 | 2 | 3, locale: CalloutLocale): Variants | undefined => {
-  if ("part" in signal && signal.part) return locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]);
+  if ("part" in signal && signal.part) return partDamageVariants(signal.part as DamagePart, level, locale);
   return level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
 };
 const renderDamageReport: RaceEngineerEventRenderer = ({ payload }, locale, options) => {
-  const { component, level, others } = payload;
+  const { component, level, others, stopFor } = payload;
   if (typeof component !== "string" || !isDamageLevel(level)) return null;
   const signal = damageCalloutsByComponent.get(component);
   if (!signal) return null;
   const segmentIds = [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`];
   const voiceMode = options.voiceMode ?? "automatic";
   if (Array.isArray(others) && others.length > 0) {
-    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others.map(String)], level, locale), segmentIds, voiceMode };
+    return { textKey: "live_engineer_damage_group", phraseId: `damage-group.${level}`, text: groupedDamageText([component, ...others.map(String)], Array.isArray(stopFor) ? stopFor.map(String) : [], level, locale), segmentIds, voiceMode };
   }
   const variants = damageVariants(signal, level, locale);
   if (!variants?.length) return null;

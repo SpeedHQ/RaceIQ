@@ -11,12 +11,12 @@ const timing = {
 
 export const fm2023Opponents: AreaCallouts<"fm-2023", "opponents"> = {
   "gap-trend": supported(gapTrendHandler({ requires: ["race.race-position"], readiness: [] }, timing)),
-  "battle-ahead": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
-  "lap-pace-neighbour": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
-  incident: notBuilt("no-game-branch", "no gap-trend source feeds this game"),
-  hazard: notBuilt("no-game-branch", "no gap-trend source feeds this game"),
-  "heavy-traffic-ahead": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
-  "risky-driver-near": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
+  "battle-ahead": notBuilt("no-game-branch", "does not use the gaps read from the game screen yet"),
+  "lap-pace-neighbour": notBuilt("no-game-branch", "does not use the gaps read from the game screen yet"),
+  incident: notBuilt("no-game-branch", "Forza sends no opponent positions"),
+  hazard: notBuilt("no-game-branch", "Forza sends no opponent positions"),
+  "heavy-traffic-ahead": notBuilt("no-game-branch", "Forza sends no opponent positions"),
+  "risky-driver-near": notBuilt("no-game-branch", "Forza sends no opponent positions"),
   "opponent-lap-completed": noData(opponentLaps),
   "multiclass-traffic": noData(multiclassTraffic),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),

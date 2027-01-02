@@ -25,7 +25,7 @@ const trafficOpen = (frame: OkFrame<"session.session-state" | "race.on-pit-road"
   !context.spectating && !context.caution && frame.ok("session.session-state") === IRACING_RACING_STATE &&
   frame.ok("race.on-pit-road") === false && frame.ok("race.is-race-on") === true;
 
-const NO_POSITIONS = notBuilt("detector-not-implemented", "gap trends are never fed: iracing publishes no opponent positions");
+const NO_POSITIONS = notBuilt("detector-not-implemented", "iRacing publishes no opponent positions on track");
 
 export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),

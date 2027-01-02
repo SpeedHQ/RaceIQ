@@ -4,6 +4,8 @@ import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
 import { GAME_CALLOUTS } from "@raceiq/live-engineer-core/race-events/games";
 import { buildMatrix, type CalloutMatrix, type MatrixCell, type MatrixEvent, type TelemetryCatalogView } from "@raceiq/live-engineer-core/race-events/matrix";
+import { SOURCE_IDS } from "@raceiq/live-engineer-core/race-events/sources";
+import { defaultFeatureFlags, isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { CALLOUTS, type CalloutEventId, type RaceEventKey } from "@raceiq/live-engineer-core/race-events/types";
 import { ROOT_DIR } from "../root";
 
@@ -121,6 +123,17 @@ function unexercisedEvents(matrix: CalloutMatrix, exercised: ReadonlySet<string>
     .map((event) => event.id);
 }
 
+const gameList = (games: readonly GameId[]): string => games.map((game) => `\`${game}\``).join(", ");
+
+function renderAvailability(): string[] {
+  const disabled = KNOWN_GAME_IDS.filter((game) => !isLiveEngineerEnabled(defaultFeatureFlags(true), game));
+  const readsScreen = (source: "gap-trend" | "screen-standings") => KNOWN_GAME_IDS.filter((game) => SOURCE_IDS[source][game]?.length === 0);
+  return [
+    `Race Engineer is off in the app for ${gameList(disabled)}. Their columns show what the detectors can do, not what a driver hears.`,
+    `Calls that use the gap trend work only while screen reading is on in ${gameList(readsScreen("gap-trend"))}. Penalty calls from the standings need it in ${gameList(readsScreen("screen-standings"))}, and so does fuel to finish in \`fm-2023\`, which sends no race length.`,
+  ].map((text) => `<p>${inline(text)}</p>`);
+}
+
 function renderCoverageDoc(matrix: CalloutMatrix, unexercised: readonly string[]): string {
   const player = matrix.events.filter((event) => event.group !== "opponents");
   const opponents = matrix.events.filter((event) => event.group === "opponents");
@@ -131,6 +144,7 @@ function renderCoverageDoc(matrix: CalloutMatrix, unexercised: readonly string[]
     "<h1>Race Engineer coverage</h1>",
     `<p>${inline("Generated from the race event detectors in `packages/live-engineer-core/src/race-events/` (`GAME_CALLOUTS`), the Race Engineer policy in `packages/live-engineer-core/src/race-engineer/policy/` and the telemetry catalog. Every cell's text comes from those sources. It is not derived from `RACE_ENGINEER_COVERAGE`, which tracks semantic availability by game.")}</p>`,
     `<p>${inline("Legend: ✅ supported · 🟡 partial, with the variants that are not supported · 🔇 supported but not spoken · ❌ no data, with the missing telemetry ids · ⛔ not built, with the reason · ➖ does not apply to this game.")}</p>`,
+    ...renderAvailability(),
     ...renderSection("Player events", player),
     ...renderSection("Opponent events", opponents),
     "<h2>Events no replay recording exercises</h2>",

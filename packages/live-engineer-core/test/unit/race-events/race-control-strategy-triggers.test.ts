@@ -50,7 +50,7 @@ const accRace = {
 const evoRace = {
   "session.session-type": "race", "session.session-state": undefined, "race.is-race-on": true,
   "race.is-timed-race": true, "timing.session-time-left-ms": 600_000, "timing.last-lap": 100,
-  "timing.total-laps": 20, "timing.lap-number": 18, "fuel.laps-remaining": 10,
+  "timing.total-laps": 20, "timing.lap-number": 18, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10,
 };
 
  describe("Race Engineer ACC race-control and strategy triggers", () => {
@@ -241,11 +241,11 @@ describe("Source-backed strategy boundaries", () => {
     strategy.consume();
     const deficit = { "fuel.remaining-volume": 30 };
     expect(strategy.consume({ ...deficit, "race.pit-status": "pit_lane" })).toEqual([]);
-    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-save-required" }]);
+    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-box-required" }]);
     expect(strategy.consume({ ...deficit, "race.flag-status": "yellow" })).toEqual([]);
     expect(strategy.consume()).toEqual([]);
     expect(strategy.consume({ ...deficit, "session.session-state": 6 })).toEqual([]);
-    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-save-required" }]);
+    expect(strategy.consume(deficit)).toMatchObject([{ eventKey: "fuel-box-required" }]);
     expect(strategy.consume({ ...deficit, "session.session-type": "practice" })).toEqual([]);
     expect(strategy.consume()).toEqual([]);
   });
@@ -284,7 +284,7 @@ describe("Source-backed strategy boundaries", () => {
   });
 
   test("Evo lap race uses whole current lap without borrowing timed race clock", () => {
-    const push = detector(triggerPushNow, "ac-evo", { ...evoRace, "race.is-timed-race": false, "fuel.laps-remaining": 3 });
+    const push = detector(triggerPushNow, "ac-evo", { ...evoRace, "race.is-timed-race": false, "fuel.remaining-volume": 30 });
     expect(push.consume()).toEqual([]);
     expect(push.consume({ "timing.lap-number": 19 })).toMatchObject([{ eventKey: "push-now", payload: { basis: "laps", estimatedRaceLapsRemaining: 2, reserveLaps: 1 } }]);
     expect(push.consume({ "timing.lap-number": 19 })).toEqual([]);

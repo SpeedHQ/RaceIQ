@@ -224,11 +224,11 @@ describe("fuel-warning handler: pit-this-lap and pit-pit-pit (fm-2023)", () => {
 });
 
 const accRace: Values = { "session.session-type": "race", "session.session-state": 5, "race.is-race-on": true, "timing.session-time-remain": 600, "timing.last-lap": 100, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
-const evoTimedRace: Values = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": true, "timing.session-time-left-ms": 600_000, "timing.last-lap": 100, "fuel.laps-remaining": 10 };
-const evoLapRace: Values = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": false, "timing.total-laps": 20, "timing.lap-number": 18, "fuel.laps-remaining": 10 };
+const evoTimedRace: Values = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": true, "timing.session-time-left-ms": 600_000, "timing.last-lap": 100, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
+const evoLapRace: Values = { "session.session-type": "race", "race.is-race-on": true, "race.is-timed-race": false, "timing.total-laps": 20, "timing.lap-number": 18, "fuel.remaining-volume": 100, "fuel.fuel-per-lap": 10 };
 const ACC_EVIDENCE = ["timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"];
-const EVO_TIMED_EVIDENCE = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.laps-remaining"];
-const EVO_LAP_EVIDENCE = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.laps-remaining"];
+const EVO_TIMED_EVIDENCE = ["race.is-timed-race", "timing.session-time-left-ms", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap"];
+const EVO_LAP_EVIDENCE = ["race.is-timed-race", "timing.total-laps", "timing.lap-number", "fuel.remaining-volume", "fuel.fuel-per-lap"];
 const iracingTimedRace: Values = {
   "session.session-type": "race", "session.session-state": 4, "session.session-flags": 0x4, "race.is-race-on": true, "race.on-pit-road": false,
   "timing.session-time-remain": 640, "timing.total-laps": 32_767, "timing.lap-number": 5, "timing.lap-fraction": 0.5, "timing.last-lap": 100,
@@ -243,14 +243,13 @@ const IRACING_VOLUME_EVIDENCE = ["fuel.remaining-volume", "fuel.fuel-per-lap"];
 const IRACING_TIMED_EVIDENCE = [...ACC_EVIDENCE, "timing.lap-fraction"];
 const IRACING_LAP_EVIDENCE = ["timing.total-laps", "timing.lap-number", "timing.lap-fraction", ...IRACING_VOLUME_EVIDENCE];
 const IRACING_WHITE_EVIDENCE = ["session.session-flags", "timing.lap-fraction", ...IRACING_VOLUME_EVIDENCE];
-const VOLUME_RACES: readonly string[] = ["acc", "iracing-timed", "iracing-lap"];
-const fuelLapsInput = (race: "acc" | "evo-timed" | "evo-lap" | "iracing-timed" | "iracing-lap", laps: number): Values => VOLUME_RACES.includes(race) ? { "fuel.remaining-volume": Math.round(laps * 10) } : { "fuel.laps-remaining": laps };
+const fuelLapsInput = (laps: number): Values => ({ "fuel.remaining-volume": Math.round(laps * 10) });
 const SCENARIOS = {
-  acc: { game: "acc" as GameId, base: accRace, evidence: ACC_EVIDENCE, basis: "timed", remaining: 7 },
-  "evo-timed": { game: "ac-evo" as GameId, base: evoTimedRace, evidence: EVO_TIMED_EVIDENCE, basis: "timed", remaining: 7 },
-  "evo-lap": { game: "ac-evo" as GameId, base: evoLapRace, evidence: EVO_LAP_EVIDENCE, basis: "laps", remaining: 3 },
-  "iracing-timed": { game: "iracing" as GameId, base: iracingTimedRace, evidence: IRACING_TIMED_EVIDENCE, basis: "timed", remaining: 7.5 },
-  "iracing-lap": { game: "iracing" as GameId, base: iracingLapRace, evidence: IRACING_LAP_EVIDENCE, basis: "laps", remaining: 2.5 },
+  acc: { game: "acc" as GameId, base: accRace, evidence: ACC_EVIDENCE, basis: "timed", remaining: 7, excess: 1 },
+  "evo-timed": { game: "ac-evo" as GameId, base: evoTimedRace, evidence: EVO_TIMED_EVIDENCE, basis: "timed", remaining: 7, excess: 1 },
+  "evo-lap": { game: "ac-evo" as GameId, base: evoLapRace, evidence: EVO_LAP_EVIDENCE, basis: "laps", remaining: 3, excess: 0 },
+  "iracing-timed": { game: "iracing" as GameId, base: iracingTimedRace, evidence: IRACING_TIMED_EVIDENCE, basis: "timed", remaining: 7.5, excess: 1 },
+  "iracing-lap": { game: "iracing" as GameId, base: iracingLapRace, evidence: IRACING_LAP_EVIDENCE, basis: "laps", remaining: 2.5, excess: 0 },
 } as const;
 
 const withBase = (base: Values, ...changes: Values[]) => [base, ...changes].map((values) => ({ values: { ...base, ...values } }));
@@ -261,12 +260,22 @@ describe("fuel-to-finish handlers", () => {
   for (const [name, s] of Object.entries(SCENARIOS) as [keyof typeof SCENARIOS, (typeof SCENARIOS)[keyof typeof SCENARIOS]][]) {
     const payload = (fuelLaps: number) => ({ basis: s.basis, estimatedRaceLapsRemaining: s.remaining, fuelLapsRemaining: fuelLaps, reserveLaps: fuelLaps - s.remaining });
     const save = (fuelLaps: number): EmittedDraft => ({ variant: "fuel-save-required", payload: payload(fuelLaps), evidenceSemanticIds: s.evidence });
+    const box = (fuelLaps: number): EmittedDraft => ({ variant: "fuel-box-required", payload: payload(fuelLaps), evidenceSemanticIds: s.evidence });
     const finish = (fuelLaps: number): EmittedDraft => ({ variant: "fuel-to-finish", payload: payload(fuelLaps), evidenceSemanticIds: s.evidence });
-    const input = (laps: number) => fuelLapsInput(name, laps);
+    const input = (laps: number) => fuelLapsInput(laps);
+    const sure = s.remaining - s.excess;
     const run = (...laps: number[]) => finishSteps("fuel-to-finish", s.game, { ...s.base, ...input(10) }, ...laps.map(input));
     test(`${s.game} ${name} fuel-save-required fires once when fuel laps fall short of the finish, silent at exactly 0 reserve`, () => {
-      expect(run(s.remaining - 1, s.remaining - 1.5)).toEqual([[save(s.remaining - 1)], []]);
+      expect(run(s.remaining - 0.5, s.remaining - 1)).toEqual([[save(s.remaining - 0.5)], []]);
       expect(run(s.remaining)).toEqual([[]]);
+    });
+    test(`${s.game} ${name} fuel-box-required fires at once more than a lap short, and when a shortfall grows past a lap`, () => {
+      expect(run(sure - 2, sure - 2.1)).toEqual([[box(sure - 2)], []]);
+      expect(run(s.remaining - 0.5, sure - 1.5)).toEqual([[save(s.remaining - 0.5)], [box(sure - 1.5)]]);
+    });
+    test(`${s.game} ${name} does not flap between save and box around one lap short`, () => {
+      expect(run(sure - 1.1, sure - 0.9, sure - 1.1, sure - 0.4, sure - 1.1))
+        .toEqual([[box(sure - 1.1)], [], [], [save(sure - 0.4)], []]);
     });
     test(`${s.game} ${name} fuel-to-finish fires at 0.5 reserve laps after a shortfall, not at 0.4, once`, () => {
       expect(run(s.remaining - 1, s.remaining + 0.4, s.remaining, s.remaining + 0.5, s.remaining + 3))
@@ -277,16 +286,53 @@ describe("fuel-to-finish handlers", () => {
       expect(drive(s.game, "fuel-to-finish", withBase({ ...s.base, ...input(s.remaining - 1) }, input(s.remaining - 1), input(10)))).toEqual([[save(s.remaining - 1)], [], [finish(10)]]);
     });
   }
+  test("ac-evo lap race takes off the part of the lap already driven, so the end of a lap never looks a lap short", () => {
+    const at = (fraction: number, fuelLaps: number): Values => ({ "timing.lap-fraction": fraction, "fuel.remaining-volume": Math.round(fuelLaps * 100) / 10 });
+    expect(finishSteps("fuel-to-finish", "ac-evo", { ...evoLapRace, ...at(0.1, 3.1) }, at(0.5, 2.7), at(0.97, 2.23), at(0.99, 2.2))).toEqual([[], [], []]);
+  });
+  const forza = (...steps: { lap: number; fuel?: number; total?: number; driving?: boolean; pitLane?: "near" | "clear" }[]) =>
+    drive("fm-2023", "fuel-to-finish", steps.map(({ lap, fuel, total, driving = true, pitLane }) => ({
+      values: { "race.is-race-on": driving, "timing.lap-number": lap, "fuel.laps-remaining": fuel },
+      context: { screenTotalLaps: total, pitLane },
+    })));
+  const forzaDraft = (variant: string, remaining: number, fuelLaps: number): EmittedDraft => ({
+    variant, payload: { basis: "laps", estimatedRaceLapsRemaining: remaining, fuelLapsRemaining: fuelLaps, reserveLaps: fuelLaps - remaining },
+    evidenceSemanticIds: ["timing.lap-number", "fuel.laps-remaining"],
+  });
+  test("fm-2023 compares fuel with the race length from the screen at each line", () => {
+    expect(forza({ lap: 4, total: 20 }, { lap: 5, fuel: 12, total: 20 }, { lap: 5, fuel: 11.2, total: 20 })).toEqual([[], [forzaDraft("fuel-box-required", 15, 12)], []]);
+    expect(forza({ lap: 4, total: 20 }, { lap: 5, fuel: 14.2, total: 20 }, { lap: 5, fuel: 13.3, total: 20 }, { lap: 6, fuel: 25, total: 20 }))
+      .toEqual([[], [forzaDraft("fuel-save-required", 15, 14.2)], [], [forzaDraft("fuel-to-finish", 14, 25)]]);
+  });
+  test("fm-2023 stays silent without a race length, mid-lap and out of the race", () => {
+    expect(forza({ lap: 4 }, { lap: 5, fuel: 2 }, { lap: 5, fuel: 1.5 }).flat()).toEqual([]);
+    expect(forza({ lap: 5, fuel: 2, total: 20 }, { lap: 5, fuel: 1.5, total: 20 }).flat()).toEqual([]);
+    expect(forza({ lap: 4, total: 20 }, { lap: 5, fuel: 2, total: 20, driving: false }).flat()).toEqual([]);
+  });
+  test("fm-2023 stays silent when the car crosses the line in the pit lane before it refuels", () => {
+    expect(forza({ lap: 16, total: 20 }, { lap: 17, fuel: 1.4, total: 20, pitLane: "near" }, { lap: 17, fuel: 1.3, total: 20, pitLane: "clear" }).flat()).toEqual([]);
+  });
+  test("ac-evo waits for the fuel use of a clean lap", () => {
+    expect(finishSteps("fuel-to-finish", "ac-evo", { ...evoTimedRace, "fuel.fuel-per-lap": undefined }, { "fuel.remaining-volume": 20 }).flat()).toEqual([]);
+  });
+  test("ac-evo asks to save fuel while a slightly slower pace could still end the race a lap earlier", () => {
+    const race = { ...evoTimedRace, "timing.lap-number": 3, "timing.lap-fraction": 0.3, "timing.session-time-left-ms": 3_444_000, "timing.last-lap": 118, "fuel.remaining-volume": 400 };
+    expect(finishSteps("fuel-to-finish", "ac-evo", race, { "fuel.remaining-volume": 282 }).flat().map(({ variant }) => variant)).toEqual(["fuel-save-required"]);
+    expect(finishSteps("fuel-to-finish", "ac-evo", race, { "fuel.remaining-volume": 200 }).flat().map(({ variant }) => variant)).toEqual(["fuel-box-required"]);
+  });
+  test("fm-2023 calls a known shortfall as soon as the race length is read", () => {
+    expect(forza({ lap: 4 }, { lap: 5, fuel: 12 }, { lap: 5, fuel: 11.5, total: 20 })).toEqual([[], [], [forzaDraft("fuel-box-required", 15, 12)]]);
+  });
   test("ac-evo counts whole laps to the flag at the typical pace and warns again below three laps of fuel", () => {
     const at = (lap: number, fraction: number, secondsLeft: number, fuelLaps: number, lastLap: number): Values =>
-      ({ "timing.lap-number": lap, "timing.lap-fraction": fraction, "timing.session-time-left-ms": secondsLeft * 1000, "fuel.laps-remaining": fuelLaps, "timing.last-lap": lastLap });
+      ({ "timing.lap-number": lap, "timing.lap-fraction": fraction, "timing.session-time-left-ms": secondsLeft * 1000, "fuel.remaining-volume": Math.round(fuelLaps * 100) / 10, "timing.last-lap": lastLap });
     const out = drive("ac-evo", "fuel-to-finish", withBase({ ...evoTimedRace, ...at(2, 0.25, 1029, 7.1, 169) },
       at(3, 0.01, 931, 6.17, 139), at(3, 0.25, 897, 5.9, 139), at(4, 0.25, 755, 5, 142), at(6, 0.25, 473, 3.1, 141), at(6, 0.5, 438, 2.8, 141)));
     expect(out.map((drafts) => drafts.map(({ variant, payload }) => [variant, (payload as { reserveLaps: number }).reserveLaps.toFixed(2)])))
       .toEqual([[], [], [["fuel-save-required", "-0.85"]], [], [], [["fuel-save-required", "-0.70"]]]);
   });
   test("ac-evo timed projection adds one lap because the race ends at the next line crossing", () => {
-    expect(finishSteps("fuel-to-finish", "ac-evo", evoTimedRace, { "timing.session-time-left-ms": 250_000, "timing.last-lap": 100, "fuel.laps-remaining": 3 })).toEqual([[
+    expect(finishSteps("fuel-to-finish", "ac-evo", evoTimedRace, { "timing.session-time-left-ms": 250_000, "timing.last-lap": 100, "fuel.remaining-volume": 30 })).toEqual([[
       { variant: "fuel-save-required", payload: { basis: "timed", estimatedRaceLapsRemaining: 3.5, fuelLapsRemaining: 3, reserveLaps: -0.5 }, evidenceSemanticIds: EVO_TIMED_EVIDENCE },
     ]]);
   });
@@ -298,7 +344,7 @@ describe("fuel-to-finish handlers", () => {
   });
 
   const shortAfterBaseline = (game: GameId, base: Values, changes: Values) =>
-    drive(game, "fuel-to-finish", withBase(base, game === "acc" || game === "iracing" ? { ...changes, "fuel.remaining-volume": 60 } : { "fuel.laps-remaining": 1, ...changes }))[1];
+    drive(game, "fuel-to-finish", withBase(base, game === "acc" || game === "iracing" ? { ...changes, "fuel.remaining-volume": 60 } : { "fuel.remaining-volume": 10, ...changes }))[1];
   const gated: [string, GameId, Values, Values][] = [
     ["acc practice session", "acc", accRace, { "session.session-type": "practice" }],
     ["acc race-on false", "acc", accRace, { "race.is-race-on": false }],
@@ -341,7 +387,7 @@ describe("fuel-to-finish handlers", () => {
     ["ac-evo lap race with lap past total", "ac-evo", evoLapRace, { "timing.lap-number": 21 }],
     ["ac-evo lap race with fractional total", "ac-evo", evoLapRace, { "timing.total-laps": 20.5 }],
     ["ac-evo timed race with last lap of 0", "ac-evo", evoTimedRace, { "timing.last-lap": 0 }],
-    ["ac-evo negative fuel laps", "ac-evo", evoTimedRace, { "fuel.laps-remaining": -1 }],
+    ["ac-evo negative fuel laps", "ac-evo", evoTimedRace, { "fuel.remaining-volume": -10 }],
     ["iracing unlimited session time", "iracing", iracingTimedRace, { "timing.lap-number": 6, "timing.session-time-remain": 604_800 }],
     ["iracing fuel-per-lap of 0", "iracing", iracingTimedRace, { "fuel.fuel-per-lap": 0 }],
     ["iracing at the line, where lap number and fraction can disagree", "iracing", iracingTimedRace, { "timing.lap-fraction": 0.995 }],
@@ -372,19 +418,19 @@ describe("push-now handlers", () => {
       expect(run({ ...s.base, ...timeInput(name, 150) }, {}, timeInput(name, 140))).toEqual([[], []]);
     });
     test(`${s.game} ${name} push-now needs 0.5 reserve laps, fires at 0.5 and not below`, () => {
-      expect(run({ ...s.base, ...timeInput(name, 201) }, fuelLapsInput(name, 3.4), { ...timeInput(name, 200), ...fuelLapsInput(name, 3.4) })).toEqual([[], []]);
-      expect(run({ ...s.base, ...timeInput(name, 201) }, fuelLapsInput(name, 3.5), { ...timeInput(name, 200), ...fuelLapsInput(name, 3.5) })).toEqual([[], [draftFor(3, 3.5)]]);
+      expect(run({ ...s.base, ...timeInput(name, 201) }, fuelLapsInput(3.4), { ...timeInput(name, 200), ...fuelLapsInput(3.4) })).toEqual([[], []]);
+      expect(run({ ...s.base, ...timeInput(name, 201) }, fuelLapsInput(3.5), { ...timeInput(name, 200), ...fuelLapsInput(3.5) })).toEqual([[], [draftFor(3, 3.5)]]);
     });
     test(`${s.game} ${name} push-now re-arms after the window closes, and a shortfall inside the window does not re-announce`, () => {
       expect(run(s.base, timeInput(name, 201), timeInput(name, 200), timeInput(name, 250), timeInput(name, 200)))
         .toEqual([[], [draftFor(3, 10)], [], [draftFor(3, 10)]]);
-      expect(run(s.base, timeInput(name, 201), timeInput(name, 200), { ...timeInput(name, 190), ...fuelLapsInput(name, 2) }, { ...timeInput(name, 180), ...fuelLapsInput(name, 10) }))
+      expect(run(s.base, timeInput(name, 201), timeInput(name, 200), { ...timeInput(name, 190), ...fuelLapsInput(2) }, { ...timeInput(name, 180), ...fuelLapsInput(10) }))
         .toEqual([[], [draftFor(3, 10)], [], []]);
     });
   }
   test("ac-evo lap race push-now fires when 2 race laps remain with fuel to spare, silent at 3 laps remaining", () => {
     const s = SCENARIOS["evo-lap"];
-    const out = finishSteps("push-now", "ac-evo", { ...s.base, "fuel.laps-remaining": 3 }, { "timing.lap-number": 17 }, { "timing.lap-number": 18 }, { "timing.lap-number": 19 }, { "timing.lap-number": 19 }, { "timing.lap-number": 20 });
+    const out = finishSteps("push-now", "ac-evo", { ...s.base, "fuel.remaining-volume": 30 }, { "timing.lap-number": 17 }, { "timing.lap-number": 18 }, { "timing.lap-number": 19 }, { "timing.lap-number": 19 }, { "timing.lap-number": 20 });
     expect(out).toEqual([[], [], [
       { variant: "push-now", payload: { reason: "fuel-backed-finish", basis: "laps", estimatedRaceLapsRemaining: 2, fuelLapsRemaining: 3, reserveLaps: 1 }, evidenceSemanticIds: EVO_LAP_EVIDENCE },
     ], [], []]);
@@ -446,7 +492,7 @@ describe("pit-lane handler", () => {
 
 describe("cell status", () => {
   const expected: Record<GameId, Record<string, string>> = {
-    "fm-2023": { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "no-data" },
+    "fm-2023": { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "not-built", "pit-lane": "no-data" },
     "f1-2025": { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "supported" },
     acc: { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
     "ac-evo": { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
@@ -502,7 +548,7 @@ describe("scenario coverage per cell", () => {
 describe("voice engine", () => {
   test("every emitted variant produces a callout message exactly when its spoken flag is set", () => {
     expect([...firstDraftByVariant.keys()].sort()).toEqual([
-      "fuel-critical", "fuel-low", "fuel-save-required", "fuel-to-finish", "pit-entry", "pit-exit", "pit-pit-pit", "pit-this-lap", "push-now",
+      "fuel-box-required", "fuel-critical", "fuel-low", "fuel-save-required", "fuel-to-finish", "pit-entry", "pit-exit", "pit-pit-pit", "pit-this-lap", "push-now",
     ]);
     for (const [variant, { event, draft }] of firstDraftByVariant) {
       const emitted: unknown[] = [];

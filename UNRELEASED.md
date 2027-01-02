@@ -45,7 +45,8 @@
 - Race Engineer: in Forza Motorsport and Assetto Corsa EVO on Windows, turn on **Read the game screen (OCR)** from **OCR** on the Live page or in Settings > Games to ask about the gaps, names, penalties and retirements of the cars around you, in Forza Motorsport how many pit stops they have made, and in Assetto Corsa EVO which of them are in the pits. In Forza Motorsport it also reads which tires you have fitted, how many laps the race has and how long practice still runs, so RaceIQ can show the laps or time left and the fuel you need to finish, and your recordings keep the race length, your tires and your own penalties: **Sessions** shows the penalty added on each lap, in the timeline and in the lap list, and your tires also show in replays.
 - Race Engineer: in Forza Motorsport, with **Read the game screen (OCR)** on, he now tells you when the gap to the car ahead or behind shrinks or grows.
 - Race Engineer: with **Read the game screen (OCR)** on, gap and risk calls say the name of the driver ahead or behind, and in Assetto Corsa EVO you can choose the car number instead with **Say drivers by**.
-- Race Engineer: tells you early in the race when your fuel will not last to the finish, also when you start short, and again while you still have about three laps of fuel left.
+- Race Engineer: tells you early in the race when your fuel will not last to the finish, and again while you still have about three laps of fuel left. Up to one lap short, he asks you to save fuel; further short, he calls you to the pits. In Forza Motorsport this needs **Read the game screen (OCR)**.
+- Race Engineer: calls you to the pits for a tire only when its measured wear reaches your cliff or dead limit, in F1 25, Assetto Corsa EVO, Le Mans Ultimate, Automobilista 2 and Forza Motorsport. For damage he calls you in only for suspension damage, a puncture or a lost wheel.
 - Race Engineer: no longer warns about the risk of a car that is pulling away ahead, and a white flag call says only "White flag".
 - Race Engineer: in **Wake word** mode you hear a short chime when he hears the word, and you can press your talk key instead of saying it.
 - Overlays: the brake point countdown beeps are louder and easier to hear over the engine.
@@ -139,6 +140,7 @@
 - Track maps, car images, birds-eye pictures, and car and track data now live in [raceiq-game-packs](https://github.com/SpeedHQ/raceiq-game-packs). Development, tests and builds download the pinned files (`bun run assets:pull`), installers contain only the data, and Docker images keep all of them.
 - The live telemetry and recording path of every game runs on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679). Lap analysis and 3D scene decoding share one pool of up to four workers (`bun run bench:worker-pool`).
 - `bun run race-engineer:replay` drives a recorded Assetto Corsa EVO session again, asks the live engineer questions, and lists the callouts and strategy events of each lap.
+- The Race Engineer coverage matrix also names the games where the engineer is off and the calls that need screen reading, and its reasons match what each game sends.
 - Builds without the race planner no longer make automatic race plans, and no longer suggest pit laps from them.
 - The backend mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - Compressing, sorting and moving recordings saves the database to disk before deleting the original, so a power cut cannot leave a session without its recording.

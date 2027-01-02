@@ -177,8 +177,22 @@ export const en: CalloutLocale = {
   fuel: {
     low: { generic: ["Fuel is low.", "Fuel is getting low.", "Fuel is low, watch it."], withLaps: (laps) => [`Fuel is low, ${laps} left.`, `Fuel is getting low, ${laps} left.`] },
     critical: { generic: ["Fuel is critical.", "Fuel critical.", "Fuel is critical."], withLaps: (laps) => [`Fuel is critical, ${laps} left.`, `Fuel critical, ${laps} left.`] },
-    save: (shortfall) => present(shortfall ? `At this consumption you're ${shortfall} short on fuel. Save fuel or pit.` : undefined, "At this consumption, you'll need more fuel to finish.", "You need to save fuel to make the finish."),
+    save: ["Save fuel or we won't finish the race.", "You need to save fuel to make the finish.", "We're a little short on fuel. Lift and coast."],
+    box: (shortfall) => shortfall
+      ? [`We're ${shortfall} short on fuel. Box this lap.`, `Fuel won't last, we're ${shortfall} short. Box to refuel.`]
+      : ["Fuel won't last to the finish. Box this lap.", "We don't have the fuel to finish. Box to refuel."],
     toFinish: (spare) => present(spare ? `You have enough fuel to finish, ${spare} spare.` : undefined, "You now have enough fuel to finish at this consumption.", "Fuel is good to the finish."),
+  },
+  tires: {
+    wheels: { frontLeft: "front left", frontRight: "front right", rearLeft: "rear left", rearRight: "rear right" },
+    cliff: {
+      one: (wheel) => [`The ${wheel} tire is at the cliff. Box this lap.`, `The ${wheel} tire is worn out. Box for tires.`],
+      many: ["Your tires are at the cliff. Box this lap.", "The tires are worn out. Box for tires."],
+    },
+    dead: {
+      one: (wheel) => [`The ${wheel} tire is dead. Box now.`, `The ${wheel} tire is finished. Box, box.`],
+      many: ["The tires are dead. Box now.", "Your tires are finished. Box, box."],
+    },
   },
   plan: {
     leads: {
@@ -321,7 +335,9 @@ export const en: CalloutLocale = {
       2: (parts) => `Heavy damage: ${joinWords(parts, "and")}.`,
       3: (parts) => `Critical damage: ${joinWords(parts, "and")}. Box for repairs.`,
     },
-    allOver: { 1: "Light damage all over the car. Keep going.", 2: "Heavy damage all over the car.", 3: "Critical damage all over the car. Box for repairs." },
+    allOver: { 1: "Light damage all over the car. Keep going.", 2: "Heavy damage all over the car.", 3: "Critical damage all over the car." },
+    groupedCritical: (parts) => `Critical damage: ${joinWords(parts, "and")}.`,
+    critical: fillPart(["The {part} is badly damaged.", "The {part} is in a bad way, take it easy.", "Big damage to the {part}. Bring the car home."]),
     parts: damageParts,
     stage: {
       1: fillPart([
@@ -353,11 +369,11 @@ export const en: CalloutLocale = {
         "The {part} is in a bad way. We need to box.",
         "Big damage to the {part}. Box this lap if you can.",
         "The {part} is wrecked. Box, box.",
-        "Serious damage to the {part}. We have to repair it.",
-        "The {part} is gone. Bring it in for repairs.",
+        "Serious damage to the {part}. Box, we have to repair it.",
+        "The {part} is gone. Box for repairs, bring it in.",
         "Critical damage on the {part}. Box when safe.",
         "The {part} is destroyed. Box this lap.",
-        "Severe damage to the {part}. We need to fix it now.",
+        "Severe damage to the {part}. Box now, we need to fix it.",
         "The {part} won't last like that. Box for repairs.",
       ]),
     },

@@ -6,7 +6,7 @@ import { notBuilt, supported, type AreaCallouts } from "../../types";
 
 export const acEvoSession: AreaCallouts<"ac-evo", "session"> = {
   "position-changed": supported(positionOverallWhileRacing),
-  "race-start": supported(pitExitFormation, { "green-flag": notBuilt("no-game-branch", "AC Evo has no session phase; only the grid teleport is detected") }),
+  "race-start": supported(pitExitFormation, { "green-flag": notBuilt("no-game-branch", "only the grid teleport is detected; the session phase is not used yet") }),
   "final-lap": supported(lastLapFlagRaised),
   "lap-count": notBuilt("no-game-branch", "AC Evo has no lap-completed callout"),
   "lap-time": supported(lapTimeCountingInvalidRaceLaps),

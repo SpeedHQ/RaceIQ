@@ -162,8 +162,22 @@ export const pt: CalloutLocale = {
   fuel: {
     low: { generic: ["O combustível está baixo.", "O combustível está a baixar.", "Combustível baixo, atenção."], withLaps: (laps) => [`Combustível baixo, dá para ${laps}.`, `O combustível está a baixar, dá para ${laps}.`] },
     critical: { generic: ["O combustível está crítico.", "Combustível crítico.", "O combustível está crítico."], withLaps: (laps) => [`Combustível crítico, dá para ${laps}.`, `O combustível está crítico, dá para ${laps}.`] },
-    save: (shortfall) => present(shortfall ? `A este consumo faltam-te ${shortfall} de combustível. Poupa combustível ou vai às boxes.` : undefined, "A este consumo vais precisar de mais combustível para acabar.", "Tens de poupar combustível para chegar ao fim."),
+    save: ["Poupa combustível ou não acabamos a corrida.", "Precisas de poupar combustível para chegar ao fim.", "Estamos um pouco curtos de combustível. Alivia e deixa rolar."],
+    box: (shortfall) => shortfall
+      ? [`Falta-nos combustível para ${shortfall}. Box nesta volta.`, `O combustível não chega, falta-nos para ${shortfall}. Box para reabastecer.`]
+      : ["O combustível não chega até ao fim. Box nesta volta.", "Não temos combustível para acabar. Box para reabastecer."],
     toFinish: (spare) => present(spare ? `Tens combustível suficiente para acabar, com ${spare} de margem.` : undefined, "Já tens combustível suficiente para acabar a este consumo.", "O combustível chega até ao fim."),
+  },
+  tires: {
+    wheels: { frontLeft: "dianteiro esquerdo", frontRight: "dianteiro direito", rearLeft: "traseiro esquerdo", rearRight: "traseiro direito" },
+    cliff: {
+      one: (wheel) => [`O pneu ${wheel} está no limite. Box nesta volta.`, `O pneu ${wheel} está gasto. Box para pneus.`],
+      many: ["Os teus pneus estão no limite. Box nesta volta.", "Os pneus estão gastos. Box para pneus."],
+    },
+    dead: {
+      one: (wheel) => [`O pneu ${wheel} está morto. Box agora.`, `O pneu ${wheel} está acabado. Box, box.`],
+      many: ["Os pneus estão mortos. Box agora.", "Os teus pneus estão acabados. Box, box."],
+    },
   },
   plan: {
     leads: {
@@ -309,7 +323,9 @@ export const pt: CalloutLocale = {
       2: (parts) => `Danos graves: ${joinWords(parts, "e")}.`,
       3: (parts) => `Danos críticos: ${joinWords(parts, "e")}. Vem à box para reparar.`,
     },
-    allOver: { 1: "Danos ligeiros no carro todo. Continua.", 2: "Danos graves no carro todo.", 3: "Danos críticos no carro todo. Vem à box para reparar." },
+    allOver: { 1: "Danos ligeiros no carro todo. Continua.", 2: "Danos graves no carro todo.", 3: "Danos críticos no carro todo." },
+    groupedCritical: (parts) => `Danos críticos: ${joinWords(parts, "e")}.`,
+    critical: fillPart(["Danos graves: {part}.", "Isto está mau: {part}. Vai com calma.", "Grande dano: {part}. Traz o carro para casa."]),
     parts: {
       "left side of the front wing": "a parte esquerda da asa dianteira",
       "right side of the front wing": "a parte direita da asa dianteira",
@@ -354,15 +370,15 @@ export const pt: CalloutLocale = {
       "engine-stalled": ["Deixaste o motor ir abaixo.", "Motor parado, tenta voltar a ligá-lo."],
       "oil-temperature-warning": ["A temperatura do óleo está alta, vigia-a.", "O óleo está a aquecer."],
       "required-repairs": ["Tens reparações obrigatórias para cumprir.", "Reparações obrigatórias pendentes."],
-      "optional-repairs": ["Há reparações opcionais se entrarmos nas boxes.", "Podemos fazer reparações numa paragem."],
-      "front-left-tyre-flat": ["O pneu dianteiro esquerdo está furado.", "Furo dianteiro esquerdo."],
-      "front-left-wheel-detached": ["A roda dianteira esquerda soltou-se.", "Roda dianteira esquerda perdida."],
-      "front-right-tyre-flat": ["O pneu dianteiro direito está furado.", "Furo dianteiro direito."],
-      "front-right-wheel-detached": ["A roda dianteira direita soltou-se.", "Roda dianteira direita perdida."],
-      "rear-left-tyre-flat": ["O pneu traseiro esquerdo está furado.", "Furo traseiro esquerdo."],
-      "rear-left-wheel-detached": ["A roda traseira esquerda soltou-se.", "Roda traseira esquerda perdida."],
-      "rear-right-tyre-flat": ["O pneu traseiro direito está furado.", "Furo traseiro direito."],
-      "rear-right-wheel-detached": ["A roda traseira direita soltou-se.", "Roda traseira direita perdida."],
+      "optional-repairs": ["Temos danos, mas não há reparações obrigatórias.", "O carro está danificado, mas as reparações são opcionais."],
+      "front-left-tyre-flat": ["O pneu dianteiro esquerdo está furado. Box nesta volta.", "Furo dianteiro esquerdo. Box nesta volta."],
+      "front-left-wheel-detached": ["A roda dianteira esquerda soltou-se. Box nesta volta.", "Roda dianteira esquerda perdida. Box nesta volta."],
+      "front-right-tyre-flat": ["O pneu dianteiro direito está furado. Box nesta volta.", "Furo dianteiro direito. Box nesta volta."],
+      "front-right-wheel-detached": ["A roda dianteira direita soltou-se. Box nesta volta.", "Roda dianteira direita perdida. Box nesta volta."],
+      "rear-left-tyre-flat": ["O pneu traseiro esquerdo está furado. Box nesta volta.", "Furo traseiro esquerdo. Box nesta volta."],
+      "rear-left-wheel-detached": ["A roda traseira esquerda soltou-se. Box nesta volta.", "Roda traseira esquerda perdida. Box nesta volta."],
+      "rear-right-tyre-flat": ["O pneu traseiro direito está furado. Box nesta volta.", "Furo traseiro direito. Box nesta volta."],
+      "rear-right-wheel-detached": ["A roda traseira direita soltou-se. Box nesta volta.", "Roda traseira direita perdida. Box nesta volta."],
     },
   },
   experiment: {

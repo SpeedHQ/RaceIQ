@@ -10,7 +10,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "does not use the gaps read from the game screen yet"
         },
         "f1-2025": {
           "status": "supported",
@@ -137,7 +137,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -281,7 +281,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -346,7 +346,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -417,7 +417,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -655,20 +655,39 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
     {
       "id": "fuel-to-finish",
-      "description": "Says whether you have enough fuel to finish or how much you must save.",
+      "description": "Tells you to save fuel when you are up to one lap short, to box when you are more than one lap short, and when you again have enough to finish.",
       "family": "Strategy",
       "group": "strategy",
       "games": {
         "fm-2023": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no timed-finish fuel projection for this game"
+          "status": "supported",
+          "source": "frame",
+          "method": "fuel laps remaining at the line against the race length read from the game screen",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "fuel.laps-remaining",
+            "race.is-race-on"
+          ],
+          "variants": {
+            "fuel-save-required": {
+              "status": "supported"
+            },
+            "fuel-box-required": {
+              "status": "supported"
+            },
+            "fuel-to-finish": {
+              "status": "supported"
+            }
+          }
         },
         "f1-2025": {
           "status": "not-built",
@@ -698,6 +717,9 @@
             "fuel-save-required": {
               "status": "supported"
             },
+            "fuel-box-required": {
+              "status": "supported"
+            },
             "fuel-to-finish": {
               "status": "supported"
             }
@@ -706,9 +728,10 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "native fuel laps remaining against timed or lap race finish",
+          "method": "fuel volume ÷ fuel per lap against timed or lap race finish",
           "requires": [
-            "fuel.laps-remaining",
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
             "race.is-race-on",
             "race.is-timed-race",
             "session.session-type",
@@ -726,6 +749,9 @@
           ],
           "variants": {
             "fuel-save-required": {
+              "status": "supported"
+            },
+            "fuel-box-required": {
               "status": "supported"
             },
             "fuel-to-finish": {
@@ -763,6 +789,9 @@
             "fuel-save-required": {
               "status": "supported"
             },
+            "fuel-box-required": {
+              "status": "supported"
+            },
             "fuel-to-finish": {
               "status": "supported"
             }
@@ -786,7 +815,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "RaceRoom does not provide the required race-strategy telemetry."
+          "why": "no fuel projection is built for RaceRoom"
         }
       }
     },
@@ -985,7 +1014,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "RaceRoom does not provide the required race-strategy telemetry."
+          "why": "no fuel projection is built for RaceRoom"
         }
       }
     },
@@ -1336,7 +1365,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -1349,7 +1378,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "Forza sends no opponent positions"
         },
         "f1-2025": {
           "status": "not-built",
@@ -1389,7 +1418,7 @@
         "iracing": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "gap trends are never fed: iracing publishes no opponent positions"
+          "why": "iRacing publishes no opponent positions on track"
         },
         "lmu": {
           "status": "supported",
@@ -1429,7 +1458,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -1442,7 +1471,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "Forza sends no opponent positions"
         },
         "f1-2025": {
           "status": "supported",
@@ -1520,7 +1549,7 @@
         "iracing": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "gap trends are never fed: iracing publishes no opponent positions"
+          "why": "iRacing publishes no opponent positions on track"
         },
         "lmu": {
           "status": "supported",
@@ -1557,7 +1586,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -1570,7 +1599,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "Forza sends no opponent positions"
         },
         "f1-2025": {
           "status": "not-built",
@@ -1611,7 +1640,7 @@
         "iracing": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "gap trends are never fed: iracing publishes no opponent positions"
+          "why": "iRacing publishes no opponent positions on track"
         },
         "lmu": {
           "status": "partial",
@@ -1654,7 +1683,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -1720,7 +1749,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -1786,7 +1815,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "does not use the gaps read from the game screen yet"
         },
         "f1-2025": {
           "status": "supported",
@@ -1916,7 +1945,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -2214,7 +2243,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -2316,7 +2345,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -2385,7 +2414,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -2596,7 +2625,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -2690,12 +2719,12 @@
         "lmu": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no pit-status mapping is projected for this game"
+          "why": "the game sends pit road status, but pit lane calls do not use it yet"
         },
         "ams2": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no pit-status mapping is projected for this game"
+          "why": "the game sends pit road status, but pit lane calls do not use it yet"
         },
         "gt7": {
           "status": "not-built",
@@ -2705,7 +2734,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "RaceRoom does not provide the required race-strategy telemetry."
+          "why": "the game sends pit road status, but pit lane calls do not use it yet"
         }
       }
     },
@@ -3092,7 +3121,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -3140,9 +3169,10 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "native fuel laps remaining final push window",
+          "method": "fuel volume ÷ fuel per lap final push window",
           "requires": [
-            "fuel.laps-remaining",
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
             "race.is-race-on",
             "race.is-timed-race",
             "session.session-type",
@@ -3212,7 +3242,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "RaceRoom does not provide the required race-strategy telemetry."
+          "why": "no fuel projection is built for RaceRoom"
         }
       }
     },
@@ -3419,7 +3449,7 @@
             "green-flag": {
               "status": "not-built",
               "reasonCode": "no-game-branch",
-              "why": "AC Evo has no session phase; only the grid teleport is detected"
+              "why": "only the grid teleport is detected; the session phase is not used yet"
             }
           }
         },
@@ -3672,7 +3702,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -3685,7 +3715,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "no gap-trend source feeds this game"
+          "why": "Forza sends no opponent positions"
         },
         "f1-2025": {
           "status": "not-built",
@@ -3725,7 +3755,7 @@
         "iracing": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "gap trends are never fed: iracing publishes no opponent positions"
+          "why": "iRacing publishes no opponent positions on track"
         },
         "lmu": {
           "status": "supported",
@@ -3765,7 +3795,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -3901,7 +3931,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -3992,7 +4022,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     },
@@ -4183,7 +4213,169 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
+        }
+      }
+    },
+    {
+      "id": "tyre-worn",
+      "description": "Tells you to box in a race when a tyre's measured wear reaches your cliff or dead limit, once per set. Forza Motorsport cannot tell practice from a race, so it also calls there.",
+      "family": "TyreMonitor",
+      "group": "car-health",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel while driving, until the last lap of the race length read from the game screen",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.is-race-on",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel until the last counted lap of a race",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "session.session-type",
+            "timing.total-laps",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ACC does not report tire wear"
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel until the last lap by race clock, last-lap flag or lap count",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.is-race-on",
+            "race.is-timed-race",
+            "race.race-position",
+            "session.session-type",
+            "timing.is-last-lap",
+            "timing.last-lap",
+            "timing.session-time-left-ms",
+            "timing.total-laps",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iRacing only measures tire wear in the pits, never on track"
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel until the own finish status is finished",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.finish-status",
+            "race.is-race-on",
+            "session.session-type",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel until the own finish status is finished",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.finish-status",
+            "race.is-race-on",
+            "session.session-type",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        },
+        "raceroom": {
+          "status": "supported",
+          "source": "frame",
+          "method": "measured wear per wheel while a race is running",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.is-race-on",
+            "session.session-type",
+            "tires.tire-wear"
+          ],
+          "variants": {
+            "tyres-cliff": {
+              "status": "supported"
+            },
+            "tyres-dead": {
+              "status": "supported"
+            }
+          }
         }
       }
     },
@@ -4284,7 +4476,7 @@
         "raceroom": {
           "status": "not-built",
           "reasonCode": "detector-not-implemented",
-          "why": "RaceRoom does not provide the telemetry required for this callout."
+          "why": "not built for RaceRoom yet"
         }
       }
     }

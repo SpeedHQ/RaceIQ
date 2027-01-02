@@ -226,7 +226,7 @@ const finalLapByCountStep = (frame: Reader, state: EdgeState<LapCounts | undefin
   return current;
 };
 
-const RACE_SESSION_TYPES: ReadonlySet<unknown> = new Set(["race", "race-2", "race-3"]);
+export const RACE_SESSION_TYPES: ReadonlySet<unknown> = new Set(["race", "race-2", "race-3", "race-4"]);
 
 export const finalLapByCountInF1Race = defineHandler({
   event: "final-lap", method: "lap number reaches the total lap count in an F1 race or sprint",
@@ -442,12 +442,14 @@ const clockEndsThisLap = (frame: Reader, remainingMs: number | undefined): boole
   return remainingMs / 1000 < lastLap * share;
 };
 
-interface EvoFinalLapState extends EdgeState<EvoLapState | undefined> {
+export interface EvoFinalLapState extends EdgeState<EvoLapState | undefined> {
   clock: TimedRaceClock;
   lap?: number;
   announcedLap?: number;
   leaderFinished: boolean;
 }
+
+export const createEvoFinalLapState = (): EvoFinalLapState => ({ ...edgeState<EvoLapState>(), clock: createTimedRaceClock(), leaderFinished: false });
 
 /** True when this lap directly follows the previous one. */
 const followLap = (state: EvoFinalLapState, lap: number | undefined): boolean => {
@@ -457,7 +459,7 @@ const followLap = (state: EvoFinalLapState, lap: number | undefined): boolean =>
   return started;
 };
 
-const lapStartedOnClock = (frame: Reader, state: EvoFinalLapState, lap: number | undefined): boolean => {
+export const lapStartedOnClock = (frame: Reader, state: EvoFinalLapState, lap: number | undefined): boolean => {
   const remainingMs = stepTimedRaceClock(state.clock, frame);
   const started = followLap(state, lap);
   const lastLapWithTimeUp = state.clock.expired && !state.leaderFinished;
@@ -482,7 +484,7 @@ export const lastLapFlagRaised = defineHandler({
   requires: ["race.pit-status", "session.session-type", "timing.is-last-lap"], readiness: [],
   optional: ["timing.lap-number", "timing.total-laps", "timing.session-time-left-ms", "race.is-timed-race", "timing.last-lap", "race.race-position"],
   emits: ["final-lap"],
-  createState: (): EvoFinalLapState => ({ ...edgeState<EvoLapState>(), clock: createTimedRaceClock(), leaderFinished: false }),
+  createState: createEvoFinalLapState,
   run({ frame }, state, emit) {
     const step = evoLapStep(frame, state, true);
     const lap = frame.ok<number>("timing.lap-number");

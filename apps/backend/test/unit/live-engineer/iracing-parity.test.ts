@@ -362,7 +362,7 @@ describe("C1 timed races", () => {
 
       const fuel = run.lines.filter(({ key }) => key === "fuel-save-required" || key === "fuel-to-finish");
       expect(fuel.map(({ key }) => key)).toEqual(["fuel-save-required", "fuel-to-finish"]);
-      expect(fuel[0]!.text).toContain("short on fuel.");
+      expect(fuel[0]!.text).toMatch(/save fuel|short on fuel/i);
       expect(fuel[1]!.text).toContain("enough fuel to finish");
       for (const { at, payload } of fuel) {
         expect(payload.basis).toBe("timed");

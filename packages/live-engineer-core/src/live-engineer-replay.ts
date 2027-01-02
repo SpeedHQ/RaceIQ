@@ -1,4 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
+import { tryGetGame } from "@raceiq/shared/games/registry";
+import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import { liveEngineerPaceRequiredSemanticIds, liveEngineerRequiredSemanticIds, liveEngineerSpotterSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
@@ -284,19 +286,23 @@ class ReplayEventSource {
   private readonly detector = new RaceEventDetector({ allowUnsupportedGame: true });
   private readonly radar = new ProximityRadar();
   private readonly gapTrends = new GapTrendTracker();
-  constructor(trackCorridor: LiveEngineerSessionReplayInput["trackCorridor"]) {
+  constructor(gameId: GameId, trackCorridor: LiveEngineerSessionReplayInput["trackCorridor"]) {
+    if (tryGetGame(gameId)) {
+      const thresholds = getTireThresholds({}, gameId, "default");
+      this.detector.setTireThresholds([thresholds, thresholds, thresholds, thresholds]);
+    }
     this.gapTrends.setTrackCorridor(trackCorridor ?? null);
     this.detector.setTrackCorridor(trackCorridor ?? null);
   }
 
   detect(semanticFrame: LiveResolvedSemanticFrame, projectedRadar: LiveResolvedSemanticFrame | undefined, packet: TelemetryPacket, distanceToPitEntryM: number | undefined): RaceEventBatchV1 {
     const penalties = recordedPenalty(packet);
-    if (!projectedRadar) return this.detector.detect(semanticFrame, distanceToPitEntryM, null, null, null, penalties);
+    if (!projectedRadar) return this.detector.detect(semanticFrame, distanceToPitEntryM, null, null, null, penalties, packet.screenTotalLaps);
     const radarFrame = { ...projectedRadar, sequence: semanticFrame.sequence };
     const timeMs = semanticFrameTimeMs(radarFrame);
     const gapTrend = this.gapTrends.feed(radarFrame, timeMs);
     const { radar, spotter } = this.radar.feed(radarFrame, timeMs, undefined, isProximityMuted(packet));
-    return this.detector.detect(semanticFrame, distanceToPitEntryM, gapTrend, radar, spotter, penalties);
+    return this.detector.detect(semanticFrame, distanceToPitEntryM, gapTrend, radar, spotter, penalties, packet.screenTotalLaps);
   }
 }
 
@@ -326,7 +332,7 @@ class SessionReplayRun {
     const engineerSemanticIds = [...new Set([...liveEngineerRequiredSemanticIds(gameId), ...RACE_ENGINEER_CALLOUT_SEMANTIC_IDS, ...REPLAY_VALUE_IDS])];
     this.projector = new LiveTelemetryProjector({ engineerSemanticIds, allowUnsupportedGame: true, engineerEnabled: true });
     this.engine = createReplayVoiceEngine(this.log, input.policyFactory);
-    this.events = new ReplayEventSource(input.trackCorridor);
+    this.events = new ReplayEventSource(gameId, input.trackCorridor);
     this.systems = replaySystemSpecs(input.sourceProfile).map((spec) => buildReplaySystem(gameId, spec, this.observers));
     this.clock = new ReplayClock(sourceClockCaptured);
     this.compactTimeline = input.compactTimeline ?? input.scenario === "f1-opponent-lap-pace";

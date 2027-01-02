@@ -92,13 +92,17 @@ const crashGroup = (signals: readonly DamageSignal[], zones: DamageZones, pick: 
   return settling && now - zones[pick.component]!.since! < settleMs * 2 ? undefined : settled;
 };
 
-const spokenEvent = (batch: RaceEventBatchV1, group: readonly DamageSignal[], zones: DamageZones): RaceEventV1 => ({
+const HEAVY_DAMAGE = 2;
+const suspensionStops = (group: readonly DamageSignal[], zones: DamageZones): string[] =>
+  group.filter(({ component }) => component.endsWith("-suspension") && zones[component]!.reported >= HEAVY_DAMAGE).map(({ component }) => component);
+
+const spokenEvent = (batch: RaceEventBatchV1, group: readonly DamageSignal[], zones: DamageZones, stopFor: readonly string[]): RaceEventV1 => ({
   eventKey: "damage-reported",
   payload: {
     component: group[0]!.component,
     level: Math.max(...group.map((signal) => zones[signal.component]!.reported)),
     value: zones[group[0]!.component]!.value,
-    ...(group.length > 1 ? { others: group.slice(1).map((signal) => signal.component) } : {}),
+    ...(group.length > 1 ? { others: group.slice(1).map((signal) => signal.component), stopFor } : {}),
   },
   evidenceSemanticIds: [...new Set(group.map((signal) => signal.semanticId as RaceEventV1["evidenceSemanticIds"][number]))],
   family: "DamageReporting",
@@ -138,7 +142,11 @@ export const damageFilter: CalloutFilter<DamageState> = {
       zone.reportedValue = zone.value;
       resetPending(zone);
     }
-    const emission: FilterEmission = { event: spokenEvent(batch, group, zones), priority: pick.signal.critical ? "high" : "normal" };
+    const stopFor = suspensionStops(group, zones);
+    const emission: FilterEmission = {
+      event: spokenEvent(batch, group, zones, stopFor),
+      priority: pick.signal.critical || stopFor.length > 0 ? "high" : "normal",
+    };
     return [emission];
   },
 };

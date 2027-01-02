@@ -126,13 +126,15 @@
     },
     "Strategy": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "single",
+        "ids": [
+          "timing.lap-number"
+        ]
       }
     },
     "RaceTime": {
@@ -1143,7 +1145,8 @@
           "timing.last-lap",
           "timing.total-laps",
           "timing.lap-number",
-          "fuel.laps-remaining",
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap",
           "race.pit-status",
           "race.flag-status"
         ]
@@ -1227,7 +1230,8 @@
           "timing.last-lap",
           "timing.total-laps",
           "timing.lap-number",
-          "fuel.laps-remaining",
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap",
           "race.pit-status",
           "race.flag-status"
         ]
@@ -2749,13 +2753,15 @@
     },
     "TyreMonitor": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "single",
+        "ids": [
+          "timing.lap-number"
+        ]
       }
     },
     "EngineMonitor": {
