@@ -1,8 +1,9 @@
+import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { previewLMUDuckDB, readLMUDuckDBFrames, type LMUDuckDBPreview } from "./import-duckdb";
 
 export type DuckDBWorkerRequest =
-  | { type: "preview"; path: string }
-  | { type: "frames"; path: string }
+  | { type: "preview"; path: string; frequencyHz: RecordingFrequencyHz }
+  | { type: "frames"; path: string; frequencyHz: RecordingFrequencyHz }
   | { type: "next" };
 
 export type DuckDBWorkerMessage =
@@ -36,10 +37,10 @@ async function sendNextBatch(): Promise<void> {
 async function handle(request: DuckDBWorkerRequest): Promise<void> {
   switch (request.type) {
     case "preview":
-      scope.postMessage({ type: "preview", preview: await previewLMUDuckDB(request.path) });
+      scope.postMessage({ type: "preview", preview: await previewLMUDuckDB(request.path, request.frequencyHz) });
       return;
     case "frames":
-      frames = readLMUDuckDBFrames(request.path);
+      frames = readLMUDuckDBFrames(request.path, request.frequencyHz);
       await sendNextBatch();
       return;
     case "next":

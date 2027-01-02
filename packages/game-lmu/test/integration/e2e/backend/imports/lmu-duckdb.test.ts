@@ -3,6 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
+import { db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
+import { eq } from "drizzle-orm";
+import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { transferRoutes } from "@raceiq/backend/test-support/transfer-routes";
 import { readLMUDuckDBFrames } from "@raceiq/game-lmu/import-duckdb";
@@ -121,7 +125,7 @@ test("accepts WAL-backed recordings when matching sidecar is uploaded", async ()
 async function readPackets(path: string): Promise<TelemetryPacket[]> {
   lmuParser.createParserState();
   const packets: TelemetryPacket[] = [];
-  for await (const frame of readLMUDuckDBFrames(path)) {
+  for await (const frame of readLMUDuckDBFrames(path, 50)) {
     const packet = lmuParser.tryParse(frame, null);
     if (packet) packets.push(packet);
   }
@@ -139,6 +143,24 @@ describe("LMU DuckDB lap distance", () => {
     for (let index = 1; index < lap.length; index++) {
       expect(lap[index]!.DistanceTraveled).toBeGreaterThanOrEqual(lap[index - 1]!.DistanceTraveled);
     }
+  });
+
+  test("keeps a lap valid when its last distance samples already belong to the next lap", async () => {
+    const path = join(temporaryDirectory(), "early-reset.duckdb");
+    await createLMUDuckDB(path, "(0,0),(15.06,1),(29.95,2)");
+
+    const lap = (await readPackets(path)).filter((packet) => packet.LapNumber === 1);
+
+    expect(assessLapRecording(lap, 15.06)).toEqual({ valid: true, reason: null });
+  });
+
+  test("keeps the real distance when a new lap begins late on track", async () => {
+    const path = join(temporaryDirectory(), "garage-reset.duckdb");
+    await createLMUDuckDB(path, "(0,0),(13,1),(15,2),(29.9,3)");
+
+    const lap = (await readPackets(path)).filter((packet) => packet.LapNumber === 2);
+
+    expect(lap[0]!.DistanceTraveled).toBeCloseTo(993.33 + 866.67, 0);
   });
 
   test("keeps the real distance when a recording starts late in a lap", async () => {
@@ -159,21 +181,36 @@ describe("LMU DuckDB lap distance", () => {
   });
 });
 
-test("imports every complete lap of a real recording as valid", async () => {
-  const form = new FormData();
-  form.append("file", new File([gunzipSync(readFileSync(MONZA_RECORDING))], "monza.duckdb"));
-  form.append("ownership", "mine");
+test.each([50, 100] as const)("imports every complete lap of a real recording as valid at %d Hz", async (frequencyHz) => {
+  const previousFrequency = getRecordingFrequencyHz();
+  setRecordingFrequencyHz(frequencyHz);
+  try {
+    const form = new FormData();
+    form.append("file", new File([gunzipSync(readFileSync(MONZA_RECORDING))], "monza.duckdb"));
+    form.append("ownership", "mine");
 
-  const response = await transferRoutes.request("/api/laps/import", { method: "POST", body: form });
-  const body = await response.json() as { laps: { lapNumber: number; lapTime: number; isValid: boolean }[] };
+    const response = await transferRoutes.request("/api/laps/import", { method: "POST", body: form });
+    const body = await response.json() as {
+      packetCount: number;
+      laps: { lapId: number; lapNumber: number; lapTime: number; isValid: boolean }[];
+    };
 
-  expect(response.status).toBe(200);
-  expect(body.laps.map(({ lapNumber, lapTime, isValid }) => [lapNumber, Number(lapTime.toFixed(3)), isValid])).toEqual([
-    [2, 124.06, false],
-    [3, 108.424, true],
-    [4, 105.334, true],
-    [5, 104.6, true],
-    [6, 102.136, true],
-    [7, 17.5, false],
-  ]);
+    expect(response.status).toBe(200);
+    expect(body.packetCount / frequencyHz).toBeCloseTo(562.1, 0);
+    expect(body.laps.map((lap) => [lap.lapNumber, lap.isValid])).toEqual([
+      [2, false], [3, true], [4, true], [5, true], [6, true], [7, false],
+    ]);
+    const validLaps = await Promise.all(body.laps.filter((lap) => lap.isValid).map(async ({ lapId, lapTime }) => {
+      const row = await db.select({ sectorTimes: laps.sectorTimes }).from(laps).where(eq(laps.id, lapId)).get();
+      return [lapTime, ...(row?.sectorTimes ?? [])].map((time) => Number(time.toFixed(3)));
+    }));
+    expect(validLaps).toEqual([
+      [108.424, 33.85, 38.404, 36.17],
+      [105.334, 34.175, 35.523, 35.636],
+      [104.6, 33.521, 35.665, 35.414],
+      [102.136, 33.163, 34.849, 34.124],
+    ]);
+  } finally {
+    setRecordingFrequencyHz(previousFrequency);
+  }
 }, 30_000);

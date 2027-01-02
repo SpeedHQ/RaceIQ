@@ -13,15 +13,15 @@ import {
   LMU_WHEEL_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
 import { encodeLMUSyntheticSourcePayload } from "@raceiq/capture-formats/lmu/source-frame";
+import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 
-const IMPORT_FRAME_RATE = 50;
 const GRAVITY_MPS2 = 9.80665;
 
 const EARTH_RADIUS_M = 6_371_000;
 const ESTIMATED_TIRE_RADIUS_M = 0.33;
 
-function syntheticFrameCount(duration: number): number {
-  return Math.floor(duration * IMPORT_FRAME_RATE + 1e-9) + 1;
+function syntheticFrameCount(duration: number, frequencyHz: number): number {
+  return Math.floor(duration * frequencyHz + 1e-9) + 1;
 }
 
 interface LMUDuckDBMetadata {
@@ -276,6 +276,16 @@ const EVENT_CHANNELS = {
   TyresCompound: ["value1", "value2", "value3", "value4"],
 } as const;
 
+/** LMU writes these channels without a space before the sector number. */
+const EVENT_TABLE_NAMES: Partial<Record<keyof typeof EVENT_CHANNELS, string>> = {
+  "Best Sector 1": "Best Sector1",
+  "Best Sector 2": "Best Sector2",
+  "Last Sector 1": "Last Sector1",
+  "Last Sector 2": "Last Sector2",
+  "Current Sector 1": "Current Sector1",
+  "Current Sector 2": "Current Sector2",
+};
+
 async function loadLMUDuckDB(path: string): Promise<LoadedLMUDuckDB> {
   const instance = await DuckDBInstance.create(path, {
     access_mode: "READ_ONLY",
@@ -305,7 +315,7 @@ async function loadLMUDuckDB(path: string): Promise<LoadedLMUDuckDB> {
       const series = await loadEventSeries(
         connection,
         tableNames,
-        name,
+        EVENT_TABLE_NAMES[name as keyof typeof EVENT_CHANNELS] ?? name,
         columns,
       );
       if (series) events.set(name, series);
@@ -403,8 +413,9 @@ function eventValue(
 }
 
 /**
- * The Lap event can land before the next "Lap Dist" sample, so the held sample may still read the
- * end of the previous lap. Carrying it into the new lap makes that lap appear to cover no distance.
+ * "Lap Dist" is sampled more slowly than Lap events, so near the line the held sample can belong to
+ * the lap on the other side. Such a lap would appear to cover no distance. Only a sample whose
+ * neighbor shows the reset is corrected, because a lap can also begin late on track, as after a garage reset.
  */
 function lapDistanceValue(
   loaded: LoadedLMUDuckDB,
@@ -413,11 +424,28 @@ function lapDistanceValue(
 ): number {
   const distance = continuousValue(loaded, "Lap Dist", time);
   const frequency = loaded.continuous.get("Lap Dist")?.frequency;
-  if (!frequency || !lapEntry || lapEntry === loaded.events.get("Lap")?.entries[0]) {
-    return distance;
+  if (!frequency || !lapEntry) return distance;
+  const window = 2 / frequency;
+  const halfLap = loaded.trackLengthM / 2;
+  if (distance > halfLap) {
+    const isPreviousLapSample = time - lapEntry.timestamp < window &&
+      continuousValue(loaded, "Lap Dist", time + window) < halfLap;
+    return isPreviousLapSample ? 0 : distance;
   }
-  const withinBoundarySamples = time - lapEntry.timestamp < 2 / frequency;
-  return withinBoundarySamples && distance > loaded.trackLengthM / 2 ? 0 : distance;
+  const isNextLapSample = eventEntry(loaded, "Lap", time + window) !== lapEntry &&
+    continuousValue(loaded, "Lap Dist", time - window) > halfLap;
+  return isNextLapSample ? loaded.trackLengthM : distance;
+}
+
+/** LMU keeps the previous lap's split until the car passes the same sector again. */
+function currentSplitValue(
+  loaded: LoadedLMUDuckDB,
+  name: "Current Sector 1" | "Current Sector 2",
+  time: number,
+  lapStartTime: number,
+): number {
+  const entry = eventEntry(loaded, name, time);
+  return entry && entry.timestamp >= lapStartTime ? numberValue(entry.values[0]) : 0;
 }
 
 function writeOrientation(
@@ -449,6 +477,7 @@ function buildSyntheticFrame(
   loaded: LoadedLMUDuckDB,
   time: number,
   epochMs: number,
+  frequencyHz: number,
 ): Buffer {
   const telemetry = Buffer.alloc(LMU_TELEMETRY_INFO_SIZE);
   const scoringInfo = Buffer.alloc(LMU_SCORING_INFO_SIZE);
@@ -490,7 +519,7 @@ function buildSyntheticFrame(
     ((nextLatitude - originLatitude) * Math.PI) / 180 * EARTH_RADIUS_M;
 
   telemetry.writeInt32LE(1, LMU_TELEMETRY.id);
-  telemetry.writeDoubleLE(1 / IMPORT_FRAME_RATE, LMU_TELEMETRY.deltaTime);
+  telemetry.writeDoubleLE(1 / frequencyHz, LMU_TELEMETRY.deltaTime);
   telemetry.writeDoubleLE(time, LMU_TELEMETRY.elapsedTime);
   telemetry.writeInt32LE(lapNumber, LMU_TELEMETRY.lapNumber);
   telemetry.writeDoubleLE(lapStartTime, LMU_TELEMETRY.lapStartElapsedTime);
@@ -706,11 +735,11 @@ function buildSyntheticFrame(
     LMU_SCORING_VEHICLE.lastSector2,
   );
   scoring.writeDoubleLE(
-    eventValue(loaded, "Current Sector 1", time),
+    currentSplitValue(loaded, "Current Sector 1", time, lapStartTime),
     LMU_SCORING_VEHICLE.currentSector1,
   );
   scoring.writeDoubleLE(
-    eventValue(loaded, "Current Sector 2", time),
+    currentSplitValue(loaded, "Current Sector 2", time, lapStartTime),
     LMU_SCORING_VEHICLE.currentSector2,
   );
   scoring.writeInt16LE(lapNumber, LMU_SCORING_VEHICLE.totalLaps);
@@ -757,7 +786,7 @@ function buildSyntheticFrame(
   }, loaded.availableChannels.filter((channel) => !loaded.events.has(channel) || eventEntry(loaded, channel, time) !== null));
 }
 
-export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> {
+export async function previewLMUDuckDB(path: string, frequencyHz: RecordingFrequencyHz): Promise<LMUDuckDBPreview> {
   const instance = await DuckDBInstance.create(path, {
     access_mode: "READ_ONLY",
     enable_external_access: "false",
@@ -802,7 +831,7 @@ export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> 
     return {
       gameId: "lmu",
       ...metadata,
-      estimatedPacketCount: syntheticFrameCount(duration),
+      estimatedPacketCount: syntheticFrameCount(duration, frequencyHz),
       completedLapCount: Math.max(0, lapEventCount - 1),
     };
   } finally {
@@ -811,13 +840,13 @@ export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> 
   }
 }
 
-export async function* readLMUDuckDBFrames(path: string): AsyncGenerator<Buffer> {
+export async function* readLMUDuckDBFrames(path: string, frequencyHz: RecordingFrequencyHz): AsyncGenerator<Buffer> {
   const loaded = await loadLMUDuckDB(path);
   const epochMs = recordingEpochMs(loaded.metadata.recordingTime);
-  const packetCount = syntheticFrameCount(loaded.duration);
+  const packetCount = syntheticFrameCount(loaded.duration, frequencyHz);
   for (let index = 0; index < packetCount; index++) {
-    const time = loaded.startTime + index / IMPORT_FRAME_RATE;
-    yield buildSyntheticFrame(loaded, time, epochMs);
+    const time = loaded.startTime + index / frequencyHz;
+    yield buildSyntheticFrame(loaded, time, epochMs, frequencyHz);
   }
 }
 

@@ -25,12 +25,13 @@ function classifyLMUPitCycle(packets: readonly TelemetryPacket[], completedLapCo
   return classifyPitCycleLap(packets);
 }
 
+/** During a lap, LMU's `lastSector` fields still hold the previous lap's splits; `currentSector` fields hold this lap's. */
 function resolveLMUSectors(packets: readonly TelemetryPacket[], lapTime: number): number[] | undefined {
-  const native = packets.findLast((packet) => (packet.lmu?.lastSector1 ?? 0) > 0 && (packet.lmu?.lastSector2 ?? 0) > 0);
-  if (native?.lmu?.lastSector1 === undefined || native.lmu.lastSector2 === undefined) return undefined;
-  const s1 = native.lmu.lastSector1;
-  const s2 = native.lmu.lastSector2 - s1;
-  const s3 = lapTime - native.lmu.lastSector2;
+  const native = packets.findLast((packet) => (packet.lmu?.currentSector1 ?? 0) > 0 && (packet.lmu?.currentSector2 ?? 0) > 0);
+  if (native?.lmu?.currentSector1 === undefined || native.lmu.currentSector2 === undefined) return undefined;
+  const s1 = native.lmu.currentSector1;
+  const s2 = native.lmu.currentSector2 - s1;
+  const s3 = lapTime - native.lmu.currentSector2;
   return Number.isFinite(lapTime) && s2 > 0 && s3 > 0 ? [s1, s2, s3] : undefined;
 }
 

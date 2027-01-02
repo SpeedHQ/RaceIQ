@@ -97,6 +97,8 @@
 - Assetto Corsa EVO in 3D: suspension parts in Spectate are green when the car is parked and change color from there, and reopening a car no longer builds it again.
 - Le Mans Ultimate: opponent laps no longer become permanently unavailable on Windows, and laps from early imports no longer show every rolling wheel as spinning or locked.
 - Le Mans Ultimate: complete laps imported from DuckDB recordings are no longer marked invalid by mistake. Import the recording again to correct laps you already have.
+- Le Mans Ultimate: new laps show their own sector times instead of those of the lap before, and laps imported from DuckDB recordings use the sector times the game recorded.
+- Le Mans Ultimate: DuckDB imports follow the **Recording frequency** setting instead of always using 50 Hz.
 - Live: Forza's first lap shows as lap 1 instead of lap 0, and your pit status no longer comes from another car.
 - Swiping sideways on a trackpad no longer navigates out of the current page, and resized Spectate and Replay panels keep their sizes on reload.
 - **Settings > Games** has a tab per game, with its install folder, tire health limits and, for iRacing, the recording switch.
