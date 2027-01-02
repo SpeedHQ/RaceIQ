@@ -18,7 +18,7 @@ function drive(change: (packet: TelemetryPacket, metre: number) => Partial<Telem
   });
 }
 
-function measure(lapPackets: TelemetryPacket[]) {
+function measure(lapPackets: TelemetryPacket[], selectedCorner = corner) {
   const reads: number[] = [];
   const read = async ({ start, end }: { start: number; end: number }) => {
     reads.push(start);
@@ -30,7 +30,7 @@ function measure(lapPackets: TelemetryPacket[]) {
       facts: { packetCount: lapPackets.length, firstDistance: 700, lastDistance: 700 + LAP_METRES, carriedFrames: null }, axisAvailable: true, source: "slices",
     } as unknown as LapRangeResult;
   };
-  return read(cornerPassRange(corner, LAP_METRES)).then((lap) => measureCornerPass(lap, params, read)).then((pass) => ({ pass, reads }));
+  return read(cornerPassRange(selectedCorner, LAP_METRES)).then((lap) => measureCornerPass(lap, { ...params, corner: selectedCorner }, read)).then((pass) => ({ pass, reads }));
 }
 
 test("a clean pass has its values and no flags", async () => {
@@ -50,12 +50,24 @@ test("braking that began before the first read is followed back to where it bega
   expect(reads.length).toBeGreaterThan(1);
 });
 
+test("a flat-out corner does not inherit an earlier brake zone by widening the read", async () => {
+  const { pass, reads } = await measure(drive((_, metre) => ({ Brake: metre >= 600 && metre < 690 ? 200 : 0 })), { ...corner, previousEnd: 0.35 });
+  expect(pass.brakingPointM).toBeNull();
+  expect(reads).toHaveLength(1);
+});
+
+test("an approach clipped by the initial read is widened if the zone reaches the corner past the preceding end", async () => {
+  const { pass, reads } = await measure(drive((_, metre) => ({ Brake: metre >= 600 && metre < 1040 ? 200 : 0 })), { ...corner, previousEnd: 0.5 });
+  expect(pass.brakingPointM).toBe(400);
+  expect(reads.length).toBeGreaterThan(1);
+});
+
 test("missing values are null with a reason", async () => {
   const { pass } = await measure(drive((packet, metre) => ({ Accel: 0, CurrentLap: metre > 1000 ? packet.CurrentLap + 5 : packet.CurrentLap })).filter((_, metre) => metre !== 1000));
   expect(pass).toMatchObject({ seconds: null, brakingPointM: null, throttlePointM: null });
   expect(pass.missing).toEqual({
     seconds: "recording gap at the corner boundary",
-    brakingPointM: "no braking in the 300 m before the corner",
+    brakingPointM: "no significant brake onset observed in the recorded approach or corner",
     throttlePointM: "throttle stayed at or below 50% after the slowest point",
   });
 });
@@ -71,4 +83,22 @@ test.each([
 
 test("a stop elsewhere on the lap does not flag this corner", async () => {
   expect((await measure(drive((_, metre) => (metre === 900 || metre === 1300 ? { Speed: 0, Gear: 0 } : {})))).pass.unclean).toEqual([]);
+});
+
+test("a measured zero and a late brake onset remain distinct from missing data", async () => {
+  const atEntry = await measure(drive((_, metre) => ({ Brake: metre >= 1000 && metre < 1040 ? 200 : 0 })));
+  expect(atEntry.pass.brakingPointM).toBe(0);
+  expect(atEntry.pass.missing.brakingPointM).toBeUndefined();
+  const afterEntry = await measure(drive((_, metre) => ({ Brake: metre >= 1020 && metre < 1050 ? 200 : 0 })));
+  expect(afterEntry.pass.brakingPointM).toBe(-20);
+});
+
+test("separate corner reads assign a shared brake zone to just one entry", async () => {
+  const first: ComparedCorner = { ...corner, start: 0.4, end: 0.5, touchesNext: true };
+  const second: ComparedCorner = { ...corner, label: "T2", previousStart: first.start, previousEnd: first.end };
+  for (const [onset, expected] of [[990, [null, 10]], [790, [10, null]]] as const) {
+    const packets = drive((_, metre) => ({ Brake: metre >= onset && metre <= 1060 ? 150 : 0 }));
+    const results = await Promise.all([measure(packets, first), measure(packets, second)]);
+    expect(results.map(({ pass }) => pass.brakingPointM)).toEqual([...expected]);
+  }
 });

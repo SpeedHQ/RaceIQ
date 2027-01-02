@@ -170,10 +170,18 @@ for (const [gameId, name] of [["f1-2025", "f1-2025-2026-04-22T11-42-43-029Z"], [
         for (const [lapId, lapNumber, seconds, entrySpeed, minSpeed, exitSpeed, brakingPointM] of result.rows) {
           const lap = (await getLapById(lapId))!;
           const origin = lap.telemetry[0]!.DistanceTraveled, lapMetres = lap.telemetry.at(-1)!.DistanceTraveled - origin;
-          const [metrics] = computeCornerMetrics(lap.telemetry, [{ index: 0, label: "", distanceStart: segment.startFrac * lapMetres, distanceEnd: segment.endFrac * lapMetres }], result.speedUnit);
+          const definitions = segments.filter((item) => item.type === "corner").map((item, index) => ({
+            index, label: item.name, distanceStart: item.startFrac * lapMetres, distanceEnd: item.endFrac * lapMetres,
+          }));
+          const [metrics] = computeCornerMetrics(lap.telemetry, definitions, result.speedUnit, origin, (definition) => definition.label === segment.name);
           expect(lapNumber).toBe(lap.lapNumber);
           expect(seconds).toBe(cornerPassage(lap.telemetry, segment as never, lapClockSeconds(lap.telemetry))?.seconds ?? null);
-          for (const [actual, expected] of [[entrySpeed, metrics!.entrySpeed], [minSpeed, metrics!.minSpeed], [exitSpeed, metrics!.exitSpeed], [brakingPointM ?? 0, metrics!.brakingDistance]]) expect(actual).toBeCloseTo(expected, 0.9);
+          for (const [actual, expected] of [[entrySpeed, metrics!.entrySpeed], [minSpeed, metrics!.minSpeed], [exitSpeed, metrics!.exitSpeed]]) expect(actual).toBeCloseTo(expected, 0.9);
+          if (metrics!.brakeOnsetDistanceM == null) expect(brakingPointM).toBeNull();
+          else {
+            expect(brakingPointM).not.toBeNull();
+            expect(brakingPointM!).toBeCloseTo(metrics!.brakeOnsetDistanceM, 0.9);
+          }
         }
       }
     }, 240_000);

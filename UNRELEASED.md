@@ -58,6 +58,7 @@
 
 ### Fixes
 
+- AI corner analysis shows whether braking began before or after corner entry, distinguishes missing data from braking exactly at entry, and ignores small taps and brief pedal releases.
 - Going back to a **Driver**, **Tracks** or **Cars** page from Home, Overlays or Settings no longer replaces the app with "Something went wrong!".
 - **Settings → Storage → Compress now** compresses every older recording, including sessions split into laps and recordings compressed by earlier versions, and says why when it cannot run. The page no longer lists compressed recordings as uncompressed.
 - RaceIQ uses less CPU while you race: processing live telemetry took about a fifth of the CPU time in Le Mans Ultimate and half in F1 25 compared with v0.29.0 in our tests. It also uses less while idle with a large session library.

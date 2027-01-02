@@ -4,7 +4,7 @@ import type { LapRange } from "@raceiq/backend-core/db/lap-range";
 import type { LapRangeResult } from "@raceiq/backend-core/db/lap-range-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { valueAtDistance } from "./compare-evidence";
-import { computeCornerMetrics } from "./corner-data";
+import { computeCornerMetrics, significantBrakeZones } from "./corner-data";
 
 export interface ComparedCorner {
   readonly label: string;
@@ -12,6 +12,10 @@ export interface ComparedCorner {
   readonly unit: "fraction" | "metres";
   readonly start: number;
   readonly end: number;
+  /** End of the preceding corner, in the same unit as start/end. */
+  readonly previousEnd?: number;
+  readonly previousStart?: number;
+  readonly touchesNext?: boolean;
 }
 
 interface CornerPassParams {
@@ -47,7 +51,8 @@ export function cornerPassRange(corner: ComparedCorner, lapMetres: number, appro
   return {
     axis: "distance",
     start: Math.min(1, Math.max(0, corner.start * scale - approachMetres / lapMetres)),
-    end: Math.min(1, corner.end * scale),
+    // Read past a shared entry so a held pedal is distinguishable from release at the boundary.
+    end: Math.min(1, corner.end * scale + (corner.touchesNext ? 1 / lapMetres : 0)),
   };
 }
 
@@ -104,10 +109,14 @@ function cornerBounds({ facts, axisAvailable }: LapRangeResult, corner: Compared
   return { firstDistance, lapMetres, startMetres: corner.start * scale, endMetres: corner.end * scale };
 }
 
-/** Reads further back while the car is already braking at the first packet of the read. */
+/** Reads further back only for an initially clipped braking zone that reaches the relevant approach. */
 async function readCornerWithBraking(firstRead: LapRangeResult, { corner, speedUnit, assumedLapMetres }: CornerPassParams, bounds: CornerBounds, read: RangeReader): Promise<{ found: LapRangeResult; metrics: CornerMetrics }> {
   const { firstDistance, lapMetres, startMetres, endMetres } = bounds;
-  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres };
+  const scale = corner.unit === "fraction" ? lapMetres : 1;
+  const previousEnd = (corner.previousEnd ?? -Infinity) * scale;
+  const previousStart = corner.previousStart == null ? undefined : corner.previousStart * scale;
+  const approachStart = Math.max(startMetres - BRAKING_SEARCH_METRES, previousEnd);
+  const definition = { index: 0, label: corner.label, distanceStart: startMetres, distanceEnd: endMetres, previousEnd, previousStart, touchesNext: corner.touchesNext };
   let loaded = cornerPassRange(corner, assumedLapMetres);
   let found = firstRead;
   for (let approach = BRAKING_SEARCH_METRES; ; approach *= 2) {
@@ -116,10 +125,10 @@ async function readCornerWithBraking(firstRead: LapRangeResult, { corner, speedU
       found = await read(needed);
       loaded = needed;
     }
-    const [metrics] = computeCornerMetrics(found.packets, [definition], speedUnit, firstDistance);
+    const [metrics] = computeCornerMetrics(found.packets, [definition], speedUnit, firstDistance, undefined, BRAKING_SEARCH_METRES);
     if (!metrics) throw new Error("No telemetry recorded in this corner");
-    const first = found.packets[0];
-    const brakingStartsEarlier = first && found.firstPacketIndex !== 0 && first.Brake > 50 && metrics.brakingDistance === startMetres - (first.DistanceTraveled - firstDistance);
+    const firstZone = significantBrakeZones(found.packets, firstDistance)[0];
+    const brakingStartsEarlier = found.firstPacketIndex !== 0 && firstZone?.onset === null && firstZone.releaseDistance > approachStart;
     if (!brakingStartsEarlier || needed.start === 0) return { found, metrics };
   }
 }
@@ -159,7 +168,7 @@ export async function measureCornerPass(firstRead: LapRangeResult, params: Corne
   };
   const throttle = throttleAfterSlowest(pass);
   if (!throttle) missing.throttlePointM = "throttle stayed at or below 50% after the slowest point";
-  if (measured.brakingDistance === 0) missing.brakingPointM = `no braking in the ${BRAKING_SEARCH_METRES} m before the corner`;
+  if (measured.brakeOnsetDistanceM == null) missing.brakingPointM = "no significant brake onset observed in the recorded approach or corner";
 
   return {
     lapNumber: lap.lapNumber,
@@ -170,7 +179,7 @@ export async function measureCornerPass(firstRead: LapRangeResult, params: Corne
     entrySpeed: speed("entrySpeed"),
     minSpeed: speed("minSpeed"),
     exitSpeed: speed("exitSpeed"),
-    brakingPointM: measured.brakingDistance === 0 ? null : round(measured.brakingDistance, 1),
+    brakingPointM: measured.brakeOnsetDistanceM == null ? null : round(measured.brakeOnsetDistanceM, 1),
     throttlePointM: throttle ? round(throttle.DistanceTraveled - start, 1) : null,
     missing,
     unclean: uncleanReasons(pass),
