@@ -217,6 +217,9 @@ export class AcEvoGapDeriver {
   private headingFromZ = Number.NaN;
   private lastComputeMs = Number.NEGATIVE_INFINITY;
   private last: AcEvoGapReading = EMPTY;
+  /** Signed gap to every car by row: positive when the car is ahead of the player. */
+  private readonly rowGapS = new Float64Array(MAX_CARS).fill(Number.NaN);
+  private rowCarIds: readonly string[] = [];
   private corridor: TrackCorridorIndex | null = null;
   private mirrored: boolean | null = null;
   private corridorLapOffset: number | null = null;
@@ -272,6 +275,7 @@ export class AcEvoGapDeriver {
     this.headingFromZ = Number.NaN;
     this.lastComputeMs = Number.NEGATIVE_INFINITY;
     this.last = EMPTY;
+    this.rowGapS.fill(Number.NaN);
   }
 
   update(frame: AcEvoGapInputs): AcEvoGapReading {
@@ -289,7 +293,9 @@ export class AcEvoGapDeriver {
     this.updateHeading(xs[playerRow] as number, zs[playerRow] as number);
     if (timeMs - this.lastComputeMs < MIN_RECOMPUTE_MS) return this.last;
     this.lastComputeMs = timeMs;
+    this.rowGapS.fill(Number.NaN);
     this.last = this.compute(input, count);
+    this.rowCarIds = Array.from({ length: count }, (_, row) => carIdOf(input, row));
     return this.last;
   }
 
@@ -575,6 +581,8 @@ export class AcEvoGapDeriver {
     if ((this.corridor !== null && !racing) || this.moved[row] === 0) return;
     const gaps = this.rowGaps(player, row, x, z, timeMs);
     const preferAhead = gaps.corridorAhead === true || (gaps.corridorAhead === null && gaps.ahead <= gaps.behind);
+    const gapMs = preferAhead ? gaps.ahead : gaps.behind;
+    if (gapMs <= MAX_GAP_MS) this.rowGapS[row] = Math.max(gapMs / 1000, MIN_GAP_S) * (preferAhead ? 1 : -1);
     if (preferAhead) {
       this.recordAheadGap(row, gaps.ahead, racing, accumulator);
       return;
@@ -699,6 +707,12 @@ export class AcEvoGapDeriver {
       this.stopMs[row] = timeMs;
       this.joinIncident(row, x, z, timeMs, xs, zs, carIdOf(input, row));
     }
+  }
+
+  /** Null while the gap to this car is not known. */
+  signedGapOf(carId: string): number | null {
+    const gapS = this.rowGapS[this.rowCarIds.indexOf(carId)];
+    return gapS === undefined || Number.isNaN(gapS) ? null : gapS;
   }
 
   incidentCountOf(carId: string): number {

@@ -14,8 +14,8 @@ function turnContext(turn: Partial<EngineerTurn>) {
 
 test("the engineer can only use the reading tools", () => {
   expect(Object.keys(raceEngineerLiveTools).sort()).toEqual([
-    "compare_section", "get_car_dynamics", "get_driver_incidents", "get_fuel_strategy", "get_gaps", "get_lap_trace", "get_pace",
-    "get_race_status", "get_section_time", "get_session_data", "get_session_history",
+    "compare_section", "get_car_dynamics", "get_fuel_strategy", "get_gaps", "get_lap_trace", "get_pace",
+    "get_race_status", "get_rivals", "get_section_time", "get_session_data", "get_session_history",
   ]);
 });
 

@@ -140,6 +140,7 @@
 - Race Engineer: says how much faster or slower the car ahead or behind was only as you finish a lap, once per car, and no longer during the lap.
 - Race Engineer: ask whether you have enough fuel for the race; in a timed race he works out the laps left from the time and your lap times.
 - Race Engineer: ask how many incidents or track cuts any car has in Assetto Corsa EVO, not only the cars next to you.
+- Race Engineer: in Assetto Corsa EVO, knows the car number, gap, lap times and incidents of every car, not only the nearest two, and no longer loses them when Windows corrects its clock.
 - Live page: values no longer fall behind the game while your computer is busy.
 
 ### Internal

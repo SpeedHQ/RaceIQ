@@ -16,7 +16,7 @@ const { checking, failures } = CALLOUT_LOCALES.en.engineerQuestion;
 
 function gap(carId: string, name: string): EngineerGap {
   return {
-    carId, name, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, fasterBestLap: null, catch: null,
+    carId, name, number: null, onTrackGapS: null, incidents: null, trackCuts: null, position: 3, classPosition: 3, relation: "ahead", gapS: 1.4, bestLapDeltaS: null, fasterBestLap: null, catch: null,
     lastLapS: null, bestLapS: null, inPit: false, tyreCompound: null, tyreAgeLaps: null,
   };
 }

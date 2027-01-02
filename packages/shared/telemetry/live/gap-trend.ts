@@ -127,6 +127,18 @@ export function riskLevelFor(car: Pick<LiveRiskyCar, "incidentCount" | "trackCut
 /** Levels the Race Engineer speaks about; low is shown but never called out. */
 export const isCalloutRiskLevel = (level: LiveRiskLevel): level is "medium" | "high" => level === "medium" || level === "high";
 
+/** A car whose values the game does not report, followed by RaceIQ from its positions. */
+export interface LiveTrackedCar {
+  carId: string;
+  number: string | null;
+  /** Signed time on track: positive when the car is ahead of the player. Whole laps between the cars are not counted. */
+  gapS: number | null;
+  lastLapS: number | null;
+  bestLapS: number | null;
+  incidents: number;
+  trackCuts: number;
+}
+
 export interface LiveRiskyCar {
   carId: string;
   /** Graded from incidentCount and trackCutCount by riskLevelFor; never "clean". */

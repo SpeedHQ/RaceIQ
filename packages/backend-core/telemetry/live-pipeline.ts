@@ -21,7 +21,7 @@ import { withBoardDrivers } from "../live-strategy/screen-standings/board-driver
 import { BoardDriverNames } from "../live-strategy/screen-standings/driver-names";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
-import { GapLapHistory, type TimedCar } from "../live-strategy/gap-lap-history";
+import { GapLapHistory, type TrackedCar } from "../live-strategy/gap-lap-history";
 import { liveScreenStandings, type LiveScreenStandings } from "../live-strategy/screen-standings/live";
 import { RaceLapHistory } from "../live-strategy/race-lap-history";
 import { RivalSectionHistory } from "../live-strategy/rival-section-history";
@@ -106,7 +106,7 @@ export interface LiveSessionHistory {
     standings?: ScreenStandings | null;
     readAllNativeValues(): Readonly<Record<string, unknown>> | undefined;
     /** Cars seen on the standings board that RaceIQ timed itself, wherever they are on track. */
-    namedCars?(): readonly TimedCar[];
+    trackedCars?(): readonly TrackedCar[];
   } | null;
   readonly gaps: Pick<GapLapHistory, "crossings" | "changes" | "report">;
   readonly sections: Pick<SegmentLapHistory, "laps" | "sessionBest" | "sections" | "lookup" | "lossIn" | "rankLosses">;
@@ -375,7 +375,7 @@ export class LiveTelemetryPipeline {
   get sessionHistory(): LiveSessionHistory {
     const packet = this._latestPacket;
     return {
-      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, standings: this._screenStandings?.standings ?? null, readAllNativeValues: () => readNativeValuesFor(packet), namedCars: () => this._namedCars() },
+      latest: packet && { packet, nativeValues: liveNativeValuesFor(packet), gapTrend: this._latestGapTrend, standings: this._screenStandings?.standings ?? null, readAllNativeValues: () => readNativeValuesFor(packet), trackedCars: () => this._trackedCars() },
       gaps: this._gapHistory,
       sections: this._segmentHistory,
       rivals: this._rivalSections,
@@ -1715,11 +1715,8 @@ export class LiveTelemetryPipeline {
     return this._latestGapTrend;
   }
 
-  private _namedCars(): TimedCar[] {
-    return this._gapTrend.timedCars().flatMap((timed) => {
-      const name = this._boardNames.nameOf(timed.carId);
-      return name === undefined ? [] : [{ ...timed, name }];
-    });
+  private _trackedCars(): TrackedCar[] {
+    return this._gapTrend.trackedCars().map((tracked) => ({ ...tracked, name: this._boardNames.nameOf(tracked.carId) ?? null }));
   }
 
   private _broadcastDevState(detector: ILapDetector): void {

@@ -206,20 +206,28 @@ test("a timed race says whether the fuel lasts to the finish without a race plan
   expect(ask(10)).toMatchObject({ spareFuel: -4, enoughFuelToFinish: false });
 });
 
-test("the engineer knows the incidents of every car, also far away", () => {
-  const live = liveSession({ packet: f1Packet(10, 3) });
-  const withTrend = (over: Record<string, unknown>) => {
-    const latest = { ...live.history.latest!, gapTrend: { ahead: { carId: "9" }, behind: null, riskyCars: [], ...over } as never };
-    return answerEngineerQuery({ ...live, history: { ...live.history, latest } }, "get_driver_incidents", {}, CONTEXT);
-  };
-  expect(withTrend({ riskTracked: false }).status).toBe("unavailable");
-  expect(dataOf(withTrend({ riskTracked: true, riskyCars: [
-    { carId: "9", level: "low", incidentCount: 0, trackCutCount: 2, driverName: null, carNumber: "9" },
-    { carId: "77", level: "high", incidentCount: 3, trackCutCount: 1, driverName: "Far Away", carNumber: "77" },
-  ] })).cars).toEqual([
-    { number: "77", name: "Far Away", position: null, relation: null, incidents: 3, trackCuts: 1 },
-    { number: "9", name: "Bo Smith", position: 2, relation: "ahead", incidents: 0, trackCuts: 2 },
+const AC_EVO_PACKET = { gameId: "ac-evo", LapNumber: 4, CurrentLap: 4, TimestampMS: 1, RacePosition: 6, acc: { acEvo: { playerCarIndex: 1, sessionType: "qualifying" } } } as unknown as TelemetryPacket;
+const followed = (carId: string, number: string, gapS: number | null, over: Record<string, unknown> = {}) => ({ carId, number, name: null, gapS, lastLapS: null, bestLapS: null, incidents: 0, trackCuts: 0, ...over });
+
+function acEvoSession(tracked: ReturnType<typeof followed>[], over: Record<string, unknown> = {}): LiveEngineerSession {
+  const live = liveSession({ packet: AC_EVO_PACKET });
+  return { ...live, history: { ...live.history, latest: { ...live.history.latest!, trackedCars: () => tracked, ...over } } };
+}
+
+test("every car that RaceIQ follows is listed, also in qualifying and without names", () => {
+  const live = acEvoSession([followed("8", "20", 31), followed("7", "13", 2.4, { incidents: 3, bestLapS: 141 }), followed("9", "55", -1.1)]);
+  expect(dataOf(answerEngineerQuery(live, "get_rivals", {}, CONTEXT)).cars).toMatchObject([
+    { number: "55", relation: "behind", gapS: 1.1 },
+    { number: "13", relation: "ahead", gapS: 2.4, bestLapS: 141, incidents: 3 },
+    { number: "20", relation: "ahead", gapS: 31, lastLapS: null },
   ]);
+});
+
+test.each([["next", "13", "ahead"], ["behind", "55", "behind"], ["car 20", "20", "ahead"], ["20", "20", "ahead"]] as const)("the AC Evo car %s is found without the standings", (target, number, relation) => {
+  const live = acEvoSession([followed("8", "20", 31), followed("7", "13", 2.4), followed("9", "55", -1.1)]);
+  const gap = dataOf(answerEngineerQuery(live, "get_gaps", { target }, CONTEXT));
+  expect(gap).toMatchObject({ number, relation });
+  expect(gap.onTrackGapS).not.toBeNull();
 });
 
 test("spoken words find the live value", () => {
@@ -401,7 +409,7 @@ test("a named AC Evo car keeps its timed laps after it is no longer next to the 
   const packet = { gameId: "ac-evo", LapNumber: 4, CurrentLap: 4, TimestampMS: 1, RacePosition: 6, acc: { acEvo: { playerCarIndex: 1 } } } as unknown as TelemetryPacket;
   const live = liveSession({ packet });
   const standings = { gameId: "ac-evo", cars: [], playerPenalty: null, playerPitStops: null } as unknown as ScreenStandings;
-  const latest = { ...live.history.latest!, standings, namedCars: () => [{ carId: "7", name: "P. Gasly", lastLapS: 143.7, bestLapS: 142.4 }] };
+  const latest = { ...live.history.latest!, standings, trackedCars: () => [followed("7", "10", null, { name: "P. Gasly", lastLapS: 143.7, bestLapS: 142.4 })] };
   const result = answerEngineerQuery({ ...live, history: { ...live.history, latest } }, "get_gaps", { target: "Gasly" }, CONTEXT);
   expect(dataOf(result)).toMatchObject({ carId: "7", lastLapS: 143.7, bestLapS: 142.4, gapS: null });
   expect(JSON.stringify(result)).toContain("whether it is ahead are not known");

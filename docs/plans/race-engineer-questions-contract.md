@@ -90,7 +90,7 @@ type EngineerToolResult<T> =
 | `get_pace` | none | recent laps, best, average, sector times |
 | `get_section_time` | optional `section`, `reference` | one section's times, delta, braking and throttle difference; without a section, the 3 biggest losses |
 | `get_fuel_strategy` | none | fuel, laps of fuel left, laps and fuel to the finish, active plan's next stop |
-| `get_driver_incidents` | none | incidents and track cuts of every other car |
+| `get_rivals` | none | every other car, nearest first: number, name, position, side, gap, last and best lap, pit state, incidents and track cuts |
 | `get_car_dynamics` | optional `section`, `laps` | balance, grip use, slip, lockups, G-forces and suspension by corner phase |
 | `get_lap_trace` | `lap`, optional `section`, `channels` | samples and statistics from a lap recording, including the unfinished lap |
 | `get_session_data` | `topics`, `channels`, `search`, `target` | any current value, with units |
@@ -100,11 +100,11 @@ type EngineerToolResult<T> =
 
 ### Gaps and targets
 
-`target` is `next`, `behind`, `leader`, `last-discussed`, a driver name or a position.
+`target` is `next`, `behind`, `leader`, `last-discussed`, a driver name, a car number or a position.
 
 - `next` is the car one place ahead **in class**. It is never simply the nearest car on track.
 - `last-discussed` is the last car in an answer, or `next` if there was none. A failed question does not change it.
-- In practice and qualifying, `next` compares best lap times and returns no track gap.
+- In practice and qualifying, `next` compares best lap times and returns no race gap. AC Evo also gives `onTrackGapS` in every session.
 - A name matching several cars returns `ambiguous`.
 
 | Game | Gap source |
@@ -113,7 +113,7 @@ type EngineerToolResult<T> =
 | iRacing | Difference in `gap-to-leader` between class neighbours. Never `relative-gap`, which is the nearest car on track |
 | LMU | Difference in `time-behind-leader` between class neighbours |
 | ACC | The player's own neighbour gap, only when that car is in the same class |
-| AC Evo | Gap trend used by the callouts, timed from car positions. Only the nearest cars ahead and behind on track; they may be a lap apart, and the answer says so. A named car, a position or the leader is `unavailable` |
+| AC Evo | Gap trend used by the callouts, timed from car positions. RaceIQ follows every car, so a car number, or a name from the standings, finds any of them. Cars may be a lap apart, and the answer says so. Without the standings, a position or the leader is `unavailable` |
 | Forza Motorsport, AMS2, GT7 | `unavailable` |
 
 F1 25 is confirmed by recording. iRacing, LMU and ACC match the parsers, but no recording has usable race gaps yet.

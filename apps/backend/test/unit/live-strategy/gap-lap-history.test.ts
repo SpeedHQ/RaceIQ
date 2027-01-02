@@ -238,6 +238,6 @@ test.each([3.1, 3.7, null])("a named AC Evo car next to the player is listed onc
   const packet = { gameId: "ac-evo", RacePosition: 4, acc: { acEvo: { playerCarIndex: 1 } } } as unknown as TelemetryPacket;
   const trend = { ahead: { carId: "7", gapS: 3 }, behind: null } as unknown as LiveGapTrendData;
   const board = { cars: [{ name: "L. Norris", side: "ahead", gapS, position: 3, penalty: null }] } as unknown as ScreenStandings;
-  const field = readRaceField(packet, undefined, trend, board, [{ carId: "7", name: "L. Norris", lastLapS: null, bestLapS: null }]);
+  const field = readRaceField(packet, undefined, trend, board, [{ carId: "7", name: "L. Norris", lastLapS: null, bestLapS: null, number: null, gapS: null, incidents: 0, trackCuts: 0 }]);
   expect(field.cars.filter(({ isPlayer }) => !isPlayer).map(({ id, name, position }) => ({ id, name, position }))).toEqual([{ id: "7", name: "L. Norris", position: 3 }]);
 });

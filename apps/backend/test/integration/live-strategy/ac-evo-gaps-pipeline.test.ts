@@ -31,7 +31,7 @@ const CONTEXT = { lastDiscussedCarId: null, plan: null, allTimeBest: null };
 const placeAt = (laps: number) => ({ x: RADIUS_M * Math.cos(laps * 2 * Math.PI), z: RADIUS_M * Math.sin(laps * 2 * Math.PI) });
 
 /** The car ahead starts 3 s up the road and loses 0.3 s a lap; the car behind stays 5 s back. */
-async function race(laps: number, sessionType = "race", fixture = FIXTURE) {
+async function race(laps: number, sessionType = "race", fixture = FIXTURE, clockStepAtS = Infinity) {
   const template = readRecordedTelemetry("ac-evo", fixture).packets.find((packet) => packet.acc?.acEvo != null);
   if (!template) throw new Error("The recording has no AC Evo packet");
   const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), new CapturingWsAdapter(), {
@@ -45,7 +45,7 @@ async function race(laps: number, sessionType = "race", fixture = FIXTURE) {
     const lap = Math.floor(driven + 1e-9);
     Object.assign(packet, {
       IsRaceOn: 1, LapNumber: lap + 1, CurrentLap: elapsed - lap * LAP_S, LastLap: lap > 0 ? LAP_S : 0, CurrentRaceTime: elapsed,
-      TimestampMS: 1_000_000 + Math.round(elapsed * 1000), DistanceTraveled: driven * 2 * Math.PI * RADIUS_M, Speed: (2 * Math.PI * RADIUS_M) / LAP_S,
+      TimestampMS: 1_000_000 + Math.round(elapsed * 1000) - (elapsed >= clockStepAtS ? 200 : 0), DistanceTraveled: driven * 2 * Math.PI * RADIUS_M, Speed: (2 * Math.PI * RADIUS_M) / LAP_S,
       PositionX: cars[0]!.x, PositionZ: cars[0]!.z, RacePosition: 6,
     });
     Object.assign(packet.acc!, { isValidLap: true, pitStatus: "out", flagStatus: "none" });
@@ -81,6 +81,13 @@ test("AC Evo answers gap and catch questions from the cars' places on track", as
   expect(ask("leader").status).toBe("unavailable");
 
   expect(readEngineerBrief(pipeline.engineerSession, null)).toMatchObject({ status: { position: 6 }, ahead: { carId: "11" }, behind: { carId: "12" } });
+}, 60_000);
+
+test("a small correction of the computer clock keeps the rivals' lap times", async () => {
+  const pipeline = await race(3.3, "race", FIXTURE, 3.1 * LAP_S);
+  const rivals = answerEngineerQuery(pipeline.engineerSession, "get_rivals", {}, CONTEXT);
+  if (rivals.status !== "ok") throw new Error(JSON.stringify(rivals));
+  expect(rivals.data.cars.map(({ number, lastLapS }) => ({ number, timed: lastLapS !== null }))).toEqual([{ number: "2", timed: true }, { number: "3", timed: true }]);
 }, 60_000);
 
 test("outside a race AC Evo compares best laps instead of a track gap", async () => {

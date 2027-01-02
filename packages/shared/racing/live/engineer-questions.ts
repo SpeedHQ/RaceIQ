@@ -94,11 +94,17 @@ export interface EngineerGap {
   penaltyEffect?: "player-inside-penalty" | "position-at-risk" | null;
   carId: string | null;
   name: string | null;
+  /** Race number on the car. */
+  number: string | null;
   position: number | null;
   classPosition: number | null;
   relation: "ahead" | "behind";
   /** Null in practice and qualifying, where bestLapDeltaS applies instead. */
   gapS: number | null;
+  /** Time between the cars on track in any session, whole laps not counted; null when RaceIQ does not follow this car itself. */
+  onTrackGapS: number | null;
+  incidents: number | null;
+  trackCuts: number | null;
   /** Target's best lap minus the player's; negative means the target is faster. */
   bestLapDeltaS: number | null;
   /** Which car has the faster best lap; null when one of them is not known. */
@@ -170,16 +176,24 @@ export interface EngineerFuelStrategy {
   enoughFuelToFinish: boolean | null;
 }
 
-export interface EngineerDriverIncidents {
-  /** Other cars with at least one incident or track cut, most incidents first. */
-  cars: {
-    number: string | null;
-    name: string | null;
-    position: number | null;
-    relation: "ahead" | "behind" | null;
-    incidents: number;
-    trackCuts: number;
-  }[];
+export interface EngineerRival {
+  number: string | null;
+  name: string | null;
+  position: number | null;
+  /** Null when it is not known which car is in front. */
+  relation: "ahead" | "behind" | null;
+  /** Time to the player on track, whole laps not counted; in games that report race gaps, the gap in the race. */
+  gapS: number | null;
+  lastLapS: number | null;
+  bestLapS: number | null;
+  inPit: boolean | null;
+  incidents: number | null;
+  trackCuts: number | null;
+}
+
+export interface EngineerRivals {
+  /** Other cars, nearest to the player first. */
+  cars: EngineerRival[];
 }
 
 export type EngineerDynamicsMetric =
@@ -270,7 +284,7 @@ export interface EngineerToolArgs {
   get_section_time: { section?: string; reference: EngineerLapReference };
   compare_section: { target: string; section?: string; lap: "last" | "best" };
   get_fuel_strategy: Record<string, never>;
-  get_driver_incidents: Record<string, never>;
+  get_rivals: Record<string, never>;
   get_car_dynamics: { section?: string; laps: "current" | "last" | "recent" };
   get_lap_trace: { lap: "current" | number; section?: string; channels: string[] };
   get_session_data: { topics?: string[]; channels?: string[]; search?: string; target?: string };
@@ -284,7 +298,7 @@ export interface EngineerToolData {
   get_section_time: EngineerSectionTime[];
   compare_section: EngineerSectionComparison;
   get_fuel_strategy: EngineerFuelStrategy;
-  get_driver_incidents: EngineerDriverIncidents;
+  get_rivals: EngineerRivals;
   get_car_dynamics: EngineerDynamics;
   get_lap_trace: EngineerLapTrace;
   get_session_data: EngineerSessionData;
